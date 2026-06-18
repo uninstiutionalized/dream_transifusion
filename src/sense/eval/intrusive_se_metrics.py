@@ -16,7 +16,7 @@ from tqdm import tqdm
 from pesq import PesqError, pesq
 from pystoi import stoi
 import soxr
-import fast_bss_eval
+# import fast_bss_eval  # unused
 
 
 METRICS = ("PESQ", "ESTOI")
