@@ -161,6 +161,35 @@ class AttentiveStatsPool(nn.Module):
         return torch.cat([mean, std], dim=1)
 
 
+def _load_s3prl_feature_extract(feat_type, config_path=None):
+    """Load s3prl upstream without cloning GitHub at runtime when possible."""
+    torch.hub._validate_not_a_forked_repo = lambda a, b, c: True
+
+    hub_roots = []
+    for torch_home in [
+        os.environ.get("TORCH_HOME", ""),
+        "/opt/torch_hub",
+        os.path.join(os.path.expanduser("~"), ".cache", "torch"),
+    ]:
+        if not torch_home:
+            continue
+        hub_roots.append(os.path.join(torch_home, "hub", "s3prl_s3prl_main"))
+
+    for hub_root in hub_roots:
+        if os.path.isfile(os.path.join(hub_root, "hubconf.py")):
+            return torch.hub.load(hub_root, feat_type, source="local", config_path=config_path)
+
+    try:
+        import s3prl.hub as s3prl_hub
+
+        if hasattr(s3prl_hub, feat_type):
+            return getattr(s3prl_hub, feat_type)()
+    except Exception:
+        pass
+
+    return torch.hub.load("s3prl/s3prl", feat_type)
+
+
 class ECAPA_TDNN(nn.Module):
     def __init__(
         self,
@@ -181,12 +210,7 @@ class ECAPA_TDNN(nn.Module):
         self.update_extract = update_extract
         self.sr = sr
 
-        torch.hub._validate_not_a_forked_repo = lambda a, b, c: True
-        try:
-            local_s3prl_path = os.path.expanduser("~/.cache/torch/hub/s3prl_s3prl_main")
-            self.feature_extract = torch.hub.load(local_s3prl_path, feat_type, source="local", config_path=config_path)
-        except:  # noqa: E722
-            self.feature_extract = torch.hub.load("s3prl/s3prl", feat_type)
+        self.feature_extract = _load_s3prl_feature_extract(feat_type, config_path=config_path)
 
         if len(self.feature_extract.model.encoder.layers) == 24 and hasattr(
             self.feature_extract.model.encoder.layers[23].self_attn, "fp32_attention"

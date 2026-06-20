@@ -12,9 +12,9 @@ description: >-
 
 | Item | Value |
 |------|-------|
-| Image | `docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.0` |
+| Image | `docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.2` |
 | Project root | `/hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE` |
-| Dockerfile | `docker/Dockerfile` (based on `f5tts:v1.0`) |
+| Dockerfile | `docker/Dockerfile` (based on `f5tts:v1.0`; adds whisper, s3tokenizer, s3prl, wespeaker) |
 
 Code is auto-mounted on the cluster — **no need to bind-mount the repo**. Only mount shared storage paths for data/checkpoints.
 
@@ -30,10 +30,10 @@ docker run --rm \
   -v /hpc_stor03:/hpc_stor03 \
   -v /aistor:/aistor \
   -u "$(id -u):$(id -g)" \
-  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.0 \
+  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.2 \
   python src/sense/eval/intrusive_se_metrics.py \
     --testset_dir outputs/clip-0.1 \
-    --gt_dir /hpc_stor03/sjtu_home/yiwei.guo/datasets/VCTK-GSR-test/clean-cropped \
+    --gt_dir /hpc_stor03/sjtu_home/yiwei.guo/datasets/VCTK-GSR-test/clean \
     --json_path outputs/clip-0.1/_intrusive.json \
     --csv_path outputs/clip-0.1/_intrusive.csv
 ```
@@ -47,7 +47,7 @@ docker run --gpus all --rm \
   -v /aistor:/aistor \
   -u "$(id -u):$(id -g)" \
   -e CUDA_VISIBLE_DEVICES=5 \
-  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.0 \
+  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.2 \
   python scripts/vctk_gsr_batch_infer.py \
     --data_root /hpc_stor03/sjtu_home/yiwei.guo/datasets/VCTK-GSR-test \
     --output_root outputs \
@@ -90,7 +90,7 @@ nohup docker run --gpus all --rm \
   -u "$(id -u):$(id -g)" \
   -e HF_ENDPOINT=https://hf-mirror.com \
   -e CUDA_VISIBLE_DEVICES=5 \
-  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.0 \
+  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.2 \
   python scripts/vctk_gsr_batch_infer.py ... \
   > "${LOGDIR}/gpu5.log" 2>&1 &
 
@@ -109,7 +109,7 @@ docker run --gpus all -it --rm \
   -v /hpc_stor03:/hpc_stor03 \
   -v /aistor:/aistor \
   -u "$(id -u):$(id -g)" \
-  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.0 \
+  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sense:v1.2 \
   bash
 ```
 
@@ -132,7 +132,7 @@ python scripts/vctk_gsr_batch_infer.py \
 ```bash
 python scripts/vctk_gsr_oracle_token_infer.py \
   --data_root /hpc_stor03/sjtu_home/yiwei.guo/datasets/VCTK-GSR-test \
-  --clean_dir clean-cropped \
+  --clean_dir clean \
   --output_root outputs_oracle_gt_token \
   --dist_types clip-0.1 \
   --fm_ckpt_file ckpts/SenSE_Base/SenSE_CFM.safetensors
@@ -142,10 +142,20 @@ python scripts/vctk_gsr_oracle_token_infer.py \
 ```bash
 python src/sense/eval/intrusive_se_metrics.py \
   --testset_dir outputs/clip-0.1 \
-  --gt_dir /hpc_stor03/sjtu_home/yiwei.guo/datasets/VCTK-GSR-test/clean-cropped \
+  --gt_dir /hpc_stor03/sjtu_home/yiwei.guo/datasets/VCTK-GSR-test/clean \
   --json_path outputs/clip-0.1/_intrusive.json \
   --csv_path outputs/clip-0.1/_intrusive.csv
 ```
+
+**Speaker similarity (SIM, GPU):**
+```bash
+PYTHONPATH=src python src/sense/eval/eval_metrics.py \
+  -e sim \
+  -m path/to/meta.scp \
+  -g outputs/noise-demand \
+  -n 1
+```
+Uses `ckpts/wavlm_large_finetune.pth`. Requires host cache: `~/.cache/s3prl/download/...wavlm_large.pt` and `~/.cache/torch/hub/s3prl_s3prl_main/hubconf.py`.
 
 ## Agent checklist
 
@@ -157,7 +167,7 @@ When asked to run Python in Docker on this project:
 4. Add `--gpus all` + `CUDA_VISIBLE_DEVICES` only for GPU workloads
 5. Prefer existing scripts under `scripts/` over ad-hoc one-liners
 6. For jobs > few minutes, use `nohup ... &` and tell user the log path
-7. Do **not** use `eval_infer_batch.py` unless `wespeaker` is installed — use `scripts/vctk_gsr_batch_infer.py` instead
+7. `eval_infer_batch.py` works in v1.2 (wespeaker installed); batch VCTK jobs still prefer `scripts/vctk_gsr_batch_infer.py`
 
 ## Pitfalls
 

@@ -46,7 +46,11 @@ def main():
         asr_ckpt_dir = "src/sense/checkpoints/faster-whisper-large-v3"
     else:
         asr_ckpt_dir = ""  # auto download to cache dir
-    wavlm_ckpt_dir = "src/sense/checkpoints/wavlm_finetune/wavlm_large_finetune.pth"
+    wavlm_ckpt_candidates = [
+        "ckpts/wavlm_large_finetune.pth",
+        "src/sense/checkpoints/wavlm_finetune/wavlm_large_finetune.pth",
+    ]
+    wavlm_ckpt_dir = next((p for p in wavlm_ckpt_candidates if os.path.isfile(p)), wavlm_ckpt_candidates[-1])
 
     # --------------------------------------------------------------------------
 

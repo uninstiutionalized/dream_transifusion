@@ -4,16 +4,21 @@ FROM docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-f5tts:v1.0
 
 WORKDIR /workspace/SenSE
 
+# Use Tsinghua PyPI mirror for faster installs on HPC
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
 # f5tts base already provides: torch, torchaudio, transformers, hydra, accelerate,
 # vocos, torchdiffeq, x_transformers, ema_pytorch, librosa, safetensors, etc.
-RUN pip install --no-cache-dir \
+RUN pip install --no-cache-dir -i ${PIP_INDEX} \
     openai-whisper \
-    s3tokenizer
+    s3tokenizer \
+    s3prl \
+    "wespeaker @ git+https://gitclone.com/github.com/wenet-e2e/wespeaker.git"
 
-# Install SenSE without re-resolving deps (avoids wespeaker git install; eval-only)
+# Install SenSE without re-resolving deps (eval extras still installed separately if needed)
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir -e . --no-deps
+RUN pip install --no-cache-dir -i ${PIP_INDEX} -e . --no-deps
 
 # FP16 inference fix for Whisper LayerNorm (see src/sense/infer/REAMD.md)
 RUN python - <<'PY'

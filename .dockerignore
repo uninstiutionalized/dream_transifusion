@@ -1,17 +1,8 @@
 .git
-.gitmodules
-**/__pycache__
-**/*.pyc
-**/.cache
-ASLP-lab
-
-# Large checkpoints — mount at runtime instead
-ckpts
-src/sense/checkpoints/**/*.pt
-src/sense/checkpoints/**/*.safetensors
-src/S3Tokenizer
-
-# IDE / logs
-.cursor
-*.log
-results
+ckpts/
+outputs/
+outputs_oracle_gt_token/
+logs/
+**/*.pt
+**/*.safetensors
+**/*.pth
