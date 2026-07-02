@@ -318,6 +318,12 @@ WAVLM_PATH=/root/1_CKPT/models/wavlm-base-plus
 WAVTOKENIZER_CKPT=/root/1_CKPT/audio_codecs/wavtokenizer/WavTokenizer_small_320_24k_4096.ckpt
 ```
 
+Dream-7B、WavLM、WavTokenizer 权重下载命令和路径修改位置见：
+
+```text
+MODEL_DOWNLOADS.md
+```
+
 ## 训练
 
 默认脚本：
