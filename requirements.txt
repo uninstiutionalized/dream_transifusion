@@ -8,6 +8,7 @@ torchaudio>=2.1
 # Enhance-Dream / Hugging Face model loading.
 transformers==4.46.3
 accelerate>=0.26
+wandb>=0.16
 safetensors>=0.4
 sentencepiece>=0.1.99
 protobuf>=3.20

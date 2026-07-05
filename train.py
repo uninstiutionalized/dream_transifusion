@@ -6,16 +6,19 @@ import os
 import random
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import torch
 import torchaudio.functional as AF
 from accelerate import Accelerator
+from accelerate.utils import InitProcessGroupKwargs
 from torch.optim import AdamW
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_WORK_ROOT = Path("/home/qh/WorkPlace/qh")
 DEFAULT_PROMPT_LIBRARY = PROJECT_ROOT / "online_degrade_pairs" / "prompt_library.json"
 WAVTOKENIZER_ROOT_CANDIDATES = (
     PROJECT_ROOT / "third_party" / "wavtokenizer",
@@ -26,14 +29,15 @@ for path in (PROJECT_ROOT, *WAVTOKENIZER_ROOT_CANDIDATES):
         sys.path.insert(0, path_str)
 
 
-def parse_args() -> argparse.Namespace:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Train Enhance-Dream with online clean/degraded audio pairs.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
+    parser.add_argument("--config", default=None, help="Optional YAML config. CLI arguments override config values.")
 
     data = parser.add_argument_group("data")
-    data.add_argument("--clean-audio", nargs="+", required=True, help="Clean audio file(s) or directory/directories.")
+    data.add_argument("--clean-audio", nargs="+", default=None, help="Clean audio file(s) or directory/directories.")
     data.add_argument("--noise-audio", nargs="*", default=None, help="Optional noise file(s) or directory/directories.")
     data.add_argument("--rir-audio", nargs="*", default=None, help="Optional RIR file(s) or directory/directories.")
     data.add_argument("--sample-rate", type=int, default=48000, help="Source/condition sample rate used by the dataloader, degrader, and Mel encoder.")
@@ -46,6 +50,8 @@ def parse_args() -> argparse.Namespace:
     data.add_argument("--no-normalize", action="store_true")
     data.add_argument("--no-pin-memory", action="store_true")
     data.add_argument("--keep-last-batch", action="store_true")
+    data.add_argument("--filelist-cache-dir", default=str(DEFAULT_WORK_ROOT / "Dream-GSR" / "cache" / "filelists"))
+    data.add_argument("--refresh-filelist-cache", action="store_true")
     data.add_argument("--prompt-library", default=str(DEFAULT_PROMPT_LIBRARY))
     data.add_argument("--prompt-dropout", type=float, default=0.1)
     data.add_argument("--prompt-generic-prob", type=float, default=0.1)
@@ -67,10 +73,10 @@ def parse_args() -> argparse.Namespace:
     degrade.add_argument("--clip-max", type=float, default=0.9)
 
     model = parser.add_argument_group("model")
-    model.add_argument("--wavtokenizer-config", required=True)
-    model.add_argument("--wavtokenizer-ckpt", required=True)
+    model.add_argument("--wavtokenizer-config", default=None)
+    model.add_argument("--wavtokenizer-ckpt", default=None)
     model.add_argument("--wavtokenizer-bandwidth-id", type=int, default=0)
-    model.add_argument("--dream-path", required=True)
+    model.add_argument("--dream-path", default=None)
     model.add_argument("--wavlm-path", default="microsoft/wavlm-base-plus")
     model.add_argument("--wavlm-sample-rate", type=int, default=16000)
     model.add_argument("--condition-mode", choices=("mel", "wavlm", "mel_wavlm"), default="mel_wavlm")
@@ -88,6 +94,12 @@ def parse_args() -> argparse.Namespace:
         help="projector freezes Dream except embeddings/audio head and condition encoder; lora trains Dream with PEFT LoRA; all trains Dream except frozen feature extractors and the original text output head.",
     )
     model.add_argument("--gradient-checkpointing", action="store_true")
+    model.add_argument(
+        "--train-dream-input-embeddings",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Train the full Dream input embedding table. Disabled by default to avoid hundreds of millions of optimizer-state parameters.",
+    )
     model.add_argument("--lora-r", type=int, default=16)
     model.add_argument("--lora-alpha", type=int, default=32)
     model.add_argument("--lora-dropout", type=float, default=0.05)
@@ -105,6 +117,12 @@ def parse_args() -> argparse.Namespace:
     train.add_argument("--lr", type=float, default=1e-5)
     train.add_argument("--weight-decay", type=float, default=0.0)
     train.add_argument("--betas", type=float, nargs=2, default=(0.9, 0.95))
+    train.add_argument(
+        "--optimizer-foreach",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Use PyTorch foreach AdamW kernels. Disable to reduce optimizer-step peak memory on tight GPUs.",
+    )
     train.add_argument("--grad-accum-steps", type=int, default=1)
     train.add_argument("--max-grad-norm", type=float, default=1.0)
     train.add_argument("--mask-ratio-min", type=float, default=0.15)
@@ -115,12 +133,95 @@ def parse_args() -> argparse.Namespace:
     train.add_argument("--span-mask-max", type=int, default=50)
     train.add_argument("--log-every", type=int, default=10)
     train.add_argument("--save-every", type=int, default=500)
+    train.add_argument("--progress-every", type=int, default=0, help="Print lightweight micro-batch progress every N dataloader batches before optimizer steps. 0 disables it.")
     train.add_argument("--seed", type=int, default=42)
     train.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    train.add_argument("--allow-cpu", action="store_true", help="Allow training on CPU. This is only for debugging tiny models; Dream-7B is not practical on CPU.")
     train.add_argument("--compile", action="store_true")
     train.add_argument("--mixed-precision", choices=("no", "fp16", "bf16"), default="no")
+    train.add_argument("--ddp-timeout-minutes", type=int, default=60, help="Distributed process-group timeout. Large checkpoints can take a long time to load on all ranks.")
+    train.add_argument("--debug-parameters", action="store_true", help="Print per-rank parameter diagnostics before accelerator.prepare().")
 
-    return parser.parse_args()
+    logging = parser.add_argument_group("logging")
+    logging.add_argument("--report-to", choices=("none", "wandb", "tensorboard", "all"), default="none")
+    logging.add_argument("--wandb-project", default="dream-gsr")
+    logging.add_argument("--wandb-entity", default=None)
+    logging.add_argument("--wandb-mode", choices=("online", "offline", "disabled"), default="online")
+    logging.add_argument("--wandb-tags", nargs="*", default=None)
+
+    return parser
+
+
+def _flatten_config(config: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    flattened: dict[str, Any] = {}
+    for key, value in config.items():
+        key = str(key).replace("-", "_")
+        dest = f"{prefix}_{key}" if prefix else key
+        if isinstance(value, dict):
+            flattened.update(_flatten_config(value, dest if prefix else ""))
+        else:
+            flattened[dest] = value
+    return flattened
+
+
+def _expand_config_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return os.path.expandvars(os.path.expanduser(value))
+    if isinstance(value, list):
+        return [_expand_config_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _expand_config_value(item) for key, item in value.items()}
+    return value
+
+
+def _load_config_defaults(config_path: str | None, parser: argparse.ArgumentParser) -> dict[str, Any]:
+    if config_path is None:
+        return {}
+
+    try:
+        import yaml
+    except ImportError as exc:
+        raise RuntimeError("YAML configs require pyyaml. Install it with `pip install pyyaml`.") from exc
+
+    path = Path(config_path).expanduser()
+    with path.open("r", encoding="utf-8") as f:
+        loaded = yaml.safe_load(f) or {}
+    if not isinstance(loaded, dict):
+        raise ValueError(f"Config must be a YAML mapping, got {type(loaded).__name__}: {path}")
+
+    defaults = _flatten_config(_expand_config_value(loaded))
+    known_dests = {action.dest for action in parser._actions}
+    unknown = sorted(key for key in defaults if key not in known_dests)
+    if unknown:
+        raise ValueError(f"Unknown config key(s) in {path}: {', '.join(unknown)}")
+    return defaults
+
+
+def parse_args() -> argparse.Namespace:
+    parser = _build_parser()
+    config_parser = argparse.ArgumentParser(add_help=False)
+    config_parser.add_argument("--config", default=None)
+    config_args, _ = config_parser.parse_known_args()
+
+    config_defaults = _load_config_defaults(config_args.config, parser)
+    if config_defaults:
+        parser.set_defaults(**config_defaults)
+
+    args = parser.parse_args()
+    missing = [
+        flag
+        for flag, value in (
+            ("--clean-audio", args.clean_audio),
+            ("--wavtokenizer-config", args.wavtokenizer_config),
+            ("--wavtokenizer-ckpt", args.wavtokenizer_ckpt),
+            ("--dream-path", args.dream_path),
+        )
+        if not value
+    ]
+    if missing:
+        parser.error(f"missing required argument(s): {', '.join(missing)}. Provide them on CLI or in --config.")
+
+    return args
 
 
 def set_seed(seed: int) -> None:
@@ -144,9 +245,11 @@ def _set_module_trainable(module: torch.nn.Module | None, trainable: bool) -> No
         param.requires_grad_(trainable)
 
 
-def _enable_audio_io_params(model: torch.nn.Module) -> None:
+def _enable_audio_io_params(model: torch.nn.Module, train_dream_input_embeddings: bool = False) -> None:
     embeddings = model.model.get_input_embeddings()
-    _set_module_trainable(embeddings, True)
+    _set_module_trainable(embeddings, train_dream_input_embeddings)
+    _set_module_trainable(getattr(model, "audio_input_embeddings", None), True)
+    _set_module_trainable(getattr(model, "custom_input_embeddings", None), True)
     _set_module_trainable(model.audio_output_head, True)
 
 
@@ -203,7 +306,7 @@ def freeze_for_train_mode(model: torch.nn.Module, train_mode: str, args: argpars
         apply_lora_to_dream(model, args)
 
     _enable_condition_encoder(model)
-    _enable_audio_io_params(model)
+    _enable_audio_io_params(model, train_dream_input_embeddings=args.train_dream_input_embeddings)
     _freeze_text_output_head(model)
 
 
@@ -211,6 +314,108 @@ def count_parameters(model: torch.nn.Module) -> tuple[int, int]:
     total = sum(param.numel() for param in model.parameters())
     trainable = sum(param.numel() for param in model.parameters() if param.requires_grad)
     return total, trainable
+
+
+def count_parameters_by_top_module(model: torch.nn.Module) -> dict[str, dict[str, int]]:
+    summary: dict[str, dict[str, int]] = {}
+    for name, param in model.named_parameters():
+        top_name = name.split(".", 1)[0]
+        bucket = summary.setdefault(top_name, {"total": 0, "trainable": 0})
+        bucket["total"] += param.numel()
+        if param.requires_grad:
+            bucket["trainable"] += param.numel()
+    return summary
+
+
+def _count_audio_files_by_path(paths: list[str] | tuple[str, ...] | None, scan_audio_files) -> list[dict[str, Any]]:
+    summary = []
+    for path_like in paths or []:
+        path = Path(path_like)
+        files = scan_audio_files(path)
+        summary.append(
+            {
+                "path": str(path),
+                "exists": path.exists(),
+                "audio_files": len(files),
+                "sample_files": [str(item) for item in files[:5]],
+            }
+        )
+    return summary
+
+
+def build_run_metadata(
+    args: argparse.Namespace,
+    output_dir: Path,
+    run_name: str,
+    sample_size: int,
+    dataloader,
+    degrader,
+    model: torch.nn.Module,
+    total_params: int,
+    trainable_count: int,
+    accelerator: Accelerator,
+    scan_audio_files,
+) -> dict[str, Any]:
+    trainable_ratio = trainable_count / total_params if total_params else 0.0
+    clean_sources = _count_audio_files_by_path(args.clean_audio, scan_audio_files)
+    noise_sources = _count_audio_files_by_path(args.noise_audio, scan_audio_files)
+    rir_sources = _count_audio_files_by_path(args.rir_audio, scan_audio_files)
+    dataset_files = getattr(dataloader.dataset, "files", [])
+
+    return {
+        "run_name": run_name,
+        "output_dir": str(output_dir),
+        "config": args.config,
+        "training": {
+            "max_steps": args.max_steps,
+            "progress_every": args.progress_every,
+            "per_device_batch": args.batch_size,
+            "num_processes": accelerator.num_processes,
+            "grad_accum_steps": args.grad_accum_steps,
+            "global_batch": args.batch_size * accelerator.num_processes * args.grad_accum_steps,
+            "sample_rate": args.sample_rate,
+            "codec_sample_rate": args.codec_sample_rate,
+            "seconds": args.seconds,
+            "sample_size": sample_size,
+            "mixed_precision": args.mixed_precision,
+            "dtype": args.dtype,
+            "train_mode": args.train_mode,
+            "condition_mode": args.condition_mode,
+            "semantic_backbone": args.semantic_backbone,
+            "fusion_mode": args.fusion_mode,
+        },
+        "models": {
+            "dream_path": args.dream_path,
+            "wavlm_path": args.wavlm_path,
+            "wavtokenizer_config": args.wavtokenizer_config,
+            "wavtokenizer_ckpt": args.wavtokenizer_ckpt,
+        },
+        "parameters": {
+            "total": total_params,
+            "trainable": trainable_count,
+            "frozen": total_params - trainable_count,
+            "trainable_ratio": trainable_ratio,
+            "by_top_module": count_parameters_by_top_module(model),
+        },
+        "datasets": {
+            "clean_sources": clean_sources,
+            "noise_sources": noise_sources,
+            "rir_sources": rir_sources,
+            "dataset_items": len(dataloader.dataset),
+            "clean_dataset_audio_files": len(dataset_files),
+            "noise_files_loaded": len(getattr(degrader, "noise_files", [])),
+            "rir_files_loaded": len(getattr(degrader, "rir_files", [])),
+            "skipped_rir_files": len(getattr(degrader, "skipped_rir_files", [])),
+            "sample_skipped_rir_files": [str(item) for item in getattr(degrader, "skipped_rir_files", [])[:10]],
+            "sample_clean_files": [str(item) for item in list(dataset_files)[:10]],
+        },
+        "logging": {
+            "report_to": args.report_to,
+            "wandb_project": args.wandb_project,
+            "wandb_mode": args.wandb_mode,
+            "wandb_tags": args.wandb_tags,
+        },
+    }
 
 
 def make_wave_batch(batch_audio: torch.Tensor, device: torch.device) -> torch.Tensor:
@@ -324,27 +529,103 @@ def write_run_config(output_dir: Path, args: argparse.Namespace) -> None:
         json.dump(vars(args), f, indent=2, sort_keys=True)
 
 
+def write_run_metadata(output_dir: Path, metadata: dict[str, Any]) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    metadata_path = output_dir / "run_metadata.json"
+    with metadata_path.open("w", encoding="utf-8") as f:
+        json.dump(metadata, f, indent=2, sort_keys=True)
+
+
+class StageTimer:
+    def __init__(self, accelerator: Accelerator) -> None:
+        self.accelerator = accelerator
+        self.start_time = time.time()
+        self.last_time = self.start_time
+
+    def log(self, message: str) -> None:
+        now = time.time()
+        self.accelerator.print(
+            f"[startup +{now - self.start_time:7.1f}s | +{now - self.last_time:6.1f}s] {message}"
+        )
+        self.last_time = now
+
+
+def tracker_config(args: argparse.Namespace, output_dir: Path) -> dict[str, Any]:
+    config = vars(args).copy()
+    config["resolved_output_dir"] = str(output_dir)
+    return config
+
+
+def init_trackers(accelerator: Accelerator, args: argparse.Namespace, output_dir: Path) -> None:
+    if args.report_to == "none":
+        return
+
+    init_kwargs: dict[str, dict[str, Any]] = {}
+    if args.report_to in ("wandb", "all"):
+        wandb_kwargs: dict[str, Any] = {
+            "name": args.run_name,
+            "dir": str(output_dir),
+            "mode": args.wandb_mode,
+        }
+        if args.wandb_entity:
+            wandb_kwargs["entity"] = args.wandb_entity
+        if args.wandb_tags:
+            wandb_kwargs["tags"] = args.wandb_tags
+        init_kwargs["wandb"] = wandb_kwargs
+
+    accelerator.init_trackers(
+        project_name=args.wandb_project,
+        config=tracker_config(args, output_dir),
+        init_kwargs=init_kwargs,
+    )
+
+
 def main() -> None:
     args = parse_args()
     from enhance_dream.dream_audio_adapter import DreamAudioEnhancer
     from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
     from online_degrade_pairs import AudioDegrader, create_pair_dataloader
+    from online_degrade_pairs.audio_file_dataset import scan_audio_files
 
     accelerator = Accelerator(
         gradient_accumulation_steps=args.grad_accum_steps,
         mixed_precision=args.mixed_precision,
+        log_with=None if args.report_to == "none" else args.report_to,
+        kwargs_handlers=[
+            InitProcessGroupKwargs(timeout=timedelta(minutes=args.ddp_timeout_minutes)),
+        ],
+    )
+    stage = StageTimer(accelerator)
+    stage.log(
+        f"process initialized | rank={accelerator.process_index}/{accelerator.num_processes} "
+        f"device={accelerator.device} ddp_timeout={args.ddp_timeout_minutes}min"
     )
     set_seed(args.seed + accelerator.process_index)
 
+    if accelerator.device.type == "cpu" and not args.allow_cpu:
+        raise RuntimeError(
+            "CUDA is not available, so Accelerate selected CPU. Dream-7B training on CPU is not practical and will look hung. "
+            "Fix the NVIDIA driver / PyTorch CUDA build, then rerun. If you intentionally want CPU debugging, pass --allow-cpu."
+        )
+
     run_name = args.run_name or time.strftime("%Y%m%d_%H%M%S")
     output_dir = Path(args.output_dir) / run_name
+    if args.filelist_cache_dir:
+        os.environ["DREAM_GSR_FILELIST_CACHE_DIR"] = args.filelist_cache_dir
+    if args.refresh_filelist_cache:
+        os.environ["DREAM_GSR_REFRESH_FILELIST_CACHE"] = "1"
+    stage.log(f"run setup | run_name={run_name} output_dir={output_dir}")
+    stage.log(f"filelist cache dir={args.filelist_cache_dir} refresh={args.refresh_filelist_cache}")
+
     if accelerator.is_main_process:
         write_run_config(output_dir, args)
     accelerator.wait_for_everyone()
+    init_trackers(accelerator, args, output_dir)
 
     device = accelerator.device
     sample_size = int(round(args.sample_rate * args.seconds))
 
+    stage.log("building online degrader and scanning noise/RIR file lists")
     degrader = AudioDegrader(
         sample_rate=args.sample_rate,
         audio_channels=args.audio_channels,
@@ -359,6 +640,12 @@ def main() -> None:
         snr_db_range=(args.snr_min, args.snr_max),
         clip_range=(args.clip_min, args.clip_max),
     )
+    stage.log(
+        f"degrader ready | noise_files={len(degrader.noise_files):,} "
+        f"rir_files={len(degrader.rir_files):,} "
+        f"skipped_rir_files={len(getattr(degrader, 'skipped_rir_files', [])):,}"
+    )
+    stage.log("building dataloader and scanning clean file list")
     dataloader = create_pair_dataloader(
         audio_paths=args.clean_audio,
         sample_rate=args.sample_rate,
@@ -381,7 +668,9 @@ def main() -> None:
     )
     if len(dataloader) == 0:
         raise RuntimeError("Dataloader is empty. Check --clean-audio, --batch-size, and --keep-last-batch.")
+    stage.log(f"dataloader ready | dataset_items={len(dataloader.dataset):,} batches_per_epoch={len(dataloader):,}")
 
+    stage.log(f"loading WavTokenizer codec | config={args.wavtokenizer_config} ckpt={args.wavtokenizer_ckpt}")
     codec = WavTokenizerCodec(
         config_path=args.wavtokenizer_config,
         ckpt_path=args.wavtokenizer_ckpt,
@@ -389,7 +678,9 @@ def main() -> None:
         sample_rate=args.codec_sample_rate,
         bandwidth_id=args.wavtokenizer_bandwidth_id,
     )
+    stage.log("WavTokenizer codec ready")
 
+    stage.log(f"loading Dream/WavLM model | dream={args.dream_path} wavlm={args.wavlm_path}")
     model = DreamAudioEnhancer(
         dream_path=args.dream_path,
         wavlm_path=args.wavlm_path,
@@ -405,13 +696,18 @@ def main() -> None:
         torch_dtype=torch_dtype(args.dtype),
         device_map=None,
     ).to(device)
+    stage.log("Dream/WavLM model loaded and moved to device")
 
     if args.gradient_checkpointing and hasattr(model.model, "gradient_checkpointing_enable"):
         model.model.gradient_checkpointing_enable()
+        stage.log("gradient checkpointing enabled")
 
     freeze_for_train_mode(model, args.train_mode, args)
+    stage.log(f"train mode applied | train_mode={args.train_mode}")
     if args.compile:
+        stage.log("torch.compile start")
         model = torch.compile(model)
+        stage.log("torch.compile done")
 
     trainable_params = [param for param in model.parameters() if param.requires_grad]
     if not trainable_params:
@@ -422,7 +718,9 @@ def main() -> None:
         lr=args.lr,
         betas=tuple(args.betas),
         weight_decay=args.weight_decay,
+        foreach=args.optimizer_foreach,
     )
+    stage.log(f"optimizer ready | foreach={args.optimizer_foreach}")
 
     start_step = 0
     if args.resume:
@@ -433,13 +731,83 @@ def main() -> None:
         accelerator.print(f"resumed from {args.resume} at step {start_step}")
 
     total_params, trainable_count = count_parameters(model)
+    stage.log(f"parameter count ready | trainable={trainable_count:,} total={total_params:,}")
+    if accelerator.is_main_process:
+        stage.log("building run metadata")
+        run_metadata = build_run_metadata(
+            args=args,
+            output_dir=output_dir,
+            run_name=run_name,
+            sample_size=sample_size,
+            dataloader=dataloader,
+            degrader=degrader,
+            model=model,
+            total_params=total_params,
+            trainable_count=trainable_count,
+            accelerator=accelerator,
+            scan_audio_files=scan_audio_files,
+        )
+    else:
+        run_metadata = {
+            "datasets": {
+                "clean_sources": [],
+                "noise_sources": [],
+                "rir_sources": [],
+                "rir_files_loaded": len(getattr(degrader, "rir_files", [])),
+                "skipped_rir_files": len(getattr(degrader, "skipped_rir_files", [])),
+            },
+            "parameters": {
+                "trainable_ratio": trainable_count / total_params if total_params else 0.0,
+            },
+        }
+    if accelerator.is_main_process:
+        write_run_metadata(output_dir, run_metadata)
+        stage.log("run metadata saved")
+    if args.debug_parameters:
+        param_tensors = sum(1 for _ in model.parameters())
+        param_count = sum(p.numel() for p in model.parameters())
+        trainable_count_debug = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        print(
+            f"[BEFORE PREPARE] rank={accelerator.process_index} "
+            f"local_rank={accelerator.local_process_index} "
+            f"device={accelerator.device} "
+            f"model={type(model)} "
+            f"param_tensors={param_tensors} "
+            f"params={param_count} "
+            f"trainable={trainable_count_debug}",
+            flush=True,
+        )
+        for name, p in list(model.named_parameters())[:10]:
+            print(
+                f"[BEFORE PREPARE] rank={accelerator.process_index} "
+                f"{name} {tuple(p.shape)} requires_grad={p.requires_grad}",
+                flush=True,
+            )
 
+    stage.log("accelerator.prepare start | DDP parameter verification may take a while on 8 GPUs")
     model, optimizer, dataloader = accelerator.prepare(model, optimizer, dataloader)
+    stage.log("accelerator.prepare done")
     trainable_params = [param for param in model.parameters() if param.requires_grad]
 
+    startup_metrics = {
+        "train/dataset_items": len(dataloader.dataset),
+        "train/noise_files": len(degrader.noise_files),
+        "train/rir_files": len(degrader.rir_files),
+        "train/skipped_rir_files": len(getattr(degrader, "skipped_rir_files", [])),
+        "train/per_device_batch": args.batch_size,
+        "train/global_batch": args.batch_size * accelerator.num_processes * args.grad_accum_steps,
+        "train/sample_size": sample_size,
+        "train/trainable_params": trainable_count,
+        "train/total_params": total_params,
+    }
+    accelerator.log(startup_metrics, step=start_step)
+
     accelerator.print(
-        f"training start | distributed={accelerator.num_processes} processes | device={device} | "
+        f"training start | run_name={run_name} | distributed={accelerator.num_processes} processes | device={device} | "
+        f"output_dir={output_dir} | "
         f"dataset_items={len(dataloader.dataset)} | per_device_batch={args.batch_size} | "
+        f"noise_files={len(degrader.noise_files)} | rir_files={len(degrader.rir_files)} | "
+        f"skipped_rir_files={len(getattr(degrader, 'skipped_rir_files', []))} | "
         f"global_batch={args.batch_size * accelerator.num_processes * args.grad_accum_steps} | "
         f"sample_size={sample_size} | source_sr={args.sample_rate} | codec_sr={args.codec_sample_rate} | "
         f"condition={args.condition_mode}/{args.semantic_backbone}/{args.fusion_mode} | mask={args.mask_pattern} | "
@@ -447,16 +815,42 @@ def main() -> None:
         f"prompt_professional={args.prompt_professional_prob} | prompt_scene={args.prompt_scene_prob} | "
         f"trainable={trainable_count:,}/{total_params:,}"
     )
+    accelerator.print(
+        "dataset sources | "
+        f"clean={sum(item['audio_files'] for item in run_metadata['datasets']['clean_sources']):,} files from {len(args.clean_audio or [])} path(s) | "
+        f"noise={sum(item['audio_files'] for item in run_metadata['datasets']['noise_sources']):,} files from {len(args.noise_audio or [])} path(s) | "
+        f"rir_scanned={sum(item['audio_files'] for item in run_metadata['datasets']['rir_sources']):,} files from {len(args.rir_audio or [])} path(s) | "
+        f"rir_loaded={run_metadata['datasets']['rir_files_loaded']:,} | "
+        f"rir_skipped={run_metadata['datasets']['skipped_rir_files']:,}"
+    )
+    accelerator.print(
+        f"parameter summary | total={total_params:,} | trainable={trainable_count:,} | "
+        f"frozen={total_params - trainable_count:,} | trainable_ratio={run_metadata['parameters']['trainable_ratio']:.4%}"
+    )
+    accelerator.print(f"run metadata saved: {output_dir / 'run_metadata.json'}")
+    stage.log("entering training loop")
 
     model.train()
     step = start_step
     running_loss = 0.0
     running_count = 0
+    micro_step = 0
+    first_batch_logged = False
+    first_loss_logged = False
     last_log_time = time.time()
     optimizer.zero_grad(set_to_none=True)
 
     while step < args.max_steps:
         for batch in dataloader:
+            micro_step += 1
+            if not first_batch_logged:
+                accelerator.print("first batch fetched; computing first loss")
+                first_batch_logged = True
+            if args.progress_every > 0 and micro_step % args.progress_every == 0:
+                accelerator.print(
+                    f"micro_step={micro_step} optimizer_step={step} "
+                    f"accum_slot={(micro_step - 1) % args.grad_accum_steps + 1}/{args.grad_accum_steps}"
+                )
             with accelerator.accumulate(model):
                 loss = compute_loss(
                     batch=batch,
@@ -474,6 +868,9 @@ def main() -> None:
 
                 accelerator.backward(loss)
                 gathered_loss = accelerator.gather(loss.detach()).mean()
+                if not first_loss_logged:
+                    accelerator.print(f"first loss computed: {float(gathered_loss.cpu()):.4f}")
+                    first_loss_logged = True
                 running_loss += float(gathered_loss.cpu())
                 running_count += 1
 
@@ -487,9 +884,18 @@ def main() -> None:
                     if step % args.log_every == 0 or step == 1:
                         elapsed = max(1e-6, time.time() - last_log_time)
                         avg_loss = running_loss / max(1, running_count)
+                        steps_per_sec = running_count / elapsed
                         accelerator.print(
                             f"step={step} loss={avg_loss:.4f} "
-                            f"steps_per_sec={args.log_every / elapsed:.3f}"
+                            f"steps_per_sec={steps_per_sec:.3f}"
+                        )
+                        accelerator.log(
+                            {
+                                "train/loss": avg_loss,
+                                "train/lr": optimizer.param_groups[0]["lr"],
+                                "train/steps_per_sec": steps_per_sec,
+                            },
+                            step=step,
                         )
                         running_loss = 0.0
                         running_count = 0
@@ -513,6 +919,7 @@ def main() -> None:
         ckpt_path = save_checkpoint(output_dir, step, model, optimizer, args, accelerator)
         accelerator.print(f"training done | final checkpoint: {ckpt_path}")
     accelerator.wait_for_everyone()
+    accelerator.end_training()
 
 
 if __name__ == "__main__":

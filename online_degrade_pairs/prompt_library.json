@@ -110,6 +110,41 @@
         "indoor room",
         "room impulse response"
       ],
+      "RVB2014": [
+        "simulated or measured room",
+        "room reverb",
+        "indoor acoustic space"
+      ],
+      "RWCP": [
+        "measured room",
+        "recorded acoustic room",
+        "real room response"
+      ],
+      "AIR": [
+        "binaural room",
+        "measured indoor space",
+        "real acoustic room"
+      ],
+      "SMALLROOM": [
+        "small room",
+        "compact room",
+        "small indoor space"
+      ],
+      "MEDIUMROOM": [
+        "medium-sized room",
+        "moderate room",
+        "medium indoor space"
+      ],
+      "LARGEROOM": [
+        "large room",
+        "spacious room",
+        "large reverberant room"
+      ],
+      "SIMROOM": [
+        "simulated room",
+        "synthetic room",
+        "modeled acoustic room"
+      ],
       "RIR_44K": [
         "recorded room",
         "measured acoustic space",

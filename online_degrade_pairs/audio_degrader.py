@@ -9,6 +9,15 @@ import torchaudio.functional as AF
 from .audio_file_dataset import DEFAULT_AUDIO_EXTS, convert_channels, load_audio, scan_audio_files
 
 
+_RIR_EXCLUDE_NAME_MARKERS = ("noise", "ambient")
+
+
+def is_probable_rir_file(path: str | Path) -> bool:
+    """Keep impulse responses and drop obvious noise recordings in mixed RIR packs."""
+    name = Path(path).name.lower()
+    return not any(marker in name for marker in _RIR_EXCLUDE_NAME_MARKERS)
+
+
 class AudioDegrader:
     """Online clean-to-degraded audio augmentation.
 
@@ -39,7 +48,9 @@ class AudioDegrader:
         self.sample_rate = sample_rate
         self.audio_channels = audio_channels
         self.noise_files = scan_audio_files(noise_paths, exts=exts) if noise_paths is not None else []
-        self.rir_files = scan_audio_files(rir_paths, exts=exts) if rir_paths is not None else []
+        raw_rir_files = scan_audio_files(rir_paths, exts=exts) if rir_paths is not None else []
+        self.rir_files = [path for path in raw_rir_files if is_probable_rir_file(path)]
+        self.skipped_rir_files = [path for path in raw_rir_files if not is_probable_rir_file(path)]
 
         self.noise_prob = noise_prob
         self.reverb_prob = reverb_prob

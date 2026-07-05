@@ -4,159 +4,165 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "${SCRIPT_DIR}/env.sh"
 
-# Required paths. Override them before running, or edit these defaults.
-CLEAN_AUDIO=${CLEAN_AUDIO:-"/root/1_DATA/VCTK/wav48_silence_trimmed"}
-WAVTOKENIZER_CONFIG=${WAVTOKENIZER_CONFIG:-"${PROJECT_ROOT}/third_party/wavtokenizer/configs/wavtokenizer_smalldata_frame75_3s_nq1_code4096_dim512_kmeans200_attn.yaml"}
-WAVTOKENIZER_CKPT=${WAVTOKENIZER_CKPT:-"/root/1_CKPT/audio_codecs/wavtokenizer/WavTokenizer_small_320_24k_4096.ckpt"}
-DREAM_PATH=${DREAM_PATH:-"/root/1_CKPT/models/Dream-v0-Base-7B"}
-WAVLM_PATH=${WAVLM_PATH:-"/root/1_CKPT/models/wavlm-base-plus"}
-
-# Optional online-degradation sources.
-NOISE_AUDIO=${NOISE_AUDIO:-"/root/1_DATA/DATA_48k/restoration-assets/Demand"}
-RIR_AUDIO=${RIR_AUDIO:-"/root/1_DATA/DATA_48k/restoration-assets/gtu-rir"}
-
-# Training knobs.
-RUN_NAME=${RUN_NAME:-"mel_wavlm_fusion_lora_online_degrade"}
-OUTPUT_DIR=${OUTPUT_DIR:-"${PROJECT_ROOT}/runs/enhance_dream"}
-DEVICE=${DEVICE:-"cuda"}
-DTYPE=${DTYPE:-"bfloat16"}
-
-# TRAIN_MODE controls what is trainable:
-# - projector: feature extractors frozen; condition encoder trainable; Dream frozen except embeddings/audio head.
-# - lora:      condition encoder trainable; Dream backbone trained through LoRA.
-# - all:       condition encoder trainable; full Dream backbone trainable except frozen feature extractors/text head.
-TRAIN_MODE=${TRAIN_MODE:-"lora"}
-
-SAMPLE_RATE=${SAMPLE_RATE:-48000}
-CODEC_SAMPLE_RATE=${CODEC_SAMPLE_RATE:-24000}
-WAVLM_SAMPLE_RATE=${WAVLM_SAMPLE_RATE:-16000}
-CONDITION_MODE=${CONDITION_MODE:-"mel_wavlm"}
-SEMANTIC_BACKBONE=${SEMANTIC_BACKBONE:-"wavlm"}
-FUSION_MODE=${FUSION_MODE:-"gated_mlp"}
-MEL_N_FFT=${MEL_N_FFT:-2048}
-MEL_HOP_LENGTH=${MEL_HOP_LENGTH:-640}
-MEL_N_MELS=${MEL_N_MELS:-128}
-AUDIO_CHANNELS=${AUDIO_CHANNELS:-1}
-CLIP_SECONDS=${CLIP_SECONDS:-4}
-BATCH_SIZE=${BATCH_SIZE:-1}
-GRAD_ACCUM_STEPS=${GRAD_ACCUM_STEPS:-16}
-NUM_WORKERS=${NUM_WORKERS:-4}
-MAX_STEPS=${MAX_STEPS:-2000}
-LR=${LR:-"1e-5"}
-WEIGHT_DECAY=${WEIGHT_DECAY:-"0.0"}
-SAVE_EVERY=${SAVE_EVERY:-500}
-LOG_EVERY=${LOG_EVERY:-10}
-SEED=${SEED:-42}
-AUDIO_CODEBOOK_SIZE=${AUDIO_CODEBOOK_SIZE:-4096}
-WAVTOKENIZER_BANDWIDTH_ID=${WAVTOKENIZER_BANDWIDTH_ID:-0}
-MASK_PATTERN=${MASK_PATTERN:-"mixed"}
-SPAN_MASK_MIN=${SPAN_MASK_MIN:-5}
-SPAN_MASK_MAX=${SPAN_MASK_MAX:-50}
-PROMPT_LIBRARY=${PROMPT_LIBRARY:-"${PROJECT_ROOT}/online_degrade_pairs/prompt_library.json"}
-PROMPT_DROPOUT=${PROMPT_DROPOUT:-0.1}
-PROMPT_GENERIC_PROB=${PROMPT_GENERIC_PROB:-0.1}
-PROMPT_ALT_PROB=${PROMPT_ALT_PROB:-0.25}
-PROMPT_PROFESSIONAL_PROB=${PROMPT_PROFESSIONAL_PROB:-0.2}
-PROMPT_SCENE_PROB=${PROMPT_SCENE_PROB:-0.7}
-USE_TEXT_PROMPT=${USE_TEXT_PROMPT:-1}
-
-# LoRA knobs are used when TRAIN_MODE=lora.
-LORA_R=${LORA_R:-32}
-LORA_ALPHA=${LORA_ALPHA:-64}
-LORA_DROPOUT=${LORA_DROPOUT:-0.05}
-LORA_TARGET_MODULES=${LORA_TARGET_MODULES:-"all-linear"}
-
-# Boolean feature flags: set to 0 to disable, 1 to enable.
-GRADIENT_CHECKPOINTING=${GRADIENT_CHECKPOINTING:-1}
-COMPILE=${COMPILE:-0}
-PYTHON=${PYTHON:-"python"}
+CONFIG=${CONFIG:-"${PROJECT_ROOT}/configs/train_local.yaml"}
+PYTHON=${PYTHON:-"python3"}
 DISTRIBUTED=${DISTRIBUTED:-1}
-NUM_PROCESSES=${NUM_PROCESSES:-4}
+NUM_PROCESSES=${NUM_PROCESSES:-8}
 MIXED_PRECISION=${MIXED_PRECISION:-"no"}
+PREBUILD_FILELIST_CACHE=${PREBUILD_FILELIST_CACHE:-1}
+CHECK_GPUS=${CHECK_GPUS:-1}
+MIN_FREE_GPU_MB=${MIN_FREE_GPU_MB:-20000}
 
-train_args=(
-  --clean-audio "${CLEAN_AUDIO}"
-  --wavtokenizer-config "${WAVTOKENIZER_CONFIG}"
-  --wavtokenizer-ckpt "${WAVTOKENIZER_CKPT}"
-  --wavtokenizer-bandwidth-id "${WAVTOKENIZER_BANDWIDTH_ID}"
-  --dream-path "${DREAM_PATH}"
-  --wavlm-path "${WAVLM_PATH}"
-  --wavlm-sample-rate "${WAVLM_SAMPLE_RATE}"
-  --condition-mode "${CONDITION_MODE}"
-  --semantic-backbone "${SEMANTIC_BACKBONE}"
-  --fusion-mode "${FUSION_MODE}"
-  --mel-n-fft "${MEL_N_FFT}"
-  --mel-hop-length "${MEL_HOP_LENGTH}"
-  --mel-n-mels "${MEL_N_MELS}"
-  --audio-codebook-size "${AUDIO_CODEBOOK_SIZE}"
-  --output-dir "${OUTPUT_DIR}"
-  --run-name "${RUN_NAME}"
-  --device "${DEVICE}"
-  --dtype "${DTYPE}"
-  --train-mode "${TRAIN_MODE}"
-  --lora-r "${LORA_R}"
-  --lora-alpha "${LORA_ALPHA}"
-  --lora-dropout "${LORA_DROPOUT}"
-  --lora-target-modules "${LORA_TARGET_MODULES}"
-  --sample-rate "${SAMPLE_RATE}"
-  --codec-sample-rate "${CODEC_SAMPLE_RATE}"
-  --audio-channels "${AUDIO_CHANNELS}"
-  --seconds "${CLIP_SECONDS}"
-  --batch-size "${BATCH_SIZE}"
-  --grad-accum-steps "${GRAD_ACCUM_STEPS}"
-  --num-workers "${NUM_WORKERS}"
-  --max-steps "${MAX_STEPS}"
-  --lr "${LR}"
-  --weight-decay "${WEIGHT_DECAY}"
-  --save-every "${SAVE_EVERY}"
-  --log-every "${LOG_EVERY}"
-  --seed "${SEED}"
-  --mixed-precision "${MIXED_PRECISION}"
-  --mask-pattern "${MASK_PATTERN}"
-  --span-mask-min "${SPAN_MASK_MIN}"
-  --span-mask-max "${SPAN_MASK_MAX}"
-  --prompt-library "${PROMPT_LIBRARY}"
-  --prompt-dropout "${PROMPT_DROPOUT}"
-  --prompt-generic-prob "${PROMPT_GENERIC_PROB}"
-  --prompt-alt-prob "${PROMPT_ALT_PROB}"
-  --prompt-professional-prob "${PROMPT_PROFESSIONAL_PROB}"
-  --prompt-scene-prob "${PROMPT_SCENE_PROB}"
-)
+train_args=(--config "${CONFIG}")
 
-if [[ "${USE_TEXT_PROMPT}" != "1" ]]; then
+append_arg() {
+  local flag=$1
+  local value=$2
+  if [[ -n "${value}" ]]; then
+    train_args+=("${flag}" "${value}")
+  fi
+}
+
+append_path_list() {
+  local flag=$1
+  local value=$2
+  if [[ -z "${value}" ]]; then
+    return
+  fi
+
+  train_args+=("${flag}")
+  local old_ifs=${IFS}
+  IFS=':'
+  read -r -a paths <<< "${value}"
+  IFS=${old_ifs}
+  for path in "${paths[@]}"; do
+    if [[ -n "${path}" ]]; then
+      train_args+=("${path}")
+    fi
+  done
+}
+
+# Optional environment overrides. Multiple path lists are colon-separated.
+append_path_list --clean-audio "${CLEAN_AUDIO:-}"
+append_path_list --noise-audio "${NOISE_AUDIO:-}"
+append_path_list --rir-audio "${RIR_AUDIO:-}"
+
+append_arg --wavtokenizer-config "${WAVTOKENIZER_CONFIG:-}"
+append_arg --wavtokenizer-ckpt "${WAVTOKENIZER_CKPT:-}"
+append_arg --wavtokenizer-bandwidth-id "${WAVTOKENIZER_BANDWIDTH_ID:-}"
+append_arg --dream-path "${DREAM_PATH:-}"
+append_arg --wavlm-path "${WAVLM_PATH:-}"
+append_arg --wavlm-sample-rate "${WAVLM_SAMPLE_RATE:-}"
+
+append_arg --run-name "${RUN_NAME:-}"
+append_arg --output-dir "${OUTPUT_DIR:-}"
+append_arg --device "${DEVICE:-}"
+append_arg --dtype "${DTYPE:-}"
+append_arg --train-mode "${TRAIN_MODE:-}"
+append_arg --sample-rate "${SAMPLE_RATE:-}"
+append_arg --codec-sample-rate "${CODEC_SAMPLE_RATE:-}"
+append_arg --audio-channels "${AUDIO_CHANNELS:-}"
+append_arg --seconds "${CLIP_SECONDS:-}"
+append_arg --batch-size "${BATCH_SIZE:-}"
+append_arg --grad-accum-steps "${GRAD_ACCUM_STEPS:-}"
+append_arg --num-workers "${NUM_WORKERS:-}"
+append_arg --filelist-cache-dir "${FILELIST_CACHE_DIR:-}"
+append_arg --max-steps "${MAX_STEPS:-}"
+append_arg --lr "${LR:-}"
+append_arg --weight-decay "${WEIGHT_DECAY:-}"
+append_arg --save-every "${SAVE_EVERY:-}"
+append_arg --log-every "${LOG_EVERY:-}"
+append_arg --progress-every "${PROGRESS_EVERY:-}"
+append_arg --seed "${SEED:-}"
+append_arg --mixed-precision "${MIXED_PRECISION}"
+append_arg --ddp-timeout-minutes "${DDP_TIMEOUT_MINUTES:-}"
+
+append_arg --condition-mode "${CONDITION_MODE:-}"
+append_arg --semantic-backbone "${SEMANTIC_BACKBONE:-}"
+append_arg --fusion-mode "${FUSION_MODE:-}"
+append_arg --mel-n-fft "${MEL_N_FFT:-}"
+append_arg --mel-hop-length "${MEL_HOP_LENGTH:-}"
+append_arg --mel-n-mels "${MEL_N_MELS:-}"
+append_arg --audio-codebook-size "${AUDIO_CODEBOOK_SIZE:-}"
+
+append_arg --mask-pattern "${MASK_PATTERN:-}"
+append_arg --mask-ratio-min "${MASK_RATIO_MIN:-}"
+append_arg --mask-ratio-max "${MASK_RATIO_MAX:-}"
+append_arg --mask-schedule "${MASK_SCHEDULE:-}"
+append_arg --span-mask-min "${SPAN_MASK_MIN:-}"
+append_arg --span-mask-max "${SPAN_MASK_MAX:-}"
+
+append_arg --noise-prob "${NOISE_PROB:-}"
+append_arg --reverb-prob "${REVERB_PROB:-}"
+append_arg --clip-prob "${CLIP_PROB:-}"
+append_arg --lowpass-prob "${LOWPASS_PROB:-}"
+append_arg --downsample-prob "${DOWNSAMPLE_PROB:-}"
+append_arg --dynamic-eq-prob "${DYNAMIC_EQ_PROB:-}"
+append_arg --snr-min "${SNR_MIN:-}"
+append_arg --snr-max "${SNR_MAX:-}"
+append_arg --clip-min "${CLIP_MIN:-}"
+append_arg --clip-max "${CLIP_MAX:-}"
+
+append_arg --prompt-library "${PROMPT_LIBRARY:-}"
+append_arg --prompt-dropout "${PROMPT_DROPOUT:-}"
+append_arg --prompt-generic-prob "${PROMPT_GENERIC_PROB:-}"
+append_arg --prompt-alt-prob "${PROMPT_ALT_PROB:-}"
+append_arg --prompt-professional-prob "${PROMPT_PROFESSIONAL_PROB:-}"
+append_arg --prompt-scene-prob "${PROMPT_SCENE_PROB:-}"
+
+append_arg --lora-r "${LORA_R:-}"
+append_arg --lora-alpha "${LORA_ALPHA:-}"
+append_arg --lora-dropout "${LORA_DROPOUT:-}"
+append_arg --lora-target-modules "${LORA_TARGET_MODULES:-}"
+
+append_arg --report-to "${REPORT_TO:-}"
+append_arg --wandb-project "${WANDB_PROJECT:-}"
+append_arg --wandb-entity "${WANDB_ENTITY:-}"
+append_arg --wandb-mode "${WANDB_MODE:-}"
+append_path_list --wandb-tags "${WANDB_TAGS:-}"
+
+if [[ "${USE_TEXT_PROMPT:-1}" != "1" ]]; then
   train_args+=(--no-text-prompt)
 fi
 
-if [[ "${GRADIENT_CHECKPOINTING}" == "1" ]]; then
+if [[ "${REFRESH_FILELIST_CACHE:-0}" == "1" ]]; then
+  train_args+=(--refresh-filelist-cache)
+fi
+
+if [[ "${GRADIENT_CHECKPOINTING:-}" == "1" ]]; then
   train_args+=(--gradient-checkpointing)
 fi
 
-if [[ "${COMPILE}" == "1" ]]; then
+if [[ "${COMPILE:-0}" == "1" ]]; then
   train_args+=(--compile)
 fi
 
-if [[ -n "${NOISE_AUDIO}" ]]; then
-  train_args+=(--noise-audio "${NOISE_AUDIO}")
+if [[ "${DEBUG_PARAMETERS:-0}" == "1" ]]; then
+  train_args+=(--debug-parameters)
 fi
 
-if [[ -n "${RIR_AUDIO}" ]]; then
-  train_args+=(--rir-audio "${RIR_AUDIO}")
-fi
-
-echo "Running multicondition Dream fine-tuning:"
-echo "  train_mode=${TRAIN_MODE} | condition=${CONDITION_MODE} | semantic=${SEMANTIC_BACKBONE} | fusion=${FUSION_MODE}"
-echo "  source_sr=${SAMPLE_RATE} | codec_sr=${CODEC_SAMPLE_RATE} | mel_hop=${MEL_HOP_LENGTH} | mask=${MASK_PATTERN}"
+echo "Running Dream-GSR training:"
+echo "  config=${CONFIG}"
 echo "  distributed=${DISTRIBUTED} | num_processes=${NUM_PROCESSES} | mixed_precision=${MIXED_PRECISION}"
-echo "  text_prompt=${USE_TEXT_PROMPT} | prompt_dropout=${PROMPT_DROPOUT} | prompt_alt=${PROMPT_ALT_PROB} | prompt_professional=${PROMPT_PROFESSIONAL_PROB} | prompt_scene=${PROMPT_SCENE_PROB}"
-echo "  prompt_library=${PROMPT_LIBRARY}"
-echo "  feature_extractors=frozen | condition_projectors_and_fusion=trainable"
-if [[ "${TRAIN_MODE}" == "lora" ]]; then
-  echo "  dream_backbone=LoRA (${LORA_TARGET_MODULES}, r=${LORA_R}, alpha=${LORA_ALPHA}, dropout=${LORA_DROPOUT})"
-elif [[ "${TRAIN_MODE}" == "projector" ]]; then
-  echo "  dream_backbone=frozen except token embeddings/output head"
-else
-  echo "  dream_backbone=fully trainable"
+echo "  override clean=${CLEAN_AUDIO:-<config>} | noise=${NOISE_AUDIO:-<config>} | rir=${RIR_AUDIO:-<config>}"
+echo "  wandb report_to=${REPORT_TO:-<config>} | project=${WANDB_PROJECT:-<config>} | mode=${WANDB_MODE:-<config>}"
+
+if [[ "${CHECK_GPUS}" == "1" && "${DISTRIBUTED}" == "1" ]]; then
+  echo "Checking selected GPU memory before launch:"
+  "${PYTHON}" "${PROJECT_ROOT}/scripts/check_gpus.py" \
+    --num-processes "${NUM_PROCESSES}" \
+    --min-free-mb "${MIN_FREE_GPU_MB}"
 fi
+
+if [[ "${PREBUILD_FILELIST_CACHE}" == "1" ]]; then
+  cache_args=(--config "${CONFIG}")
+  if [[ "${REFRESH_FILELIST_CACHE:-0}" == "1" ]]; then
+    cache_args+=(--refresh)
+  fi
+  echo "Prebuilding filelist cache before launch:"
+  "${PYTHON}" "${PROJECT_ROOT}/scripts/prebuild_filelist_cache.py" "${cache_args[@]}"
+fi
+
 if [[ "${DISTRIBUTED}" == "1" ]]; then
   cmd=("${PYTHON}" -m accelerate.commands.launch --num_processes "${NUM_PROCESSES}" --mixed_precision "${MIXED_PRECISION}" "${PROJECT_ROOT}/train.py" "${train_args[@]}")
 else

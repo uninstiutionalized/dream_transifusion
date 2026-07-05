@@ -1,4 +1,7 @@
 import math
+import hashlib
+import json
+import os
 import random
 from pathlib import Path
 from typing import Iterable, Sequence
@@ -13,9 +16,52 @@ from torch.utils.data import Dataset
 DEFAULT_AUDIO_EXTS = (".wav", ".flac", ".mp3", ".ogg", ".opus", ".m4a", ".aif", ".aiff")
 
 
+def _scan_cache_path(paths: Sequence[str | Path], exts: Iterable[str]) -> Path | None:
+    cache_dir = os.environ.get("DREAM_GSR_FILELIST_CACHE_DIR")
+    if not cache_dir:
+        return None
+    payload = {
+        "paths": [str(Path(item).expanduser().resolve()) for item in paths],
+        "exts": sorted(ext.lower() if str(ext).startswith(".") else f".{str(ext).lower()}" for ext in exts),
+    }
+    key = hashlib.sha1(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+    return Path(cache_dir).expanduser() / f"{key}.json"
+
+
+def _read_scan_cache(cache_path: Path) -> list[Path] | None:
+    if os.environ.get("DREAM_GSR_REFRESH_FILELIST_CACHE") == "1":
+        return None
+    try:
+        with cache_path.open("r", encoding="utf-8") as f:
+            payload = json.load(f)
+        files = payload.get("files", [])
+        if isinstance(files, list):
+            return [Path(item) for item in files]
+    except Exception:
+        return None
+    return None
+
+
+def _write_scan_cache(cache_path: Path, files: Sequence[Path]) -> None:
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = cache_path.with_suffix(f".{os.getpid()}.tmp")
+        with tmp_path.open("w", encoding="utf-8") as f:
+            json.dump({"files": [str(item) for item in files]}, f)
+        os.replace(tmp_path, cache_path)
+    except Exception:
+        return
+
+
 def scan_audio_files(paths: str | Path | Sequence[str | Path], exts: Iterable[str] = DEFAULT_AUDIO_EXTS) -> list[Path]:
     if isinstance(paths, (str, Path)):
         paths = [paths]
+
+    cache_path = _scan_cache_path(paths, exts)
+    if cache_path is not None:
+        cached_files = _read_scan_cache(cache_path)
+        if cached_files is not None:
+            return cached_files
 
     normalized_exts = {ext.lower() if str(ext).startswith(".") else f".{str(ext).lower()}" for ext in exts}
     files: list[Path] = []
@@ -26,7 +72,10 @@ def scan_audio_files(paths: str | Path | Sequence[str | Path], exts: Iterable[st
         elif path.is_dir():
             files.extend(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in normalized_exts)
 
-    return sorted(files)
+    files = sorted(files)
+    if cache_path is not None:
+        _write_scan_cache(cache_path, files)
+    return files
 
 
 def load_audio(path: str | Path) -> tuple[torch.Tensor, int]:
@@ -114,33 +163,63 @@ class AudioFileDataset(Dataset):
         self.audio_channels = audio_channels
         self.random_crop = random_crop
         self.normalize = normalize
+        self.max_load_attempts = min(32, max(1, len(self.files)))
 
     def __len__(self) -> int:
         return len(self.files)
 
-    def _load_audio(self, path: Path) -> torch.Tensor:
+    def _load_audio(self, path: Path) -> tuple[torch.Tensor, dict]:
         audio, in_sr = load_audio(path)
+        original_num_samples = int(audio.shape[-1])
+        if audio.numel() == 0 or original_num_samples == 0:
+            raise RuntimeError(f"Loaded empty audio file: {path}")
 
         if in_sr != self.sample_rate:
             audio = AF.resample(audio, in_sr, self.sample_rate)
+            if audio.numel() == 0 or int(audio.shape[-1]) == 0:
+                raise RuntimeError(f"Resampling produced empty audio: {path} ({in_sr} -> {self.sample_rate})")
 
         audio = convert_channels(audio, self.audio_channels)
+        if audio.numel() == 0 or int(audio.shape[-1]) == 0:
+            raise RuntimeError(f"Channel conversion produced empty audio: {path}")
 
         if self.normalize:
             peak = audio.abs().amax().clamp_min(1e-8)
             audio = audio / peak
 
-        return audio
+        metadata = {
+            "original_sample_rate": int(in_sr),
+            "target_sample_rate": int(self.sample_rate),
+            "resampled": bool(in_sr != self.sample_rate),
+            "original_num_samples": original_num_samples,
+            "num_samples": int(audio.shape[-1]),
+            "duration_seconds": original_num_samples / max(1, int(in_sr)),
+        }
+        return audio, metadata
 
     def __getitem__(self, index: int) -> dict:
-        path = self.files[index]
-        clean = self._load_audio(path)
+        errors = []
+        for attempt in range(self.max_load_attempts):
+            path = self.files[(index + attempt) % len(self.files)]
+            try:
+                clean, audio_metadata = self._load_audio(path)
+                break
+            except Exception as exc:
+                errors.append(f"{path}: {exc}")
+        else:
+            sample_errors = "\n".join(errors[:8])
+            raise RuntimeError(
+                f"Failed to load a valid audio sample after {self.max_load_attempts} attempts. "
+                f"First errors:\n{sample_errors}"
+            )
+
         clean, metadata = pad_crop(
             clean,
             sample_size=self.sample_size,
             sample_rate=self.sample_rate,
             random_crop=self.random_crop,
         )
+        metadata.update(audio_metadata)
         metadata["path"] = str(path)
 
         return {

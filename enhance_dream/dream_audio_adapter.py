@@ -25,6 +25,23 @@ TEXT_END = "<|end_of_instruction|>"
 TGT_START = "<|begin_of_clean_audio|>"
 TGT_END = "<|end_of_clean_audio|>"
 TASK_RESTORE = "<|task_restore|>"
+MASK_TOKEN = "<|mask|>"
+
+CUSTOM_SPECIAL_TOKENS = [
+    AUD_START,
+    AUD_END,
+    AUD_TAG,
+    SRC_START,
+    SRC_END,
+    COND_START,
+    COND_END,
+    TEXT_START,
+    TEXT_END,
+    TGT_START,
+    TGT_END,
+    TASK_RESTORE,
+    MASK_TOKEN,
+]
 
 
 @dataclass
@@ -96,33 +113,38 @@ class DreamAudioEnhancer(nn.Module):
             wavlm_sample_rate=wavlm_sample_rate,
         )
 
-        self.audio_token_ids = torch.tensor(
-            [self.tokenizer.convert_tokens_to_ids(f"<|audio_{i}|>") for i in range(audio_codebook_size)],
-            dtype=torch.long,
+        self.register_buffer(
+            "audio_token_ids",
+            torch.tensor(
+                [self.tokenizer.convert_tokens_to_ids(f"<|audio_{i}|>") for i in range(audio_codebook_size)],
+                dtype=torch.long,
+            ),
+            persistent=False,
         )
+        self.mask_token_id = self._get_or_add_mask_token()
+        self.register_buffer(
+            "custom_token_ids",
+            torch.tensor(
+                [self.tokenizer.convert_tokens_to_ids(token) for token in CUSTOM_SPECIAL_TOKENS],
+                dtype=torch.long,
+            ),
+            persistent=False,
+        )
+        self.audio_input_embeddings = nn.Embedding(audio_codebook_size, dream_hidden_size).to(
+            dtype=self.dream_embed_dtype
+        )
+        self.custom_input_embeddings = nn.Embedding(len(CUSTOM_SPECIAL_TOKENS), dream_hidden_size).to(
+            dtype=self.dream_embed_dtype
+        )
+        self._init_adapter_input_embeddings()
         self.audio_output_head = nn.Linear(
             dream_hidden_size,
             audio_codebook_size,
             bias=False,
         ).to(dtype=self.dream_embed_dtype)
 
-        self.mask_token_id = self._get_or_add_mask_token()
-
     def _add_audio_tokens(self):
-        special_tokens = [
-            AUD_START,
-            AUD_END,
-            AUD_TAG,
-            SRC_START,
-            SRC_END,
-            COND_START,
-            COND_END,
-            TEXT_START,
-            TEXT_END,
-            TGT_START,
-            TGT_END,
-            TASK_RESTORE,
-        ]
+        special_tokens = CUSTOM_SPECIAL_TOKENS[:-1]
 
         audio_tokens = [f"<|audio_{i}|>" for i in range(self.audio_codebook_size)]
 
@@ -136,11 +158,29 @@ class DreamAudioEnhancer(nn.Module):
         if getattr(self.tokenizer, "mask_token_id", None) is not None:
             return self.tokenizer.mask_token_id
 
-        if "<|mask|>" not in self.tokenizer.get_vocab():
-            self.tokenizer.add_special_tokens({"mask_token": "<|mask|>"})
+        if MASK_TOKEN not in self.tokenizer.get_vocab():
+            self.tokenizer.add_special_tokens({"mask_token": MASK_TOKEN})
             self.model.resize_token_embeddings(len(self.tokenizer), mean_resizing=False)
 
-        return self.tokenizer.convert_tokens_to_ids("<|mask|>")
+        return self.tokenizer.convert_tokens_to_ids(MASK_TOKEN)
+
+    def _init_adapter_input_embeddings(self) -> None:
+        base_embeddings = self.model.get_input_embeddings()
+        with torch.no_grad():
+            audio_ids = self.audio_token_ids.to(base_embeddings.weight.device)
+            custom_ids = self.custom_token_ids.to(base_embeddings.weight.device)
+            self.audio_input_embeddings.weight.copy_(
+                base_embeddings(audio_ids).to(
+                    device=self.audio_input_embeddings.weight.device,
+                    dtype=self.audio_input_embeddings.weight.dtype,
+                )
+            )
+            self.custom_input_embeddings.weight.copy_(
+                base_embeddings(custom_ids).to(
+                    device=self.custom_input_embeddings.weight.device,
+                    dtype=self.custom_input_embeddings.weight.dtype,
+                )
+            )
 
     @property
     def device(self):
@@ -158,7 +198,7 @@ class DreamAudioEnhancer(nn.Module):
         Returns:
             lm_ids: [B, L], ids in Dream tokenizer vocabulary
         """
-        codes = codes.to(torch.long)
+        codes = codes.to(dtype=torch.long)
         if codes.min() < 0 or codes.max() >= self.audio_codebook_size:
             raise ValueError(
                 f"Audio code out of range: min={codes.min().item()}, max={codes.max().item()}"
@@ -186,7 +226,30 @@ class DreamAudioEnhancer(nn.Module):
         return self.tokenizer.encode(text, add_special_tokens=False)
 
     def _embed_ids(self, ids: torch.LongTensor) -> torch.Tensor:
-        return self.model.get_input_embeddings()(ids)
+        ids = ids.to(device=self.device, dtype=torch.long)
+        embeds = self.model.get_input_embeddings()(ids)
+        audio_indices = self._compact_token_indices(ids, self.audio_token_ids)
+        custom_indices = self._compact_token_indices(ids, self.custom_token_ids)
+
+        replace_mask = (audio_indices >= 0) | (custom_indices >= 0)
+        if replace_mask.any():
+            embeds = embeds.clone()
+            audio_mask = audio_indices >= 0
+            if audio_mask.any():
+                embeds[audio_mask] = self.audio_input_embeddings(audio_indices[audio_mask])
+            custom_mask = custom_indices >= 0
+            if custom_mask.any():
+                embeds[custom_mask] = self.custom_input_embeddings(custom_indices[custom_mask])
+        return embeds
+
+    def _compact_token_indices(self, ids: torch.LongTensor, token_ids: torch.LongTensor) -> torch.LongTensor:
+        if ids.numel() == 0:
+            return torch.empty_like(ids)
+        token_ids = token_ids.to(device=ids.device, dtype=torch.long)
+        max_id = int(max(token_ids.max().item(), ids.max().item())) + 1
+        inv = torch.full((max_id,), -1, dtype=torch.long, device=ids.device)
+        inv[token_ids] = torch.arange(token_ids.numel(), dtype=torch.long, device=ids.device)
+        return inv[ids]
 
     def _special_embeds(self, text: str, batch_size: int, device: torch.device) -> torch.Tensor:
         ids = torch.tensor(self._ids(text), dtype=torch.long, device=device)
@@ -210,7 +273,7 @@ class DreamAudioEnhancer(nn.Module):
             padding=True,
             return_tensors="pt",
         )
-        input_ids = encoded["input_ids"].to(device)
+        input_ids = encoded["input_ids"].to(device=device, dtype=torch.long)
         attention_mask = encoded["attention_mask"].to(device=device, dtype=torch.bool)
         return self._embed_ids(input_ids), attention_mask
 
@@ -316,6 +379,7 @@ class DreamAudioEnhancer(nn.Module):
             )
         Ls = condition_embeds.shape[1]
 
+        clean_codes = clean_codes.to(device=self.device, dtype=torch.long)
         tgt_lm = self.audio_codes_to_lm_ids(clean_codes)
 
         task = self._special_embeds(TASK_RESTORE, B, self.device)
@@ -379,7 +443,6 @@ class DreamAudioEnhancer(nn.Module):
             + tgt_start.shape[1]
         )
         target_mask = target_mask.to(self.device)
-        clean_codes = clean_codes.to(self.device)
         label_span = labels[:, tgt_offset:tgt_offset + Lt]
         label_span[target_mask] = clean_codes[target_mask]
         target_mask_full[:, tgt_offset:tgt_offset + Lt] = target_mask
@@ -397,6 +460,7 @@ class DreamAudioEnhancer(nn.Module):
         position_ids = torch.arange(
             inputs_embeds.shape[1],
             device=self.device,
+            dtype=torch.long,
         ).unsqueeze(0).expand(B, -1)
 
         return PackedBatch(

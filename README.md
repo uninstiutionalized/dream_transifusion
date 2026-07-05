@@ -25,11 +25,13 @@
 采样率分工：
 
 ```text
-数据读取 / 在线退化 / Mel condition: 48 kHz
+数据读取输出 / 在线退化 / Mel condition: 48 kHz
 Mel hop length: 640 samples, 即 48000 / 640 = 75 Hz
 WavLM semantic branch: 内部重采样到 16 kHz
 WavTokenizer target/output: 24 kHz, 75 Hz code sequence
 ```
+
+注意：LibriTTS_R 原始音频是 24 kHz，但不会改变 Mel Encoder 的 48 kHz 视野。`AudioFileDataset` 会把输入统一重采样到 `sample_rate=48000`，并在 metadata 中记录 `original_sample_rate/resampled`；后续在线退化和 Mel 条件都仍然在 48 kHz 上工作，clean target codes 再按 `codec_sample_rate=24000` 送入 WavTokenizer。
 
 当前默认条件模式：
 
@@ -64,11 +66,118 @@ enhance-dream-multicond/
 
   scripts/
     env.sh
-    train.sh                   # 默认训练入口，支持 4 卡 Accelerate LoRA
+    train.sh                   # 默认训练入口，读取 configs/train_local.yaml，支持 4 卡 Accelerate LoRA
+    download_models.sh         # Dream/WavLM/WavTokenizer 权重检查与下载
+    scan_datasets.py           # 扫描 /home/qh/WorkPlace/qh/1_DATA 可用数据
     check_wavtokenizer_reconstruct.py
 
+  configs/
+    train_local.yaml           # 本机默认训练配置
+    train_smoke.yaml           # 1 step smoke 配置
+
   train.py                     # 主训练脚本
+  DATASETS.md                  # 本机可用数据集清单
+  MODEL_DOWNLOADS.md           # 权重路径与下载说明
   README.md                    # 本文件
+```
+
+## 快速开始
+
+先补齐权重：
+
+```bash
+cd /home/qh/WorkPlace/Dream-GSR
+bash scripts/download_models.sh
+```
+
+如果直连 Hugging Face 很慢，可以用镜像端点：
+
+```bash
+HF_ENDPOINT=https://hf-mirror.com bash scripts/download_models.sh
+```
+
+默认训练入口：
+
+```bash
+cd /home/qh/WorkPlace/Dream-GSR
+bash scripts/train.sh
+```
+
+`scripts/train.sh` 会在 8 卡启动前检查显存。默认要求每张被选中的 GPU 至少有 `20000 MiB` 空闲，避免某张卡被旧训练进程占住后，跑到 WavTokenizer/Dream 加载阶段才 OOM。
+
+常用覆盖方式：
+
+```bash
+# 只使用指定的 8 张/若干张卡
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 bash scripts/train.sh
+
+# 如果机器本身显存占用合理但阈值太高，可以调低
+MIN_FREE_GPU_MB=18000 bash scripts/train.sh
+
+# 临时跳过预检查
+CHECK_GPUS=0 bash scripts/train.sh
+```
+
+如果检查显示某个 PID 占满显存，先确认它不是正在使用的任务，再结束对应进程。
+
+`scripts/train.sh` 默认读取：
+
+```text
+configs/train_local.yaml
+```
+
+这个配置统一管理数据集、模型路径、训练参数、退化概率、prompt 参数和 wandb 日志。命令行参数仍然兼容，临时覆盖时可以这样写：
+
+```bash
+CONFIG=configs/train_smoke.yaml DISTRIBUTED=0 REPORT_TO=none bash scripts/train.sh
+```
+
+或直接调用 Python：
+
+```bash
+python train.py --config configs/train_local.yaml
+```
+
+### Wandb
+
+`configs/train_local.yaml` 默认：
+
+```yaml
+report_to: wandb
+wandb_project: dream-gsr
+wandb_mode: online
+```
+
+训练时会记录：
+
+```text
+train/loss
+train/lr
+train/steps_per_sec
+train/dataset_items
+train/global_batch
+train/trainable_params
+```
+
+每次运行还会在输出目录写入：
+
+```text
+/home/qh/WorkPlace/qh/Dream-GSR/runs/.../<run_name>/config.json
+/home/qh/WorkPlace/qh/Dream-GSR/runs/.../<run_name>/run_metadata.json
+```
+
+`run_metadata.json` 会记录本次训练参数量、可训练比例、数据集路径与音频文件计数、模型权重路径、global batch 等启动信息。
+
+不想联网记录时：
+
+```bash
+REPORT_TO=none bash scripts/train.sh
+```
+
+或：
+
+```bash
+WANDB_MODE=offline bash scripts/train.sh
 ```
 
 ## 模型结构
@@ -167,12 +276,30 @@ lowpass         高频缺失 / muffled / bandwidth loss
 downsample      低采样率退化再升回 48k
 ```
 
-默认使用的数据路径：
+默认使用的数据路径现在在 `configs/train_local.yaml` 中统一维护：
 
 ```text
-CLEAN_AUDIO=/root/1_DATA/VCTK/wav48_silence_trimmed
-NOISE_AUDIO=/root/1_DATA/DATA_48k/restoration-assets/Demand
-RIR_AUDIO=/root/1_DATA/DATA_48k/restoration-assets/gtu-rir
+clean_audio:
+  - /home/qh/WorkPlace/qh/1_DATA/LibriTTS_R/train-clean-100
+  - /home/qh/WorkPlace/qh/1_DATA/LibriTTS_R/train-clean-360
+  - /home/qh/WorkPlace/qh/1_DATA/LibriTTS_R/train-other-500
+  - /home/qh/WorkPlace/qh/1_DATA/hifitts2_48k/wavs
+  - /home/qh/WorkPlace/qh/1_DATA/VCTK-48kHz/wavs
+
+noise_audio:
+  - /home/qh/WorkPlace/qh/1_DATA/dns5_datasets_fullband/noise_fullband
+  - /home/qh/WorkPlace/qh/1_DATA/Data_set_48k/restoration-assets/Demand/48k
+
+rir_audio:
+  - /home/qh/WorkPlace/qh/1_DATA/rirs_noises/RIRS_NOISES/real_rirs_isotropic_noises
+  - /home/qh/WorkPlace/qh/1_DATA/rirs_noises/RIRS_NOISES/simulated_rirs
+  - /home/qh/WorkPlace/qh/1_DATA/Data_set_48k/restoration-assets/gtu-rir
+```
+
+本机数据集清单见 `DATASETS.md`。重新扫描：
+
+```bash
+python scripts/scan_datasets.py --write DATASETS.md
 ```
 
 ## Prompt 系统

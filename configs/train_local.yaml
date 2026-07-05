@@ -1,0 +1,99 @@
+# Local Dream-GSR training defaults for /home/qh.
+
+clean_audio:
+  - /home/qh/WorkPlace/qh/1_DATA/LibriTTS_R/train-clean-100
+  - /home/qh/WorkPlace/qh/1_DATA/LibriTTS_R/train-clean-360
+  - /home/qh/WorkPlace/qh/1_DATA/LibriTTS_R/train-other-500
+  - /home/qh/WorkPlace/qh/1_DATA/hifitts2_48k/wavs
+  - /home/qh/WorkPlace/qh/1_DATA/VCTK-48kHz/wavs
+
+noise_audio:
+  - /home/qh/WorkPlace/qh/1_DATA/dns5_datasets_fullband/noise_fullband
+  - /home/qh/WorkPlace/qh/1_DATA/Data_set_48k/restoration-assets/Demand/48k
+
+rir_audio:
+  - /home/qh/WorkPlace/qh/1_DATA/rirs_noises/RIRS_NOISES/real_rirs_isotropic_noises
+  - /home/qh/WorkPlace/qh/1_DATA/rirs_noises/RIRS_NOISES/simulated_rirs
+  - /home/qh/WorkPlace/qh/1_DATA/Data_set_48k/restoration-assets/gtu-rir
+
+sample_rate: 48000
+codec_sample_rate: 24000
+seconds: 3.0
+audio_channels: 1
+batch_size: 1
+num_workers: 4
+filelist_cache_dir: /home/qh/WorkPlace/qh/Dream-GSR/cache/filelists
+refresh_filelist_cache: false
+
+wavtokenizer_config: /home/qh/WorkPlace/Dream-GSR/third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
+wavtokenizer_ckpt: /home/qh/WorkPlace/qh/1_CKPT/WavTokenizer-large-speech-75token/wavtokenizer_large_speech_320_v2.ckpt
+wavtokenizer_bandwidth_id: 0
+dream_path: /home/qh/WorkPlace/qh/1_CKPT/models/Dream-v0-Base-7B
+wavlm_path: /home/qh/WorkPlace/qh/1_CKPT/models/wavlm-base-plus
+wavlm_sample_rate: 16000
+
+condition_mode: mel_wavlm
+semantic_backbone: wavlm
+fusion_mode: gated_mlp
+mel_n_fft: 2048
+mel_hop_length: 640
+mel_n_mels: 128
+audio_codebook_size: 4096
+dtype: bfloat16
+train_mode: lora
+gradient_checkpointing: true
+
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_modules: all-linear
+
+output_dir: /home/qh/WorkPlace/qh/Dream-GSR/runs/dream-gsr
+run_name: mel_wavlm_lora_48k_local
+max_steps: 2000
+lr: 1.0e-5
+weight_decay: 0.0
+optimizer_foreach: false
+grad_accum_steps: 16
+max_grad_norm: 1.0
+save_every: 500
+log_every: 10
+progress_every: 8
+seed: 42
+mixed_precision: "no"
+ddp_timeout_minutes: 60
+debug_parameters: false
+
+noise_prob: 0.9
+reverb_prob: 0.5
+clip_prob: 0.5
+lowpass_prob: 0.25
+downsample_prob: 0.25
+dynamic_eq_prob: 0.5
+snr_min: -5.0
+snr_max: 20.0
+clip_min: 0.06
+clip_max: 0.9
+
+mask_ratio_min: 0.15
+mask_ratio_max: 0.95
+mask_schedule: cosine
+mask_pattern: mixed
+span_mask_min: 5
+span_mask_max: 50
+
+prompt_library: /home/qh/WorkPlace/Dream-GSR/online_degrade_pairs/prompt_library.json
+prompt_dropout: 0.1
+prompt_generic_prob: 0.1
+prompt_alt_prob: 0.25
+prompt_professional_prob: 0.2
+prompt_scene_prob: 0.7
+no_text_prompt: false
+
+report_to: wandb
+wandb_project: dream-gsr
+wandb_mode: online
+wandb_tags:
+  - local-48k
+  - mel-wavlm
+  - lora
