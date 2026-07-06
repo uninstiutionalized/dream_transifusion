@@ -12,7 +12,7 @@ except ImportError as exc:
 
 
 AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".opus", ".m4a", ".aif", ".aiff"}
-QH_ROOT = Path("/home/qh/WorkPlace/qh")
+LOCAL_ROOT = Path("/root")
 
 
 def count_audio(path: Path) -> int:
@@ -69,8 +69,8 @@ def main() -> None:
     checks.append(check_file(Path(config["wavtokenizer_ckpt"]), "WavTokenizer checkpoint", min_bytes=1_000_000))
 
     output_dir = Path(config["output_dir"])
-    output_ok = str(output_dir).startswith(str(QH_ROOT))
-    checks.append((output_ok, f"{'OK' if output_ok else 'BAD'} output_dir under {QH_ROOT}: {output_dir}"))
+    output_ok = str(output_dir).startswith(str(LOCAL_ROOT))
+    checks.append((output_ok, f"{'OK' if output_ok else 'BAD'} output_dir under {LOCAL_ROOT}: {output_dir}"))
 
     print(f"Config: {config_path}")
     print("\nModel checks:")

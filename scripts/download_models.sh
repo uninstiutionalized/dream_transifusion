@@ -4,9 +4,9 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "${SCRIPT_DIR}/env.sh"
 
-CKPT_ROOT=${CKPT_ROOT:-"/home/qh/WorkPlace/qh/1_CKPT"}
+CKPT_ROOT=${CKPT_ROOT:-"/root/1_CKPT"}
 HF_CLI=${HF_CLI:-"hf"}
-export HF_HOME=${HF_HOME:-"/home/qh/WorkPlace/qh/hf_cache"}
+export HF_HOME=${HF_HOME:-"/root/.cache/huggingface"}
 export HF_HUB_DISABLE_XET=${HF_HUB_DISABLE_XET:-1}
 export HF_HUB_DOWNLOAD_TIMEOUT=${HF_HUB_DOWNLOAD_TIMEOUT:-60}
 export HF_HUB_ETAG_TIMEOUT=${HF_HUB_ETAG_TIMEOUT:-30}

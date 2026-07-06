@@ -80,7 +80,7 @@ def main() -> None:
     args = parser.parse_args()
 
     config = load_config(Path(args.config).expanduser())
-    cache_dir = Path(config.get("filelist_cache_dir") or "/home/qh/WorkPlace/qh/Dream-GSR/cache/filelists").expanduser()
+    cache_dir = Path(config.get("filelist_cache_dir") or "/root/Dream_GSR/cache/filelists").expanduser()
     refresh = args.refresh or bool(config.get("refresh_filelist_cache", False))
 
     prebuild_group("clean_audio", config.get("clean_audio") or [], cache_dir, refresh)

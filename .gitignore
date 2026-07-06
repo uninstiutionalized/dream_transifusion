@@ -26,6 +26,7 @@ env/
 # Logs & outputs
 runs/
 tmp/
+cache/
 *.log
 outputs/
 

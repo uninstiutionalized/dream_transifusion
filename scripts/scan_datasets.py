@@ -9,38 +9,28 @@ AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".opus", ".m4a", ".aif", ".aiff"}
 
 DEFAULT_CANDIDATES = {
     "clean_recommended": [
-        "LibriTTS_R/train-clean-100",
-        "LibriTTS_R/train-clean-360",
-        "LibriTTS_R/train-other-500",
-        "hifitts2_48k/wavs",
-        "VCTK-48kHz/wavs",
-        "dns5_datasets_fullband/clean_fullband/vctk_wav48_silence_trimmed",
-    ],
-    "clean_optional": [
-        "LibriTTS_R/dev-clean",
-        "LibriTTS_R/dev-other",
-        "LibriTTS_R/test-clean",
-        "LibriTTS_R/test-other",
-        "dns5_datasets_fullband/clean_fullband",
-        "ears/wavs",
-        "expresso/wavs",
-        "111-talkers-testdata/wavs",
+        "train/LSR/LibriTTS_R/train-clean-100",
+        "train/LSR/LibriTTS_R/train-clean-360",
+        "train/LSR/LibriTTS_R/train-other-500",
+        "train/HSR/hifitts2_48k/wavs",
+        "train/HSR/hi_fi_tts_v0/audio",
+        "train/HSR/VCTK/wav48_silence_trimmed",
+        "train/HSR/VB-Demand/clean_trainset",
     ],
     "noise": [
-        "dns5_datasets_fullband/noise_fullband",
-        "Data_set_48k/restoration-assets/Demand/48k",
-        "Data_set_48k/restoration-assets/DESED",
-        "Data_set_48k/restoration-assets/VB-Demand/noisy_trainset",
-        "rirs_noises/RIRS_NOISES/pointsource_noises",
+        "noisy_RIR/dns5_datasets_fullband/noise_fullband",
+        "noisy_RIR/Demand/48k",
+        "noisy_RIR/DESED/DESED-master/desed/data/soundbank/audio",
     ],
     "rir": [
-        "rirs_noises/RIRS_NOISES/real_rirs_isotropic_noises",
-        "rirs_noises/RIRS_NOISES/simulated_rirs",
-        "Data_set_48k/restoration-assets/gtu-rir",
-        "Data_set_48k/restoration-assets/rir44k/RIR_44k",
+        "noisy_RIR/RIRS_NOISES/real_rirs_isotropic_noises",
+        "noisy_RIR/RIRS_NOISES/simulated_rirs",
+        "noisy_RIR/gtu-rir/room-impulse-responses/gtu-rir/train",
+    ],
+    "not_directly_used": [
+        "noisy_RIR/rir44k/RIR_44k",
     ],
 }
-
 
 def count_audio_files(path: Path) -> int:
     if not path.exists():
@@ -80,7 +70,7 @@ def render_markdown(data_root: Path) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Scan local Dream-GSR dataset candidates.")
-    parser.add_argument("--data-root", default="/home/qh/WorkPlace/qh/1_DATA")
+    parser.add_argument("--data-root", default="/root/1_DATA/DATA_48k")
     parser.add_argument("--write", default=None, help="Optional markdown output path.")
     return parser.parse_args()
 

@@ -1,12 +1,12 @@
 # Tiny CPU/GPU smoke run. Uses the same local paths as train_local.yaml.
 
 clean_audio:
-  - /home/qh/WorkPlace/qh/1_DATA/LibriTTS_R/train-clean-100
-  - /home/qh/WorkPlace/qh/1_DATA/VCTK-48kHz/wavs
+  - /root/1_DATA/DATA_48k/train/LSR/LibriTTS_R/train-clean-100
+  - /root/1_DATA/DATA_48k/train/HSR/VCTK/wav48_silence_trimmed
 noise_audio:
-  - /home/qh/WorkPlace/qh/1_DATA/Data_set_48k/restoration-assets/Demand/48k
+  - /root/1_DATA/DATA_48k/noisy_RIR/Demand/48k
 rir_audio:
-  - /home/qh/WorkPlace/qh/1_DATA/rirs_noises/RIRS_NOISES/real_rirs_isotropic_noises
+  - /root/1_DATA/DATA_48k/noisy_RIR/RIRS_NOISES/real_rirs_isotropic_noises
 
 sample_rate: 48000
 codec_sample_rate: 24000
@@ -14,13 +14,13 @@ seconds: 1.0
 batch_size: 1
 num_workers: 0
 keep_last_batch: true
-filelist_cache_dir: /home/qh/WorkPlace/qh/Dream-GSR/cache/filelists
+filelist_cache_dir: /root/Dream_GSR/cache/filelists
 refresh_filelist_cache: false
 
-wavtokenizer_config: /home/qh/WorkPlace/Dream-GSR/third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
-wavtokenizer_ckpt: /home/qh/WorkPlace/qh/1_CKPT/WavTokenizer-large-speech-75token/wavtokenizer_large_speech_320_v2.ckpt
-dream_path: /home/qh/WorkPlace/qh/1_CKPT/models/Dream-v0-Base-7B
-wavlm_path: /home/qh/WorkPlace/qh/1_CKPT/models/wavlm-base-plus
+wavtokenizer_config: /root/Dream_GSR/third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
+wavtokenizer_ckpt: /root/1_CKPT/WavTokenizer-large-speech-75token/wavtokenizer_large_speech_320_v2.ckpt
+dream_path: /root/1_CKPT/models/Dream-v0-Base-7B
+wavlm_path: /root/1_CKPT/models/wavlm-base-plus
 
 condition_mode: mel_wavlm
 semantic_backbone: wavlm
@@ -29,7 +29,7 @@ dtype: bfloat16
 train_mode: lora
 gradient_checkpointing: false
 
-output_dir: /home/qh/WorkPlace/qh/Dream-GSR/runs/smoke
+output_dir: /root/Dream_GSR/runs/smoke
 run_name: smoke
 max_steps: 1
 grad_accum_steps: 1
