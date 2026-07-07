@@ -12,6 +12,10 @@ from .audio_file_dataset import DEFAULT_AUDIO_EXTS, convert_channels, load_audio
 _RIR_EXCLUDE_NAME_MARKERS = ("noise", "ambient")
 
 
+def _next_power_of_two(value: int) -> int:
+    return 1 << (max(1, value) - 1).bit_length()
+
+
 def is_probable_rir_file(path: str | Path) -> bool:
     """Keep impulse responses and drop obvious noise recordings in mixed RIR packs."""
     name = Path(path).name.lower()
@@ -164,15 +168,13 @@ class AudioDegrader:
         rir = rir[0].to(clean.device)
         peak = int(rir.abs().argmax().item()) if rir.numel() else 0
 
-        outputs = []
-        kernel = rir.flip(0).view(1, 1, -1)
-        for channel in clean:
-            signal = channel.view(1, 1, -1)
-            convolved = TF.conv1d(signal, kernel, padding=rir.numel() - 1).flatten()
-            convolved = convolved[peak:peak + clean.shape[-1]]
-            outputs.append(self._align_length(convolved.unsqueeze(0), clean.shape[-1]).squeeze(0))
-
-        return torch.stack(outputs, dim=0), rir_path
+        full_len = clean.shape[-1] + rir.numel() - 1
+        fft_len = _next_power_of_two(full_len)
+        clean_f = torch.fft.rfft(clean, n=fft_len, dim=-1)
+        rir_f = torch.fft.rfft(rir.to(device=clean.device, dtype=clean.dtype), n=fft_len, dim=-1)
+        convolved = torch.fft.irfft(clean_f * rir_f.unsqueeze(0), n=fft_len, dim=-1)[..., :full_len]
+        convolved = convolved[..., peak:peak + clean.shape[-1]]
+        return self._align_length(convolved, clean.shape[-1]), rir_path
 
     def _apply_dynamic_eq(self, audio: torch.Tensor) -> tuple[torch.Tensor, list[dict[str, object]]]:
         output = audio.clone()
