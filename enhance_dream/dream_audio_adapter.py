@@ -304,6 +304,12 @@ class DreamAudioEnhancer(nn.Module):
         attention_mask: torch.BoolTensor,
         position_ids: torch.LongTensor,
     ) -> tuple[torch.Tensor, object]:
+        if attention_mask.dim() == 2:
+            # Dream's SDPA path passes attention_mask directly to PyTorch SDPA.
+            # A [B, L] mask only broadcasts accidentally for B=1; use the
+            # explicit [B, 1, 1, L] form so per-device batch sizes >1 work.
+            attention_mask = attention_mask[:, None, None, :]
+
         out = self.model(
             inputs_embeds=inputs_embeds,
             attention_mask=attention_mask,

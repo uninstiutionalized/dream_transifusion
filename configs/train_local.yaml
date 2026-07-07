@@ -28,11 +28,11 @@ num_workers: 4
 filelist_cache_dir: /root/Dream_GSR/cache/filelists
 refresh_filelist_cache: false
 
-wavtokenizer_config: /root/Dream_GSR/third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
-wavtokenizer_ckpt: /root/1_CKPT/WavTokenizer-large-speech-75token/wavtokenizer_large_speech_320_v2.ckpt
+wavtokenizer_config: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/wavtokenizer_large_speech_320_24k_4096.yaml
+wavtokenizer_ckpt: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/WavTokenizer_small_320_24k_4096.ckpt
 wavtokenizer_bandwidth_id: 0
-dream_path: /root/1_CKPT/models/Dream-v0-Base-7B
-wavlm_path: /root/1_CKPT/models/wavlm-base-plus
+dream_path: /root/autodl-fs/1_CKPT/models/Dream-v0-Base-7B
+wavlm_path: /root/autodl-fs/1_CKPT/models/wavlm-base-plus
 wavlm_sample_rate: 16000
 
 condition_mode: mel_wavlm
@@ -51,7 +51,7 @@ lora_alpha: 64
 lora_dropout: 0.05
 lora_target_modules: all-linear
 
-output_dir: /root/Dream_GSR/runs/dream-gsr
+output_dir: /root/autodl-fs/1_WORK/Dream_GSR/runs
 run_name: mel_wavlm_lora_48k_local
 max_steps: 2000
 lr: 1.0e-5

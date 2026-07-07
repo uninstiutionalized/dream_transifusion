@@ -77,6 +77,7 @@ def create_pair_dataloader(
     prompt_alt_prob: float = 0.25,
     prompt_professional_prob: float = 0.2,
     prompt_scene_prob: float = 0.7,
+    prefetch_factor: int = 4,
 ) -> DataLoader:
     dataset = AudioFileDataset(
         audio_paths,

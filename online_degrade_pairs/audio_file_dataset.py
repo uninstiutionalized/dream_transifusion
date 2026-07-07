@@ -153,17 +153,20 @@ class AudioFileDataset(Dataset):
         random_crop: bool = True,
         normalize: bool = True,
         exts: Iterable[str] = DEFAULT_AUDIO_EXTS,
+        min_file_bytes: int = 1024,
     ) -> None:
-        self.files = scan_audio_files(paths, exts=exts)
+        scanned_files = scan_audio_files(paths, exts=exts)
+        self.skipped_tiny_files = [path for path in scanned_files if path.stat().st_size < min_file_bytes]
+        self.files = [path for path in scanned_files if path.stat().st_size >= min_file_bytes]
         if not self.files:
-            raise ValueError(f"No audio files found under: {paths}")
+            raise ValueError(f"No usable audio files found under: {paths}")
 
         self.sample_rate = sample_rate
         self.sample_size = sample_size
         self.audio_channels = audio_channels
         self.random_crop = random_crop
         self.normalize = normalize
-        self.max_load_attempts = min(32, max(1, len(self.files)))
+        self.max_load_attempts = min(64, max(1, len(self.files)))
 
     def __len__(self) -> int:
         return len(self.files)
@@ -199,8 +202,19 @@ class AudioFileDataset(Dataset):
 
     def __getitem__(self, index: int) -> dict:
         errors = []
+        tried: set[int] = set()
         for attempt in range(self.max_load_attempts):
-            path = self.files[(index + attempt) % len(self.files)]
+            if attempt == 0:
+                candidate_index = index % len(self.files)
+            else:
+                candidate_index = random.randrange(len(self.files))
+                for _ in range(8):
+                    if candidate_index not in tried:
+                        break
+                    candidate_index = random.randrange(len(self.files))
+
+            tried.add(candidate_index)
+            path = self.files[candidate_index]
             try:
                 clean, audio_metadata = self._load_audio(path)
                 break
