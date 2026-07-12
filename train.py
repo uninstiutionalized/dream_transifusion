@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import sys
@@ -59,10 +60,22 @@ def _build_parser() -> argparse.ArgumentParser:
     data.add_argument("--prompt-professional-prob", type=float, default=0.2)
     data.add_argument("--prompt-scene-prob", type=float, default=0.7)
     data.add_argument("--no-text-prompt", action="store_true")
+    data.add_argument("--valid-clean-audio", nargs="*", default=None, help="Optional validation clean audio directory/directories.")
+    data.add_argument("--valid-every", type=int, default=0, help="Run lightweight validation every N optimizer steps. 0 disables validation.")
+    data.add_argument("--valid-batches", type=int, default=8, help="Number of validation batches per validation run.")
+    data.add_argument("--valid-batch-size", type=int, default=None, help="Validation per-device batch size. Defaults to --batch-size.")
+    data.add_argument("--valid-num-workers", type=int, default=2)
+    data.add_argument("--valid-mask-ratio", type=float, default=0.95, help="Fixed validation mask ratio for teacher-forced masked-token validation.")
 
     degrade = parser.add_argument_group("online degradation")
     degrade.add_argument("--noise-prob", type=float, default=0.9)
     degrade.add_argument("--reverb-prob", type=float, default=0.5)
+    degrade.add_argument(
+        "--reverb-loudness-match",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Match RMS before/after RIR convolution so raw RIR file gain does not create near-silent conditions.",
+    )
     degrade.add_argument("--clip-prob", type=float, default=0.5)
     degrade.add_argument("--lowpass-prob", type=float, default=0.25)
     degrade.add_argument("--downsample-prob", type=float, default=0.25)
@@ -71,6 +84,9 @@ def _build_parser() -> argparse.ArgumentParser:
     degrade.add_argument("--snr-max", type=float, default=20.0)
     degrade.add_argument("--clip-min", type=float, default=0.06)
     degrade.add_argument("--clip-max", type=float, default=0.9)
+    degrade.add_argument("--max-degradations", type=int, default=0, help="Maximum number of degradation effects per sample. 0 means unlimited.")
+    degrade.add_argument("--lowpass-cutoffs", type=int, nargs="*", default=(1000, 2000, 4000, 8000, 12000, 16000))
+    degrade.add_argument("--downsample-rates", type=int, nargs="*", default=(2000, 4000, 8000, 12000, 16000, 24000, 32000))
 
     model = parser.add_argument_group("model")
     model.add_argument("--wavtokenizer-config", default=None)
@@ -81,12 +97,20 @@ def _build_parser() -> argparse.ArgumentParser:
     model.add_argument("--wavlm-sample-rate", type=int, default=16000)
     model.add_argument("--condition-mode", choices=("mel", "wavlm", "mel_wavlm"), default="mel_wavlm")
     model.add_argument("--semantic-backbone", choices=("wavlm", "spear", "none"), default="wavlm")
-    model.add_argument("--fusion-mode", choices=("gated_mlp", "concat_mlp", "sum"), default="gated_mlp")
+    model.add_argument("--fusion-mode", choices=("gated_mlp", "concat_mlp", "sum", "transformer"), default="gated_mlp")
+    model.add_argument("--condition-time-mode", choices=("target", "fixed_rate", "wavlm_native"), default="target", help="Condition prefix timeline: target keeps WavTokenizer length, fixed_rate uses --condition-rate-hz, wavlm_native keeps WavLM's native frame count and aligns Mel to it.")
+    model.add_argument("--condition-rate-hz", type=float, default=50.0)
+    model.add_argument("--fusion-hidden-size", type=int, default=1024)
+    model.add_argument("--fusion-num-layers", type=int, default=2)
+    model.add_argument("--fusion-num-heads", type=int, default=8)
+    model.add_argument("--fusion-ffn-size", type=int, default=4096)
+    model.add_argument("--condition-dropout", type=float, default=0.0)
     model.add_argument("--mel-n-fft", type=int, default=2048)
     model.add_argument("--mel-hop-length", type=int, default=640)
     model.add_argument("--mel-n-mels", type=int, default=128)
     model.add_argument("--audio-codebook-size", type=int, default=4096)
     model.add_argument("--dtype", choices=("float32", "float16", "bfloat16"), default="bfloat16")
+    model.add_argument("--trainable-param-dtype", choices=("model", "float32"), default="model")
     model.add_argument(
         "--train-mode",
         choices=("projector", "lora", "all"),
@@ -115,6 +139,9 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--resume", default=None, help="Path to a checkpoint produced by this script.")
     train.add_argument("--max-steps", type=int, default=1000)
     train.add_argument("--lr", type=float, default=1e-5)
+    train.add_argument("--lr-schedule", choices=("constant", "cosine"), default="constant")
+    train.add_argument("--warmup-steps", type=int, default=0)
+    train.add_argument("--min-lr-ratio", type=float, default=0.1)
     train.add_argument("--weight-decay", type=float, default=0.0)
     train.add_argument("--betas", type=float, nargs=2, default=(0.9, 0.95))
     train.add_argument(
@@ -127,6 +154,7 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--max-grad-norm", type=float, default=1.0)
     train.add_argument("--mask-ratio-min", type=float, default=0.15)
     train.add_argument("--mask-ratio-max", type=float, default=0.95)
+    train.add_argument("--mask-full-prob", type=float, default=0.0, help="Probability of training with fully masked target tokens to match inference-time generation.")
     train.add_argument("--mask-schedule", choices=("uniform", "cosine"), default="cosine")
     train.add_argument("--mask-pattern", choices=("random", "span", "mixed"), default="mixed")
     train.add_argument("--span-mask-min", type=int, default=5)
@@ -140,6 +168,7 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--compile", action="store_true")
     train.add_argument("--mixed-precision", choices=("no", "fp16", "bf16"), default="no")
     train.add_argument("--ddp-timeout-minutes", type=int, default=60, help="Distributed process-group timeout. Large checkpoints can take a long time to load on all ranks.")
+    train.add_argument("--ddp-init-sync", action=argparse.BooleanOptionalAction, default=False, help="Let DDP verify/broadcast parameters at construction time. Disabled by default because large frozen Dream replicas can trip NCCL on some multi-GPU hosts; ranks use identical model-init seeds instead.")
     train.add_argument("--debug-parameters", action="store_true", help="Print per-rank parameter diagnostics before accelerator.prepare().")
 
     logging = parser.add_argument_group("logging")
@@ -230,6 +259,28 @@ def set_seed(seed: int) -> None:
     torch.cuda.manual_seed_all(seed)
 
 
+
+
+def patch_ddp_init_sync(disable: bool) -> None:
+    if not disable:
+        return
+    try:
+        import torch.nn.parallel.distributed as ddp_module
+    except Exception:
+        return
+    ddp_cls = ddp_module.DistributedDataParallel
+    if getattr(ddp_cls.__init__, "_dream_gsr_init_sync_patch", False):
+        return
+    original_init = ddp_cls.__init__
+
+    def patched_init(self, *args, **kwargs):
+        kwargs.setdefault("init_sync", False)
+        return original_init(self, *args, **kwargs)
+
+    patched_init._dream_gsr_init_sync_patch = True
+    ddp_cls.__init__ = patched_init
+
+
 def torch_dtype(name: str) -> torch.dtype:
     return {
         "float32": torch.float32,
@@ -316,6 +367,21 @@ def count_parameters(model: torch.nn.Module) -> tuple[int, int]:
     return total, trainable
 
 
+def trainable_dtype_summary(model: torch.nn.Module) -> dict[str, int]:
+    summary: dict[str, int] = {}
+    for param in model.parameters():
+        if param.requires_grad:
+            key = str(param.dtype).replace("torch.", "")
+            summary[key] = summary.get(key, 0) + param.numel()
+    return summary
+
+
+def cast_trainable_parameters(model: torch.nn.Module, dtype: torch.dtype) -> None:
+    for param in model.parameters():
+        if param.requires_grad and param.dtype != dtype:
+            param.data = param.data.to(dtype=dtype)
+
+
 def count_parameters_by_top_module(model: torch.nn.Module) -> dict[str, dict[str, int]]:
     summary: dict[str, dict[str, int]] = {}
     for name, param in model.named_parameters():
@@ -383,6 +449,12 @@ def build_run_metadata(
             "condition_mode": args.condition_mode,
             "semantic_backbone": args.semantic_backbone,
             "fusion_mode": args.fusion_mode,
+            "condition_time_mode": args.condition_time_mode,
+            "condition_rate_hz": args.condition_rate_hz,
+            "fusion_hidden_size": args.fusion_hidden_size,
+            "fusion_num_layers": args.fusion_num_layers,
+            "fusion_num_heads": args.fusion_num_heads,
+            "fusion_ffn_size": args.fusion_ffn_size,
         },
         "models": {
             "dream_path": args.dream_path,
@@ -418,16 +490,21 @@ def build_run_metadata(
     }
 
 
+
+def unwrap_for_custom_methods(model: torch.nn.Module) -> torch.nn.Module:
+    return model.module if hasattr(model, "module") else model
+
 def make_wave_batch(batch_audio: torch.Tensor, device: torch.device) -> torch.Tensor:
     """Convert [B, C, T] dataloader audio to [B, T] mono codec input."""
     if batch_audio.dim() == 3:
         batch_audio = batch_audio.mean(dim=1)
     elif batch_audio.dim() != 2:
         raise ValueError(f"Expected audio shaped [B, C, T] or [B, T], got {tuple(batch_audio.shape)}")
-    return batch_audio.to(device=device, dtype=torch.float32, non_blocking=True)
+    batch_audio = batch_audio.to(device=device, dtype=torch.float32, non_blocking=True)
+    return torch.nan_to_num(batch_audio, nan=0.0, posinf=1.0, neginf=-1.0).clamp(-1.0, 1.0)
 
 
-def compute_loss(
+def compute_loss_and_metrics(
     batch: dict[str, Any],
     codec,
     model: DreamAudioEnhancer,
@@ -435,11 +512,12 @@ def compute_loss(
     source_sample_rate: int,
     mask_ratio_min: float,
     mask_ratio_max: float,
+    mask_full_prob: float,
     mask_schedule: str,
     mask_pattern: str,
     span_mask_min: int,
     span_mask_max: int,
-) -> torch.Tensor:
+) -> tuple[torch.Tensor, dict[str, float]]:
     from enhance_dream.diffusion_mask import sample_mask_ratio
 
     clean_source_audio = make_wave_batch(batch["clean"], codec.device)
@@ -453,16 +531,20 @@ def compute_loss(
     with torch.no_grad():
         clean_codes = codec.encode_wav(clean_codec_audio)
 
-    degraded_source_audio = degraded_source_audio.to(device)
+    if random.random() < mask_full_prob:
+        mask_ratio = 1.0
+    else:
+        mask_ratio = sample_mask_ratio(
+            min_ratio=mask_ratio_min,
+            max_ratio=mask_ratio_max,
+            schedule=mask_schedule,
+        )
 
-    mask_ratio = sample_mask_ratio(
-        min_ratio=mask_ratio_min,
-        max_ratio=mask_ratio_max,
-        schedule=mask_schedule,
-    )
-
-    loss, _ = model(
-        source_audio=degraded_source_audio,
+    # Keep the whole trainable graph inside DDP.forward(). Calling custom methods
+    # on model.module before the wrapped forward uses trainable parameters outside
+    # DDP's reducer bookkeeping and can crash NCCL during sync.
+    loss, diagnostics = model(
+        source_audio=degraded_source_audio.to(device),
         clean_codes=clean_codes.to(device),
         source_sample_rate=source_sample_rate,
         prompts=batch.get("prompt"),
@@ -471,7 +553,111 @@ def compute_loss(
         span_mask_min=span_mask_min,
         span_mask_max=span_mask_max,
     )
-    return loss
+    return loss, {
+        "token_acc": float(diagnostics["token_acc"]),
+        "top5_acc": float(diagnostics["top5_acc"]),
+        "prediction_mode_fraction": float(diagnostics["prediction_mode_fraction"]),
+        "mask_ratio": float(mask_ratio),
+        "masked_tokens": float(diagnostics["masked_tokens"]),
+        "nonfinite_logits": float(diagnostics["nonfinite_logits"]),
+    }
+
+
+def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
+    infos = batch.get("degrade_info") or []
+    if not infos:
+        return {}
+    total = max(1, len(infos))
+    effects = ("noise", "reverb", "clip", "lowpass", "downsample", "dynamic_eq")
+    metrics = {f"degrade/{name}_frac": 0.0 for name in effects}
+    snrs = []
+    clip_bounds = []
+    effect_counts = []
+    for info in infos:
+        applied = set(info.get("applied", []))
+        effect_counts.append(len(applied))
+        for name in effects:
+            if name in applied:
+                metrics[f"degrade/{name}_frac"] += 1.0 / total
+        if "snr_db" in info:
+            snrs.append(float(info["snr_db"]))
+        if "clip_bound" in info:
+            clip_bounds.append(float(info["clip_bound"]))
+    metrics["degrade/effects_per_sample"] = sum(effect_counts) / total
+    if snrs:
+        metrics["degrade/snr_db_mean"] = sum(snrs) / len(snrs)
+    if clip_bounds:
+        metrics["degrade/clip_bound_mean"] = sum(clip_bounds) / len(clip_bounds)
+    return metrics
+
+
+def learning_rate_for_step(args: argparse.Namespace, step: int) -> float:
+    if args.warmup_steps > 0 and step < args.warmup_steps:
+        return args.lr * float(step + 1) / float(args.warmup_steps)
+    if args.lr_schedule == "constant":
+        return args.lr
+    progress_denom = max(1, args.max_steps - max(0, args.warmup_steps))
+    progress = min(1.0, max(0.0, (step - args.warmup_steps) / progress_denom))
+    cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
+    return args.lr * (args.min_lr_ratio + (1.0 - args.min_lr_ratio) * cosine)
+
+
+def set_optimizer_lr(optimizer: torch.optim.Optimizer, lr: float) -> None:
+    for group in optimizer.param_groups:
+        group["lr"] = lr
+
+
+@torch.no_grad()
+def run_validation(
+    accelerator: Accelerator,
+    dataloader,
+    codec,
+    model: DreamAudioEnhancer,
+    device: torch.device,
+    args: argparse.Namespace,
+) -> dict[str, float]:
+    if dataloader is None:
+        return {}
+    model.eval()
+    losses = []
+    accs = []
+    top5_accs = []
+    prediction_mode_fractions = []
+    masks = []
+    for batch_idx, batch in enumerate(dataloader):
+        if batch_idx >= args.valid_batches:
+            break
+        loss, metrics = compute_loss_and_metrics(
+            batch=batch,
+            codec=codec,
+            model=model,
+            device=device,
+            source_sample_rate=args.sample_rate,
+            mask_ratio_min=args.valid_mask_ratio,
+            mask_ratio_max=args.valid_mask_ratio,
+            mask_full_prob=0.0,
+            mask_schedule="uniform",
+            mask_pattern=args.mask_pattern,
+            span_mask_min=args.span_mask_min,
+            span_mask_max=args.span_mask_max,
+        )
+        losses.append(accelerator.gather(loss.detach()).mean())
+        accs.append(torch.tensor(metrics["token_acc"], device=device))
+        top5_accs.append(torch.tensor(metrics["top5_acc"], device=device))
+        prediction_mode_fractions.append(torch.tensor(metrics["prediction_mode_fraction"], device=device))
+        masks.append(torch.tensor(metrics["mask_ratio"], device=device))
+    model.train()
+    if not losses:
+        return {}
+    return {
+        "valid/loss": float(torch.stack(losses).mean().cpu()),
+        "valid/token_acc": float(accelerator.gather(torch.stack(accs)).mean().cpu()),
+        "valid/top5_acc": float(accelerator.gather(torch.stack(top5_accs)).mean().cpu()),
+        "valid/prediction_mode_fraction": float(
+            accelerator.gather(torch.stack(prediction_mode_fractions)).mean().cpu()
+        ),
+        "valid/mask_ratio": float(accelerator.gather(torch.stack(masks)).mean().cpu()),
+    }
 
 
 def trainable_state_dict(model: torch.nn.Module) -> dict[str, torch.Tensor]:
@@ -483,16 +669,40 @@ def trainable_state_dict(model: torch.nn.Module) -> dict[str, torch.Tensor]:
 
 
 def load_trainable_state(model: torch.nn.Module, state: dict[str, torch.Tensor]) -> None:
-    missing = []
+    unexpected = []
     params = dict(model.named_parameters())
     for name, value in state.items():
         if name not in params:
-            missing.append(name)
+            unexpected.append(name)
             continue
+        if tuple(params[name].shape) != tuple(value.shape):
+            raise ValueError(
+                f"Checkpoint shape mismatch for {name}: model={tuple(params[name].shape)} "
+                f"checkpoint={tuple(value.shape)}"
+            )
         params[name].data.copy_(value.to(params[name].device, dtype=params[name].dtype))
 
+    missing = sorted(
+        name for name, param in params.items()
+        if param.requires_grad and name not in state
+    )
     if missing:
-        print(f"warning: skipped {len(missing)} checkpoint tensors that are not in the current model")
+        sample = ", ".join(missing[:10])
+        raise ValueError(f"Checkpoint is missing {len(missing)} trainable tensors: {sample}")
+    if unexpected:
+        print(f"warning: skipped {len(unexpected)} checkpoint tensors that are not in the current model")
+
+
+def load_resume_checkpoint(resume_path: str | Path) -> tuple[dict[str, Any], Path]:
+    path = Path(resume_path).expanduser()
+    checkpoint = torch.load(path, map_location="cpu")
+    if "model_trainable" not in checkpoint and "path" in checkpoint:
+        pointed_path = Path(str(checkpoint["path"])).expanduser()
+        if not pointed_path.is_absolute():
+            pointed_path = path.parent / pointed_path
+        checkpoint = torch.load(pointed_path, map_location="cpu")
+        return checkpoint, pointed_path
+    return checkpoint, path
 
 
 def save_checkpoint(
@@ -600,7 +810,10 @@ def main() -> None:
         f"process initialized | rank={accelerator.process_index}/{accelerator.num_processes} "
         f"device={accelerator.device} ddp_timeout={args.ddp_timeout_minutes}min"
     )
-    set_seed(args.seed + accelerator.process_index)
+    # Keep randomly initialized trainable modules identical across ranks. Some
+    # systems fail DDP's construction-time parameter sync for huge replicas, so
+    # model initialization must be deterministic before DDP wrapping.
+    set_seed(args.seed)
 
     if accelerator.device.type == "cpu" and not args.allow_cpu:
         raise RuntimeError(
@@ -633,12 +846,16 @@ def main() -> None:
         rir_paths=args.rir_audio,
         noise_prob=args.noise_prob,
         reverb_prob=args.reverb_prob,
+        reverb_loudness_match=args.reverb_loudness_match,
         clip_prob=args.clip_prob,
         lowpass_prob=args.lowpass_prob,
         downsample_prob=args.downsample_prob,
         dynamic_eq_prob=args.dynamic_eq_prob,
         snr_db_range=(args.snr_min, args.snr_max),
         clip_range=(args.clip_min, args.clip_max),
+        lowpass_cutoffs=args.lowpass_cutoffs,
+        downsample_rates=args.downsample_rates,
+        max_degradations=args.max_degradations,
     )
     stage.log(
         f"degrader ready | noise_files={len(degrader.noise_files):,} "
@@ -670,6 +887,49 @@ def main() -> None:
         raise RuntimeError("Dataloader is empty. Check --clean-audio, --batch-size, and --keep-last-batch.")
     stage.log(f"dataloader ready | dataset_items={len(dataloader.dataset):,} batches_per_epoch={len(dataloader):,}")
 
+    valid_dataloader = None
+    if args.valid_clean_audio and args.valid_every > 0:
+        stage.log("building validation dataloader")
+        valid_degrader = AudioDegrader(
+            sample_rate=args.sample_rate,
+            audio_channels=args.audio_channels,
+            noise_paths=args.noise_audio,
+            rir_paths=args.rir_audio,
+            noise_prob=args.noise_prob,
+            reverb_prob=args.reverb_prob,
+            reverb_loudness_match=args.reverb_loudness_match,
+            clip_prob=args.clip_prob,
+            lowpass_prob=args.lowpass_prob,
+            downsample_prob=args.downsample_prob,
+            dynamic_eq_prob=args.dynamic_eq_prob,
+            snr_db_range=(args.snr_min, args.snr_max),
+            clip_range=(args.clip_min, args.clip_max),
+            lowpass_cutoffs=args.lowpass_cutoffs,
+            downsample_rates=args.downsample_rates,
+            max_degradations=args.max_degradations,
+        )
+        valid_dataloader = create_pair_dataloader(
+            audio_paths=args.valid_clean_audio,
+            sample_rate=args.sample_rate,
+            sample_size=sample_size,
+            batch_size=args.valid_batch_size or args.batch_size,
+            degrader=valid_degrader,
+            audio_channels=args.audio_channels,
+            random_crop=False,
+            normalize=not args.no_normalize,
+            shuffle=False,
+            num_workers=args.valid_num_workers,
+            pin_memory=(not args.no_pin_memory) and device.type == "cuda",
+            drop_last=False,
+            prompt_library=None if args.no_text_prompt else args.prompt_library,
+            prompt_dropout=0.0,
+            prompt_generic_prob=args.prompt_generic_prob,
+            prompt_alt_prob=args.prompt_alt_prob,
+            prompt_professional_prob=args.prompt_professional_prob,
+            prompt_scene_prob=args.prompt_scene_prob,
+        )
+        stage.log(f"validation dataloader ready | dataset_items={len(valid_dataloader.dataset):,} batches={len(valid_dataloader):,}")
+
     stage.log(f"loading WavTokenizer codec | config={args.wavtokenizer_config} ckpt={args.wavtokenizer_ckpt}")
     codec = WavTokenizerCodec(
         config_path=args.wavtokenizer_config,
@@ -681,6 +941,7 @@ def main() -> None:
     stage.log("WavTokenizer codec ready")
 
     stage.log(f"loading Dream/WavLM model | dream={args.dream_path} wavlm={args.wavlm_path}")
+    set_seed(args.seed)
     model = DreamAudioEnhancer(
         dream_path=args.dream_path,
         wavlm_path=args.wavlm_path,
@@ -689,6 +950,13 @@ def main() -> None:
         condition_mode=args.condition_mode,
         semantic_backbone=args.semantic_backbone,
         fusion_mode=args.fusion_mode,
+        condition_time_mode=args.condition_time_mode,
+        condition_rate_hz=args.condition_rate_hz,
+        fusion_hidden_size=args.fusion_hidden_size,
+        fusion_num_layers=args.fusion_num_layers,
+        fusion_num_heads=args.fusion_num_heads,
+        fusion_ffn_size=args.fusion_ffn_size,
+        condition_dropout=args.condition_dropout,
         sample_rate=args.sample_rate,
         mel_n_fft=args.mel_n_fft,
         mel_hop_length=args.mel_hop_length,
@@ -703,7 +971,12 @@ def main() -> None:
         stage.log("gradient checkpointing enabled")
 
     freeze_for_train_mode(model, args.train_mode, args)
-    stage.log(f"train mode applied | train_mode={args.train_mode}")
+    if args.trainable_param_dtype == "float32":
+        cast_trainable_parameters(model, torch.float32)
+    stage.log(
+        f"train mode applied | train_mode={args.train_mode} "
+        f"trainable_dtypes={trainable_dtype_summary(model)}"
+    )
     if args.compile:
         stage.log("torch.compile start")
         model = torch.compile(model)
@@ -724,11 +997,12 @@ def main() -> None:
 
     start_step = 0
     if args.resume:
-        checkpoint = torch.load(args.resume, map_location="cpu")
+        checkpoint, resume_path = load_resume_checkpoint(args.resume)
         load_trainable_state(model, checkpoint["model_trainable"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         start_step = int(checkpoint["step"])
-        accelerator.print(f"resumed from {args.resume} at step {start_step}")
+        accelerator.print(f"resumed from {resume_path} at step {start_step}")
+    set_optimizer_lr(optimizer, learning_rate_for_step(args, start_step))
 
     total_params, trainable_count = count_parameters(model)
     stage.log(f"parameter count ready | trainable={trainable_count:,} total={total_params:,}")
@@ -762,6 +1036,8 @@ def main() -> None:
         }
     if accelerator.is_main_process:
         write_run_metadata(output_dir, run_metadata)
+        with (output_dir / "parameter_summary.json").open("w", encoding="utf-8") as f:
+            json.dump(run_metadata.get("parameters", {}), f, indent=2, sort_keys=True)
         stage.log("run metadata saved")
     if args.debug_parameters:
         param_tensors = sum(1 for _ in model.parameters())
@@ -785,20 +1061,22 @@ def main() -> None:
             )
 
     stage.log("accelerator.prepare start | DDP parameter verification may take a while on 8 GPUs")
-    model, optimizer, dataloader = accelerator.prepare(model, optimizer, dataloader)
+    if valid_dataloader is not None:
+        model, optimizer, dataloader, valid_dataloader = accelerator.prepare(model, optimizer, dataloader, valid_dataloader)
+    else:
+        model, optimizer, dataloader = accelerator.prepare(model, optimizer, dataloader)
     stage.log("accelerator.prepare done")
+    set_seed(args.seed + accelerator.process_index)
     trainable_params = [param for param in model.parameters() if param.requires_grad]
 
     startup_metrics = {
-        "train/dataset_items": len(dataloader.dataset),
-        "train/noise_files": len(degrader.noise_files),
-        "train/rir_files": len(degrader.rir_files),
-        "train/skipped_rir_files": len(getattr(degrader, "skipped_rir_files", [])),
-        "train/per_device_batch": args.batch_size,
-        "train/global_batch": args.batch_size * accelerator.num_processes * args.grad_accum_steps,
-        "train/sample_size": sample_size,
-        "train/trainable_params": trainable_count,
-        "train/total_params": total_params,
+        "run/dataset_items": len(dataloader.dataset),
+        "run/noise_files": len(degrader.noise_files),
+        "run/rir_files": len(degrader.rir_files),
+        "run/skipped_rir_files": len(getattr(degrader, "skipped_rir_files", [])),
+        "run/per_device_batch": args.batch_size,
+        "run/global_batch": args.batch_size * accelerator.num_processes * args.grad_accum_steps,
+        "run/sample_size": sample_size,
     }
     accelerator.log(startup_metrics, step=start_step)
 
@@ -833,6 +1111,7 @@ def main() -> None:
     model.train()
     step = start_step
     running_loss = 0.0
+    running_metric_sums: dict[str, float] = {}
     running_count = 0
     micro_step = 0
     first_batch_logged = False
@@ -852,7 +1131,7 @@ def main() -> None:
                     f"accum_slot={(micro_step - 1) % args.grad_accum_steps + 1}/{args.grad_accum_steps}"
                 )
             with accelerator.accumulate(model):
-                loss = compute_loss(
+                loss, loss_metrics = compute_loss_and_metrics(
                     batch=batch,
                     codec=codec,
                     model=model,
@@ -860,46 +1139,87 @@ def main() -> None:
                     source_sample_rate=args.sample_rate,
                     mask_ratio_min=args.mask_ratio_min,
                     mask_ratio_max=args.mask_ratio_max,
+                    mask_full_prob=args.mask_full_prob,
                     mask_schedule=args.mask_schedule,
                     mask_pattern=args.mask_pattern,
                     span_mask_min=args.span_mask_min,
                     span_mask_max=args.span_mask_max,
                 )
+                batch_metrics = {**loss_metrics, **degradation_batch_metrics(batch)}
 
                 accelerator.backward(loss)
-                gathered_loss = accelerator.gather(loss.detach()).mean()
+                local_loss = loss.detach().float()
                 if not first_loss_logged:
-                    accelerator.print(f"first loss computed: {float(gathered_loss.cpu()):.4f}")
+                    accelerator.print(f"first loss computed: {float(local_loss.cpu()):.4f}")
                     first_loss_logged = True
-                running_loss += float(gathered_loss.cpu())
+                running_loss += float(local_loss.cpu())
+                for key, value in batch_metrics.items():
+                    running_metric_sums[key] = running_metric_sums.get(key, 0.0) + float(value)
                 running_count += 1
 
                 if accelerator.sync_gradients:
+                    grad_norm_value = None
                     if args.max_grad_norm > 0:
-                        accelerator.clip_grad_norm_(trainable_params, args.max_grad_norm)
+                        grad_norm = accelerator.clip_grad_norm_(trainable_params, args.max_grad_norm)
+                        if grad_norm is not None:
+                            grad_norm_value = float(grad_norm.detach().float().cpu())
                     optimizer.step()
                     optimizer.zero_grad(set_to_none=True)
 
                     step += 1
+                    set_optimizer_lr(optimizer, learning_rate_for_step(args, step))
                     if step % args.log_every == 0 or step == 1:
                         elapsed = max(1e-6, time.time() - last_log_time)
                         avg_loss = running_loss / max(1, running_count)
                         steps_per_sec = running_count / elapsed
+                        avg_metrics = {
+                            key: value / max(1, running_count)
+                            for key, value in running_metric_sums.items()
+                        }
+                        log_payload = {
+                            "train/loss": avg_loss,
+                            "train/lr": optimizer.param_groups[0]["lr"],
+                            "train/micro_batches_per_sec": steps_per_sec,
+                            "train/token_acc": avg_metrics.get("token_acc", 0.0),
+                            "train/top5_acc": avg_metrics.get("top5_acc", 0.0),
+                            "train/prediction_mode_fraction": avg_metrics.get("prediction_mode_fraction", 0.0),
+                            "train/mask_ratio": avg_metrics.get("mask_ratio", 0.0),
+                            "train/nonfinite_logits": avg_metrics.get("nonfinite_logits", 0.0),
+                        }
+                        for key, value in avg_metrics.items():
+                            if key.startswith("degrade/"):
+                                log_payload[f"train/{key}"] = value
+                        if grad_norm_value is not None:
+                            log_payload["train/grad_norm"] = grad_norm_value
                         accelerator.print(
                             f"step={step} loss={avg_loss:.4f} "
-                            f"steps_per_sec={steps_per_sec:.3f}"
+                            f"acc={log_payload['train/token_acc']:.4f} "
+                            f"mask={log_payload['train/mask_ratio']:.3f} "
+                            f"nf={log_payload['train/nonfinite_logits']:.2e} "
+                            f"lr={log_payload['train/lr']:.2e} "
+                            f"micro/s={steps_per_sec:.3f}"
                         )
-                        accelerator.log(
-                            {
-                                "train/loss": avg_loss,
-                                "train/lr": optimizer.param_groups[0]["lr"],
-                                "train/steps_per_sec": steps_per_sec,
-                            },
-                            step=step,
-                        )
+                        accelerator.log(log_payload, step=step)
                         running_loss = 0.0
+                        running_metric_sums = {}
                         running_count = 0
                         last_log_time = time.time()
+
+                    if valid_dataloader is not None and args.valid_every > 0 and step % args.valid_every == 0:
+                        valid_metrics = run_validation(
+                            accelerator=accelerator,
+                            dataloader=valid_dataloader,
+                            codec=codec,
+                            model=model,
+                            device=device,
+                            args=args,
+                        )
+                        if valid_metrics:
+                            accelerator.print(
+                                f"valid step={step} loss={valid_metrics['valid/loss']:.4f} "
+                                f"acc={valid_metrics['valid/token_acc']:.4f}"
+                            )
+                            accelerator.log(valid_metrics, step=step)
 
                     if args.save_every > 0 and step % args.save_every == 0:
                         accelerator.wait_for_everyone()

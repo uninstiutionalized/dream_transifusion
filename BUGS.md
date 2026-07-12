@@ -18,9 +18,7 @@ full-training YAML files unless they are proven to fail at runtime.
 
 - File: `train.py`
 - Area: checkpoint resume
-- Current behavior: `save_checkpoint()` writes full checkpoints as `checkpoint_step_*.pt`, but writes `latest.pt` as a pointer containing only `{"path": ..., "step": ...}`.
-- Impact: passing `--resume path/to/latest.pt` makes the resume code access `checkpoint["model_trainable"]`, which does not exist in `latest.pt`.
-- Suggested fix: detect pointer checkpoints and load their `path`, or make `latest.pt` a full checkpoint/symlink equivalent.
+- Status: fixed. `load_resume_checkpoint()` now detects pointer checkpoints and loads the referenced full `checkpoint_step_*.pt`.
 
 ### `train_step_demo.py` expects stale batch keys
 
@@ -37,6 +35,12 @@ full-training YAML files unless they are proven to fail at runtime.
 - Current behavior: `encode_wav()` only normalizes 1D input to 2D. It does not move tensors to `self.device` and does not handle `[B, C, T]` inputs.
 - Impact: direct calls from demos or new code can fail with device mismatch or unexpected shape errors. The main training path currently prepares inputs more carefully, so this is mostly a wrapper robustness bug.
 - Suggested fix: move `wav` to `self.device`, convert `[B, C, T]` to mono `[B, T]`, and assert the final input rank before calling WavTokenizer.
+
+### AppleDouble sidecar files can be scanned as audio
+
+- File: `online_degrade_pairs/audio_file_dataset.py`
+- Area: dataset scanning / noise and RIR lists
+- Status: fixed. `scan_audio_files()` now skips macOS `._*` sidecar files and `__MACOSX` archive metadata directories.
 
 ## Not Counted As Bugs
 

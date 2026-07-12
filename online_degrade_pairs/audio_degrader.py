@@ -46,7 +46,10 @@ class AudioDegrader:
         clip_range: tuple[float, float] = (0.06, 0.9),
         lowpass_cutoffs: Sequence[int] = (1000, 2000, 4000, 8000, 12000, 16000),
         downsample_rates: Sequence[int] = (2000, 4000, 8000, 12000, 16000, 24000, 32000),
+        max_degradations: int = 0,
         normalize_output: bool = True,
+        reverb_loudness_match: bool = True,
+        reverb_loudness_gain_max: float = 16.0,
         exts: Iterable[str] = DEFAULT_AUDIO_EXTS,
     ) -> None:
         self.sample_rate = sample_rate
@@ -66,7 +69,10 @@ class AudioDegrader:
         self.clip_range = clip_range
         self.lowpass_cutoffs = tuple(lowpass_cutoffs)
         self.downsample_rates = tuple(downsample_rates)
+        self.max_degradations = int(max_degradations)
         self.normalize_output = normalize_output
+        self.reverb_loudness_match = bool(reverb_loudness_match)
+        self.reverb_loudness_gain_max = max(1.0, float(reverb_loudness_gain_max))
 
     def __call__(self, clean: torch.Tensor, return_info: bool = False):
         return self.degrade(clean, return_info=return_info)
@@ -78,37 +84,50 @@ class AudioDegrader:
         degraded = clean.detach().clone().to(torch.float32)
         info: dict[str, object] = {"applied": []}
 
-        if random.random() < self.dynamic_eq_prob:
+        def can_apply_more() -> bool:
+            return self.max_degradations <= 0 or len(info["applied"]) < self.max_degradations
+
+        if can_apply_more() and random.random() < self.dynamic_eq_prob:
             degraded, eq_info = self._apply_dynamic_eq(degraded)
             info["applied"].append("dynamic_eq")
             info["dynamic_eq"] = eq_info
 
-        if self.rir_files and random.random() < self.reverb_prob:
+        if can_apply_more() and self.rir_files and random.random() < self.reverb_prob:
+            dry_rms = degraded.pow(2).mean().sqrt()
             degraded, rir_path = self._apply_reverb(degraded)
+            wet_rms = degraded.pow(2).mean().sqrt()
+            gain = 1.0
+            if self.reverb_loudness_match and dry_rms.item() > 1e-8 and wet_rms.item() > 1e-8:
+                gain = min(self.reverb_loudness_gain_max, float((dry_rms / wet_rms).item()))
+                degraded = degraded * gain
             info["applied"].append("reverb")
             info["rir_path"] = str(rir_path)
+            info["reverb_loudness_match"] = self.reverb_loudness_match
+            info["reverb_rms_before"] = float(dry_rms.item())
+            info["reverb_rms_after"] = float(wet_rms.item())
+            info["reverb_loudness_gain"] = gain
 
-        if self.noise_files and random.random() < self.noise_prob:
+        if can_apply_more() and self.noise_files and random.random() < self.noise_prob:
             snr_db = random.uniform(*self.snr_db_range)
             degraded, noise_path = self._add_noise(degraded, snr_db)
             info["applied"].append("noise")
             info["noise_path"] = str(noise_path)
             info["snr_db"] = snr_db
 
-        if random.random() < self.clip_prob:
+        if can_apply_more() and random.random() < self.clip_prob:
             bound = random.uniform(*self.clip_range)
             degraded = degraded.clamp(-bound, bound)
             info["applied"].append("clip")
             info["clip_bound"] = bound
 
-        if self.lowpass_cutoffs and random.random() < self.lowpass_prob:
+        if can_apply_more() and self.lowpass_cutoffs and random.random() < self.lowpass_prob:
             cutoff = int(random.choice(self.lowpass_cutoffs))
             cutoff = max(20, min(cutoff, self.sample_rate // 2 - 100))
             degraded = AF.lowpass_biquad(degraded, self.sample_rate, cutoff)
             info["applied"].append("lowpass")
             info["lowpass_cutoff"] = cutoff
 
-        if self.downsample_rates and random.random() < self.downsample_prob:
+        if can_apply_more() and self.downsample_rates and random.random() < self.downsample_prob:
             target_rate = int(random.choice(self.downsample_rates))
             target_rate = max(1000, min(target_rate, self.sample_rate))
             original_len = degraded.shape[-1]
@@ -123,7 +142,7 @@ class AudioDegrader:
             if peak.item() > 1:
                 degraded = degraded / peak
 
-        degraded = degraded.clamp(-1, 1)
+        degraded = torch.nan_to_num(degraded, nan=0.0, posinf=1.0, neginf=-1.0).clamp(-1, 1)
         return (degraded, info) if return_info else degraded
 
     def _load_random_audio(self, files: Sequence[Path], target_channels: int) -> tuple[torch.Tensor, Path]:

@@ -100,6 +100,11 @@ def create_pair_dataloader(
         else None
     )
 
+    loader_kwargs: dict[str, Any] = {}
+    if num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+        loader_kwargs["prefetch_factor"] = prefetch_factor
+
     return DataLoader(
         dataset,
         batch_size=batch_size,
@@ -108,4 +113,5 @@ def create_pair_dataloader(
         pin_memory=pin_memory,
         drop_last=drop_last,
         collate_fn=PairCollator(degrader, prompt_sampler=prompt_sampler),
+        **loader_kwargs,
     )

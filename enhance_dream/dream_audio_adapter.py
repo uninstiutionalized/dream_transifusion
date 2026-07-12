@@ -27,6 +27,73 @@ TGT_END = "<|end_of_clean_audio|>"
 TASK_RESTORE = "<|task_restore|>"
 MASK_TOKEN = "<|mask|>"
 
+
+def _patch_transformers_generation_config_update() -> None:
+    """Allow old custom GenerationConfig.validate(self, is_init=False) on Transformers 5.x."""
+    try:
+        from transformers.generation.configuration_utils import GenerationConfig
+    except Exception:
+        return
+    if getattr(GenerationConfig.update, "_dream_gsr_compat", False):
+        return
+
+    original_update = GenerationConfig.update
+
+    def compat_update(self, defaults_only=False, allow_custom_entries=False, **kwargs):
+        try:
+            return original_update(
+                self,
+                defaults_only=defaults_only,
+                allow_custom_entries=allow_custom_entries,
+                **kwargs,
+            )
+        except TypeError as exc:
+            if "user_set_attributes" not in str(exc):
+                raise
+            to_remove = []
+            for key, value in kwargs.items():
+                if allow_custom_entries and not hasattr(self, key):
+                    setattr(self, key, value)
+                    to_remove.append(key)
+                elif hasattr(self, key):
+                    if not defaults_only or getattr(self, key) is None:
+                        setattr(self, key, value)
+                        to_remove.append(key)
+            self.validate()
+            return {key: value for key, value in kwargs.items() if key not in to_remove}
+
+    compat_update._dream_gsr_compat = True
+    GenerationConfig.update = compat_update
+
+
+def _patch_transformers_rope_default() -> None:
+    """Dream remote code expects ROPE_INIT_FUNCTIONS['default'] on older Transformers."""
+    try:
+        from transformers.modeling_rope_utils import ROPE_INIT_FUNCTIONS
+    except Exception:
+        return
+    if "default" in ROPE_INIT_FUNCTIONS:
+        return
+
+    def _compute_default_rope_parameters(config=None, device=None, seq_len=None, **rope_kwargs):
+        if config is not None:
+            base = getattr(config, "rope_theta", 10000.0)
+            head_dim = getattr(config, "head_dim", None)
+            if head_dim is None:
+                head_dim = getattr(config, "hidden_size") // getattr(config, "num_attention_heads")
+            partial_rotary_factor = getattr(config, "partial_rotary_factor", 1.0)
+            dim = int(head_dim * partial_rotary_factor)
+        else:
+            base = rope_kwargs.get("base", 10000.0)
+            dim = rope_kwargs["dim"]
+        inv_freq = 1.0 / (
+            base ** (torch.arange(0, dim, 2, dtype=torch.int64, device=device).float() / dim)
+        )
+        return inv_freq, 1.0
+
+    ROPE_INIT_FUNCTIONS["default"] = _compute_default_rope_parameters
+
+
 CUSTOM_SPECIAL_TOKENS = [
     AUD_START,
     AUD_END,
@@ -53,6 +120,15 @@ class PackedBatch:
     target_mask: torch.BoolTensor
 
 
+def shift_logits_for_next_token(logits: torch.Tensor) -> torch.Tensor:
+    """Align Dream logits so position i-1 predicts the token at position i."""
+    if logits.dim() != 3:
+        raise ValueError(f"Expected logits shaped [B, L, V], got {tuple(logits.shape)}")
+    if logits.shape[1] <= 1:
+        return logits
+    return torch.cat([logits[:, :1], logits[:, :-1]], dim=1)
+
+
 class DreamAudioEnhancer(nn.Module):
     """
     Dream audio enhancement adapter.
@@ -73,6 +149,13 @@ class DreamAudioEnhancer(nn.Module):
         condition_mode: str = "mel_wavlm",
         semantic_backbone: str = "wavlm",
         fusion_mode: str = "gated_mlp",
+        condition_time_mode: str = "target",
+        condition_rate_hz: float = 50.0,
+        fusion_hidden_size: int = 1024,
+        fusion_num_layers: int = 2,
+        fusion_num_heads: int = 8,
+        fusion_ffn_size: int = 4096,
+        condition_dropout: float = 0.0,
         sample_rate: int = 24000,
         mel_n_fft: int = 1024,
         mel_hop_length: int = 320,
@@ -82,6 +165,9 @@ class DreamAudioEnhancer(nn.Module):
         trust_remote_code: bool = True,
     ):
         super().__init__()
+
+        _patch_transformers_rope_default()
+        _patch_transformers_generation_config_update()
 
         self.tokenizer = AutoTokenizer.from_pretrained(
             dream_path,
@@ -105,6 +191,13 @@ class DreamAudioEnhancer(nn.Module):
             condition_mode=condition_mode,
             semantic_backbone=semantic_backbone,
             fusion_mode=fusion_mode,
+            condition_time_mode=condition_time_mode,
+            condition_rate_hz=condition_rate_hz,
+            fusion_hidden_size=fusion_hidden_size,
+            fusion_num_layers=fusion_num_layers,
+            fusion_num_heads=fusion_num_heads,
+            fusion_ffn_size=fusion_ffn_size,
+            dropout=condition_dropout,
             sample_rate=sample_rate,
             mel_n_fft=mel_n_fft,
             mel_hop_length=mel_hop_length,
@@ -236,10 +329,12 @@ class DreamAudioEnhancer(nn.Module):
             embeds = embeds.clone()
             audio_mask = audio_indices >= 0
             if audio_mask.any():
-                embeds[audio_mask] = self.audio_input_embeddings(audio_indices[audio_mask])
+                audio_embeds = self.audio_input_embeddings(audio_indices[audio_mask])
+                embeds[audio_mask] = audio_embeds.to(dtype=embeds.dtype)
             custom_mask = custom_indices >= 0
             if custom_mask.any():
-                embeds[custom_mask] = self.custom_input_embeddings(custom_indices[custom_mask])
+                custom_embeds = self.custom_input_embeddings(custom_indices[custom_mask])
+                embeds[custom_mask] = custom_embeds.to(dtype=embeds.dtype)
         return embeds
 
     def _compact_token_indices(self, ids: torch.LongTensor, token_ids: torch.LongTensor) -> torch.LongTensor:
@@ -305,10 +400,13 @@ class DreamAudioEnhancer(nn.Module):
         position_ids: torch.LongTensor,
     ) -> tuple[torch.Tensor, object]:
         if attention_mask.dim() == 2:
-            # Dream's SDPA path passes attention_mask directly to PyTorch SDPA.
-            # A [B, L] mask only broadcasts accidentally for B=1; use the
-            # explicit [B, 1, 1, L] form so per-device batch sizes >1 work.
-            attention_mask = attention_mask[:, None, None, :]
+            # Match Dream's own padded generation path: padded tokens are
+            # excluded as both queries and keys.
+            valid = attention_mask.to(dtype=torch.bool)
+            attention_mask = torch.logical_and(
+                valid[:, None, :, None],
+                valid[:, None, None, :],
+            )
 
         out = self.model(
             inputs_embeds=inputs_embeds,
@@ -335,7 +433,8 @@ class DreamAudioEnhancer(nn.Module):
             target_len: clean WavTokenizer target length.
 
         Returns:
-            condition_embeds: [B, target_len, dream_hidden_size]
+            condition_embeds: [B, condition_len, dream_hidden_size]. The condition length can
+            differ from the clean target token length when condition_time_mode is not "target".
         """
         condition_embeds = self.condition_encoder(
             source_audio.to(device=self.device),
@@ -463,11 +562,10 @@ class DreamAudioEnhancer(nn.Module):
             ],
             dim=1,
         )
-        position_ids = torch.arange(
-            inputs_embeds.shape[1],
-            device=self.device,
-            dtype=torch.long,
-        ).unsqueeze(0).expand(B, -1)
+        # Padding appears inside the packed sequence between the prompt and
+        # condition. Do not let it shift the RoPE positions of later tokens.
+        position_ids = attention_mask.long().cumsum(dim=-1) - 1
+        position_ids.masked_fill_(~attention_mask, 1)
 
         return PackedBatch(
             inputs_embeds=inputs_embeds,
@@ -480,15 +578,28 @@ class DreamAudioEnhancer(nn.Module):
 
     def forward(
         self,
-        source_audio: torch.Tensor,
-        clean_codes: torch.LongTensor,
-        source_sample_rate: int,
+        source_audio: torch.Tensor | None = None,
+        clean_codes: torch.LongTensor | None = None,
+        source_sample_rate: int | None = None,
         prompts: list[str] | tuple[str, ...] | None = None,
         mask_ratio: float = 0.5,
         mask_pattern: str = "mixed",
         span_mask_min: int = 5,
         span_mask_max: int = 50,
+        inputs_embeds: torch.Tensor | None = None,
+        attention_mask: torch.BoolTensor | None = None,
+        position_ids: torch.LongTensor | None = None,
     ):
+        if inputs_embeds is not None:
+            if attention_mask is None or position_ids is None:
+                raise ValueError("attention_mask and position_ids are required with inputs_embeds")
+            return self.forward_audio_logits(
+                inputs_embeds=inputs_embeds,
+                attention_mask=attention_mask,
+                position_ids=position_ids,
+            )
+        if source_audio is None or clean_codes is None or source_sample_rate is None:
+            raise ValueError("source_audio, clean_codes, and source_sample_rate are required for forward_loss")
         return self.forward_loss(
             source_audio=source_audio,
             clean_codes=clean_codes,
@@ -522,15 +633,45 @@ class DreamAudioEnhancer(nn.Module):
             span_mask_max=span_mask_max,
         )
 
-        audio_logits, out = self.forward_audio_logits(
-            inputs_embeds=packed.inputs_embeds,
+        audio_logits, _ = self.forward_audio_logits(
+            inputs_embeds=torch.nan_to_num(packed.inputs_embeds, nan=0.0, posinf=1.0, neginf=-1.0),
             attention_mask=packed.attention_mask,
             position_ids=packed.position_ids,
         )
+        nonfinite_count = int((~torch.isfinite(audio_logits)).sum().detach().cpu())
+        audio_logits = torch.nan_to_num(audio_logits, nan=0.0, posinf=50.0, neginf=-50.0)
+        aligned_logits = shift_logits_for_next_token(audio_logits)
         loss = torch.nn.functional.cross_entropy(
-            audio_logits.float().reshape(-1, audio_logits.shape[-1]),
+            aligned_logits.float().reshape(-1, aligned_logits.shape[-1]),
             packed.labels.reshape(-1),
             ignore_index=-100,
         )
+        # With full-mask training, some ranks may see no clean audio tokens in
+        # the corrupted target, so the input audio embedding table gets no grad
+        # on that rank. Keep DDP's reducer graph consistent without changing
+        # the loss value.
+        loss = loss + self.audio_input_embeddings.weight.sum() * 0.0
 
-        return loss, out
+        with torch.no_grad():
+            masked_logits = aligned_logits[packed.target_mask].float()
+            masked_labels = packed.labels[packed.target_mask]
+            predictions = masked_logits.argmax(dim=-1)
+            token_acc = predictions.eq(masked_labels).float().mean()
+            top5_acc = (
+                masked_logits.topk(min(5, masked_logits.shape[-1]), dim=-1).indices
+                .eq(masked_labels.unsqueeze(-1))
+                .any(dim=-1)
+                .float()
+                .mean()
+            )
+            prediction_counts = torch.bincount(predictions, minlength=self.audio_codebook_size)
+            prediction_mode_fraction = prediction_counts.max().float() / max(1, predictions.numel())
+
+        diagnostics = {
+            "token_acc": float(token_acc.cpu()),
+            "top5_acc": float(top5_acc.cpu()),
+            "prediction_mode_fraction": float(prediction_mode_fraction.cpu()),
+            "masked_tokens": float(masked_labels.numel()),
+            "nonfinite_logits": float(nonfinite_count),
+        }
+        return loss, diagnostics

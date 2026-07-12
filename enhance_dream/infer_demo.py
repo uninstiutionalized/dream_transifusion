@@ -6,7 +6,7 @@ import torch
 import torchaudio
 
 from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
-from enhance_dream.dream_audio_adapter import DreamAudioEnhancer, COND_START, COND_END, TEXT_START, TEXT_END, TGT_START, TGT_END, TASK_RESTORE
+from enhance_dream.dream_audio_adapter import DreamAudioEnhancer, COND_START, COND_END, TEXT_START, TEXT_END, TGT_START, TGT_END, TASK_RESTORE, shift_logits_for_next_token
 
 
 @torch.no_grad()
@@ -60,6 +60,7 @@ def enhance_one_file(
             attention_mask=attention_mask,
             position_ids=position_ids,
         )
+        audio_logits = shift_logits_for_next_token(audio_logits)
 
         tgt_offset = prefix.shape[1]
         audio_logits = audio_logits[:, tgt_offset:tgt_offset + L, :]  # [1, L, 4096]
@@ -79,8 +80,9 @@ def enhance_one_file(
 
         # Simple remasking schedule:
         # fill more positions as step increases.
-        fill_ratio = (s + 1) / steps
-        num_to_fill = max(1, int(L * fill_ratio / steps))
+        previous_total = int(L * s / steps)
+        next_total = int(L * (s + 1) / steps)
+        num_to_fill = max(1, next_total - previous_total)
 
         masked_indices = still_mask[0].nonzero(as_tuple=False).view(-1)
         if masked_indices.numel() == 0:
@@ -105,6 +107,7 @@ def enhance_one_file(
             attention_mask=attention_mask,
             position_ids=position_ids,
         )
+        audio_logits = shift_logits_for_next_token(audio_logits)
 
         tgt_offset = prefix.shape[1]
         audio_logits = audio_logits[:, tgt_offset:tgt_offset + L, :]

@@ -16,6 +16,12 @@ from torch.utils.data import Dataset
 DEFAULT_AUDIO_EXTS = (".wav", ".flac", ".mp3", ".ogg", ".opus", ".m4a", ".aif", ".aiff")
 
 
+def is_audio_file_candidate(path: Path, normalized_exts: set[str]) -> bool:
+    if path.name.startswith("._") or "__MACOSX" in path.parts:
+        return False
+    return path.suffix.lower() in normalized_exts
+
+
 def _scan_cache_path(paths: Sequence[str | Path], exts: Iterable[str]) -> Path | None:
     cache_dir = os.environ.get("DREAM_GSR_FILELIST_CACHE_DIR")
     if not cache_dir:
@@ -36,7 +42,15 @@ def _read_scan_cache(cache_path: Path) -> list[Path] | None:
             payload = json.load(f)
         files = payload.get("files", [])
         if isinstance(files, list):
-            return [Path(item) for item in files]
+            normalized_exts = {
+                ext.lower() if str(ext).startswith(".") else f".{str(ext).lower()}"
+                for ext in payload.get("exts", DEFAULT_AUDIO_EXTS)
+            }
+            return [
+                Path(item)
+                for item in files
+                if is_audio_file_candidate(Path(item), normalized_exts)
+            ]
     except Exception:
         return None
     return None
@@ -67,10 +81,10 @@ def scan_audio_files(paths: str | Path | Sequence[str | Path], exts: Iterable[st
     files: list[Path] = []
     for path_like in paths:
         path = Path(path_like)
-        if path.is_file() and path.suffix.lower() in normalized_exts:
+        if path.is_file() and is_audio_file_candidate(path, normalized_exts):
             files.append(path)
         elif path.is_dir():
-            files.extend(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in normalized_exts)
+            files.extend(p for p in path.rglob("*") if p.is_file() and is_audio_file_candidate(p, normalized_exts))
 
     files = sorted(files)
     if cache_path is not None:
@@ -91,9 +105,18 @@ def load_audio(path: str | Path) -> tuple[torch.Tensor, int]:
         data, sample_rate = sf.read(path, dtype="float32", always_2d=True)
         audio = torch.from_numpy(data.T.copy())
         return audio, int(sample_rate)
-    except Exception:
-        audio, sample_rate = torchaudio.load(path)
-        return audio.to(torch.float32), int(sample_rate)
+    except Exception as soundfile_exc:
+        try:
+            audio, sample_rate = torchaudio.load(path)
+            return audio.to(torch.float32), int(sample_rate)
+        except Exception as torchaudio_exc:
+            soundfile_msg = str(soundfile_exc).splitlines()[0]
+            torchaudio_msg = str(torchaudio_exc).splitlines()[0]
+            raise RuntimeError(
+                f"Could not load audio file {path}: "
+                f"soundfile {type(soundfile_exc).__name__}: {soundfile_msg}; "
+                f"torchaudio {type(torchaudio_exc).__name__}: {torchaudio_msg}"
+            ) from torchaudio_exc
 
 
 def convert_channels(audio: torch.Tensor, audio_channels: int) -> torch.Tensor:

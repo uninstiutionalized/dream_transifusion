@@ -14,6 +14,12 @@ import yaml
 AUDIO_EXTS = (".wav", ".flac", ".mp3", ".ogg", ".opus", ".m4a", ".aif", ".aiff")
 
 
+def is_audio_file_candidate(path: Path, normalized_exts: set[str]) -> bool:
+    if path.name.startswith("._") or "__MACOSX" in path.parts:
+        return False
+    return path.suffix.lower() in normalized_exts
+
+
 def cache_path(cache_dir: Path, paths: Sequence[str | Path], exts: Iterable[str]) -> Path:
     payload = {
         "paths": [str(Path(item).expanduser().resolve()) for item in paths],
@@ -31,10 +37,10 @@ def scan_audio_files(paths: str | Path | Sequence[str | Path], exts: Iterable[st
     files: list[Path] = []
     for path_like in paths:
         path = Path(path_like)
-        if path.is_file() and path.suffix.lower() in normalized_exts:
+        if path.is_file() and is_audio_file_candidate(path, normalized_exts):
             files.append(path)
         elif path.is_dir():
-            files.extend(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in normalized_exts)
+            files.extend(p for p in path.rglob("*") if p.is_file() and is_audio_file_candidate(p, normalized_exts))
     return sorted(files)
 
 
@@ -64,7 +70,16 @@ def prebuild_group(name: str, paths: Sequence[str], cache_dir: Path, refresh: bo
     if out_path.exists() and not refresh:
         with out_path.open("r", encoding="utf-8") as f:
             cached = json.load(f).get("files", [])
-        print(f"[filelist-cache] {name}: cached {len(cached):,} files -> {out_path}")
+        normalized_exts = {ext.lower() for ext in AUDIO_EXTS}
+        cached_paths = [Path(item) for item in cached]
+        filtered = [path for path in cached_paths if is_audio_file_candidate(path, normalized_exts)]
+        if len(filtered) != len(cached_paths):
+            write_cache(out_path, filtered)
+            print(
+                f"[filelist-cache] {name}: filtered cached {len(cached_paths) - len(filtered):,} "
+                f"non-audio sidecar file(s) -> {out_path}"
+            )
+        print(f"[filelist-cache] {name}: cached {len(filtered):,} files -> {out_path}")
         return
 
     print(f"[filelist-cache] {name}: scanning {len(paths)} path(s)")

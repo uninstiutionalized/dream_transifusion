@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn.functional as F
 import torchaudio.functional as AF
@@ -30,8 +32,31 @@ def align_time(features: torch.Tensor, target_len: int) -> torch.Tensor:
     ).transpose(1, 2)
 
 
+def condition_length_from_audio(audio: torch.Tensor, sample_rate: int, rate_hz: float) -> int:
+    if rate_hz <= 0:
+        raise ValueError(f"condition_rate_hz must be positive, got {rate_hz}")
+    return max(1, int(round(audio.shape[-1] * float(rate_hz) / float(sample_rate))))
+
+
+class SinusoidalPositionEncoding(nn.Module):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if x.dim() != 3:
+            raise ValueError(f"Expected [B, T, C], got {tuple(x.shape)}")
+        length = x.shape[1]
+        channels = x.shape[2]
+        position = torch.arange(length, device=x.device, dtype=torch.float32).unsqueeze(1)
+        div_term = torch.exp(
+            torch.arange(0, channels, 2, device=x.device, dtype=torch.float32)
+            * (-math.log(10000.0) / channels)
+        )
+        pe = torch.zeros(length, channels, device=x.device, dtype=torch.float32)
+        pe[:, 0::2] = torch.sin(position * div_term)
+        pe[:, 1::2] = torch.cos(position * div_term[: pe[:, 1::2].shape[1]])
+        return x + pe.to(dtype=x.dtype).unsqueeze(0)
+
+
 class MelAcousticEncoder(nn.Module):
-    """Continuous 75 Hz log-Mel acoustic condition encoder."""
+    """Continuous log-Mel acoustic condition encoder."""
 
     def __init__(
         self,
@@ -68,15 +93,16 @@ class MelAcousticEncoder(nn.Module):
             nn.Linear(d_model, hidden_size),
         )
 
-    def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int) -> torch.Tensor:
+    def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
         audio = _to_mono(audio).to(dtype=torch.float32)
         if sample_rate != self.sample_rate:
             audio = AF.resample(audio, sample_rate, self.sample_rate)
 
         mel = self.mel(audio).clamp_min(self.log_eps).log()
         mel = mel.transpose(1, 2)
-        mel = align_time(mel, target_len)
-        return self.projector(mel)
+        if target_len is not None:
+            mel = align_time(mel, target_len)
+        return torch.nan_to_num(self.projector(mel), nan=0.0, posinf=1.0, neginf=-1.0)
 
 
 class WavLMSemanticEncoder(nn.Module):
@@ -107,7 +133,7 @@ class WavLMSemanticEncoder(nn.Module):
             nn.Linear(d_model, hidden_size),
         )
 
-    def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int) -> torch.Tensor:
+    def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
         audio = _to_mono(audio).to(dtype=torch.float32)
         if sample_rate != self.wavlm_sample_rate:
             audio = AF.resample(audio, sample_rate, self.wavlm_sample_rate)
@@ -122,8 +148,9 @@ class WavLMSemanticEncoder(nn.Module):
             features = wavlm_out.last_hidden_state
 
         features = features.to(device=self.projector[0].weight.device, dtype=torch.float32)
-        features = align_time(features, target_len)
-        return self.projector(features)
+        if target_len is not None:
+            features = align_time(features, target_len)
+        return torch.nan_to_num(self.projector(features), nan=0.0, posinf=1.0, neginf=-1.0)
 
 
 class SPEARSemanticEncoder(nn.Module):
@@ -146,12 +173,18 @@ class FusionConditionEncoder(nn.Module):
         condition_mode: str = "mel_wavlm",
         semantic_backbone: str = "wavlm",
         fusion_mode: str = "gated_mlp",
+        condition_time_mode: str = "target",
+        condition_rate_hz: float = 50.0,
         sample_rate: int = 24000,
         mel_n_fft: int = 1024,
         mel_hop_length: int = 320,
         mel_n_mels: int = 128,
         wavlm_path: str = "microsoft/wavlm-base-plus",
         wavlm_sample_rate: int = 16000,
+        fusion_hidden_size: int = 1024,
+        fusion_num_layers: int = 2,
+        fusion_num_heads: int = 8,
+        fusion_ffn_size: int = 4096,
         dropout: float = 0.0,
     ) -> None:
         super().__init__()
@@ -159,18 +192,23 @@ class FusionConditionEncoder(nn.Module):
             raise ValueError(f"Unknown condition_mode: {condition_mode}")
         if semantic_backbone not in {"wavlm", "spear", "none"}:
             raise ValueError(f"Unknown semantic_backbone: {semantic_backbone}")
-        if fusion_mode not in {"gated_mlp", "concat_mlp", "sum"}:
+        if fusion_mode not in {"gated_mlp", "concat_mlp", "sum", "transformer"}:
             raise ValueError(f"Unknown fusion_mode: {fusion_mode}")
+        if condition_time_mode not in {"target", "fixed_rate", "wavlm_native"}:
+            raise ValueError(f"Unknown condition_time_mode: {condition_time_mode}")
 
         self.hidden_size = hidden_size
         self.condition_mode = condition_mode
         self.semantic_backbone = semantic_backbone
         self.fusion_mode = fusion_mode
+        self.condition_time_mode = condition_time_mode
+        self.condition_rate_hz = condition_rate_hz
+        self.stream_hidden_size = fusion_hidden_size if fusion_mode == "transformer" else hidden_size
 
         self.acoustic_encoder = None
         if "mel" in condition_mode:
             self.acoustic_encoder = MelAcousticEncoder(
-                hidden_size=hidden_size,
+                hidden_size=self.stream_hidden_size,
                 sample_rate=sample_rate,
                 n_fft=mel_n_fft,
                 hop_length=mel_hop_length,
@@ -182,7 +220,7 @@ class FusionConditionEncoder(nn.Module):
         if condition_mode in {"wavlm", "mel_wavlm"}:
             if semantic_backbone == "wavlm":
                 self.semantic_encoder = WavLMSemanticEncoder(
-                    hidden_size=hidden_size,
+                    hidden_size=self.stream_hidden_size,
                     wavlm_path=wavlm_path,
                     wavlm_sample_rate=wavlm_sample_rate,
                     dropout=dropout,
@@ -214,11 +252,37 @@ class FusionConditionEncoder(nn.Module):
                     nn.Dropout(dropout),
                     nn.Linear(hidden_size, hidden_size),
                 )
+            elif fusion_mode == "transformer":
+                self.fuse_in = nn.Sequential(
+                    nn.LayerNorm(self.stream_hidden_size * 2),
+                    nn.Linear(self.stream_hidden_size * 2, fusion_hidden_size),
+                    nn.GELU(),
+                    nn.Dropout(dropout),
+                )
+                encoder_layer = nn.TransformerEncoderLayer(
+                    d_model=fusion_hidden_size,
+                    nhead=fusion_num_heads,
+                    dim_feedforward=fusion_ffn_size,
+                    dropout=dropout,
+                    activation="gelu",
+                    batch_first=True,
+                    norm_first=True,
+                )
+                self.position_encoding = SinusoidalPositionEncoding()
+                self.fuse = nn.TransformerEncoder(
+                    encoder_layer,
+                    num_layers=fusion_num_layers,
+                    norm=nn.LayerNorm(fusion_hidden_size),
+                )
+                self.fuse_out = nn.Linear(fusion_hidden_size, hidden_size)
             else:
                 self.fuse = None
         else:
             self.fuse = None
 
+        self.single_out = None
+        if condition_mode != "mel_wavlm" and self.stream_hidden_size != hidden_size:
+            self.single_out = nn.Linear(self.stream_hidden_size, hidden_size)
         self.output_norm = nn.LayerNorm(hidden_size)
 
     def freeze_feature_extractors(self) -> None:
@@ -230,14 +294,34 @@ class FusionConditionEncoder(nn.Module):
                 param.requires_grad_(False)
             wavlm.eval()
 
+    def _condition_len(self, audio: torch.Tensor, sample_rate: int, target_len: int) -> int | None:
+        if self.condition_time_mode == "target":
+            return target_len
+        if self.condition_time_mode == "fixed_rate":
+            return condition_length_from_audio(_to_mono(audio), sample_rate, self.condition_rate_hz)
+        return None
+
     def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int) -> torch.Tensor:
         acoustic = None
         semantic = None
+        condition_len = self._condition_len(audio, sample_rate, target_len)
 
         if self.acoustic_encoder is not None:
-            acoustic = self.acoustic_encoder(audio, sample_rate=sample_rate, target_len=target_len)
+            acoustic = self.acoustic_encoder(audio, sample_rate=sample_rate, target_len=condition_len)
         if self.semantic_encoder is not None:
-            semantic = self.semantic_encoder(audio, sample_rate=sample_rate, target_len=target_len)
+            semantic = self.semantic_encoder(audio, sample_rate=sample_rate, target_len=condition_len)
+
+        if self.condition_time_mode == "wavlm_native":
+            if semantic is not None:
+                native_len = semantic.shape[1]
+            elif acoustic is not None:
+                native_len = acoustic.shape[1]
+            else:
+                native_len = target_len
+            if acoustic is not None and acoustic.shape[1] != native_len:
+                acoustic = align_time(acoustic, native_len)
+            if semantic is not None and semantic.shape[1] != native_len:
+                semantic = align_time(semantic, native_len)
 
         if self.condition_mode == "mel":
             out = acoustic
@@ -253,9 +337,16 @@ class FusionConditionEncoder(nn.Module):
                 out = fused + gate * acoustic + (1.0 - gate) * semantic
             elif self.fusion_mode == "concat_mlp":
                 out = self.fuse(combined)
+            elif self.fusion_mode == "transformer":
+                fused = self.fuse_in(combined)
+                fused = self.position_encoding(fused)
+                out = self.fuse_out(self.fuse(fused))
             else:
                 out = acoustic + semantic
 
         if out is None:
             raise RuntimeError("Condition encoder produced no output")
-        return self.output_norm(out)
+        if self.single_out is not None:
+            out = self.single_out(out)
+        out = self.output_norm(out)
+        return torch.nan_to_num(out, nan=0.0, posinf=1.0, neginf=-1.0)

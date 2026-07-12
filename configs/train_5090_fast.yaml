@@ -9,6 +9,9 @@ clean_audio:
   - /root/1_DATA/DATA_48k/train/HSR/VCTK/wav48_silence_trimmed
   - /root/1_DATA/DATA_48k/train/HSR/VB-Demand/clean_trainset
 
+valid_clean_audio:
+  - /root/1_DATA/111-talkers-testdata/wavs
+
 noise_audio:
   - /root/1_DATA/DATA_48k/noisy_RIR/dns5_datasets_fullband/noise_fullband
   - /root/1_DATA/DATA_48k/noisy_RIR/Demand/48k
@@ -23,7 +26,7 @@ sample_rate: 48000
 codec_sample_rate: 24000
 seconds: 3.0
 audio_channels: 1
-batch_size: 4
+batch_size: 2
 num_workers: 6
 filelist_cache_dir: /root/Dream_GSR/cache/filelists
 refresh_filelist_cache: false
@@ -44,7 +47,7 @@ mel_n_mels: 128
 audio_codebook_size: 4096
 dtype: bfloat16
 train_mode: lora
-gradient_checkpointing: true
+gradient_checkpointing: false
 
 lora_r: 32
 lora_alpha: 64
@@ -53,33 +56,45 @@ lora_target_modules: all-linear
 
 output_dir: /root/autodl-fs/1_WORK/Dream_GSR/runs
 run_name: mel_wavlm_lora_48k_b4_ga4_5090_fast
-max_steps: 2000
+max_steps: 150000
 lr: 1.0e-5
+lr_schedule: cosine
+warmup_steps: 1000
+min_lr_ratio: 0.1
 weight_decay: 0.0
 optimizer_foreach: true
 grad_accum_steps: 4
 max_grad_norm: 1.0
-save_every: 200
+save_every: 10000
 log_every: 10
 progress_every: 8
+valid_every: 1000
+valid_batches: 8
+valid_batch_size: 2
+valid_num_workers: 2
+valid_mask_ratio: 0.95
 seed: 42
 mixed_precision: "no"
 ddp_timeout_minutes: 60
 debug_parameters: false
 
-noise_prob: 0.9
-reverb_prob: 0.5
-clip_prob: 0.5
-lowpass_prob: 0.25
-downsample_prob: 0.25
-dynamic_eq_prob: 0.5
-snr_min: -5.0
-snr_max: 20.0
-clip_min: 0.06
-clip_max: 0.9
+noise_prob: 0.6
+reverb_prob: 0.4
+clip_prob: 0.3
+lowpass_prob: 0.3
+downsample_prob: 0.2
+dynamic_eq_prob: 0.4
+snr_min: 5.0
+snr_max: 25.0
+clip_min: 0.2
+clip_max: 0.95
+max_degradations: 4
+lowpass_cutoffs: [4000, 8000, 12000, 16000]
+downsample_rates: [8000, 12000, 16000, 24000, 32000]
 
 mask_ratio_min: 0.15
 mask_ratio_max: 0.95
+mask_full_prob: 0.10
 mask_schedule: cosine
 mask_pattern: mixed
 span_mask_min: 5

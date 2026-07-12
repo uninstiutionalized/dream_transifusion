@@ -5,6 +5,8 @@ from __future__ import annotations
 import torch
 import torchaudio
 
+from online_degrade_pairs.audio_file_dataset import convert_channels, load_audio
+
 
 class WavTokenizerCodec:
     """
@@ -40,7 +42,8 @@ class WavTokenizerCodec:
 
     @torch.no_grad()
     def load_wav(self, path: str) -> torch.Tensor:
-        wav, sr = torchaudio.load(path)
+        wav, sr = load_audio(path)
+        wav = convert_channels(wav, 1)
         wav = self.convert_audio(wav, sr, self.sample_rate, 1)
         return wav.to(self.device)
 
@@ -59,6 +62,11 @@ class WavTokenizerCodec:
         """
         if wav.dim() == 1:
             wav = wav.unsqueeze(0)
+        elif wav.dim() == 3:
+            wav = wav.mean(dim=1)
+        if wav.dim() != 2:
+            raise ValueError(f"Expected wav shape [B, T] or [B, C, T], got {tuple(wav.shape)}")
+        wav = wav.to(self.device, dtype=torch.float32)
 
         _, discrete_code = self.model.encode_infer(
             wav,

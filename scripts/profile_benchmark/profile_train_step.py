@@ -204,6 +204,13 @@ def main() -> None:
         condition_mode=train_args.condition_mode,
         semantic_backbone=train_args.semantic_backbone,
         fusion_mode=train_args.fusion_mode,
+        condition_time_mode=train_args.condition_time_mode,
+        condition_rate_hz=train_args.condition_rate_hz,
+        fusion_hidden_size=train_args.fusion_hidden_size,
+        fusion_num_layers=train_args.fusion_num_layers,
+        fusion_num_heads=train_args.fusion_num_heads,
+        fusion_ffn_size=train_args.fusion_ffn_size,
+        condition_dropout=train_args.condition_dropout,
         sample_rate=train_args.sample_rate,
         mel_n_fft=train_args.mel_n_fft,
         mel_hop_length=train_args.mel_hop_length,
@@ -290,8 +297,10 @@ def main() -> None:
                     attention_mask=packed.attention_mask,
                     position_ids=packed.position_ids,
                 )
+                from enhance_dream.dream_audio_adapter import shift_logits_for_next_token
+                aligned_logits = shift_logits_for_next_token(audio_logits)
                 loss = torch.nn.functional.cross_entropy(
-                    audio_logits.float().reshape(-1, audio_logits.shape[-1]),
+                    aligned_logits.float().reshape(-1, aligned_logits.shape[-1]),
                     packed.labels.reshape(-1),
                     ignore_index=-100,
                 )
