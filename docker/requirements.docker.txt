@@ -1,0 +1,26 @@
+# Docker image deps on top of the official PyTorch CUDA base image.
+# torch / torchaudio are provided by the base image; do not reinstall them here.
+
+# Enhance-Dream / Hugging Face model loading.
+transformers==4.46.3
+accelerate>=0.26
+wandb>=0.16
+safetensors>=0.4
+sentencepiece>=0.1.99
+protobuf>=3.20
+peft==0.10
+
+# WavTokenizer runtime dependencies.
+numpy>=1.23,<2
+scipy>=1.10
+soundfile>=0.12
+einops>=0.6
+pyyaml>=6.0
+huggingface_hub>=0.23
+
+# Local evaluation helpers. SCOREQ stays out of this NumPy-1 training env.
+gammatone>=1.0.3
+tensorboardX>=2.6
+
+# Unit tests.
+pytest>=8.0
