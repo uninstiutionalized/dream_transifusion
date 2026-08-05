@@ -1,0 +1,52 @@
+# Evaluation metrics and inference benchmark
+
+Run all commands with `/root/miniconda3/envs/train_dream/bin/python` from
+`/root/Dream_GSR`.
+
+## Inference benchmark
+
+`scripts/benchmark_inference.py` measures the full `restore_one` path after
+warm-up: input preparation, condition encoder, iterative token generation,
+WavTokenizer decode, and WAV serialization.  It deliberately excludes model
+loading, online degradation, and quality scoring.  CUDA is synchronized on both
+sides of each measurement, so RTF is not distorted by asynchronous kernels.
+
+```bash
+python scripts/benchmark_inference.py \
+  --eval-dir /root/autodl-fs/1_WORK/Dream_GSR/evals/my_eval \
+  --config configs/train_5090_fast.yaml \
+  --checkpoint /path/to/latest.pt --steps 32 --warmup 2 --repeats 5 \
+  --output-dir /root/autodl-fs/1_WORK/Dream_GSR/benchmarks/my_run
+```
+
+It writes a summary (`inference_benchmark.json`) and every timing sample
+(`inference_benchmark_rows.jsonl`).  Report median and p95 RTF together with
+GPU model, step count, input duration, and temperature.
+
+## Perceptual metrics
+
+The following scores consume an existing evaluation `manifest.jsonl` and write
+`perceptual_quality_metrics.csv` plus a grouped summary:
+
+```bash
+python scripts/score_perceptual_quality.py \
+  --eval-dir /root/autodl-fs/1_WORK/Dream_GSR/evals/my_eval \
+  --metrics scoreq utmos srmr --device cuda
+```
+
+- **SCOREQ** is a no-reference MOS.  Use `--scoreq-domain natural` for recorded
+  speech restoration.  It runs directly in the training environment with the
+  official ONNX Runtime model, so it does not introduce SCOREQ's NumPy-2 package
+  dependency.  The model is stored at
+  `/root/1_CKPT/audio_metrics/scoreq/adapt_nr_telephone.onnx`; downloads resume
+  from a `.part` file and are only published after completion.  The worker checks
+  the official natural-model MD5 (`00f512e40db4e447df54d73150efbebe`) before
+  scoring.  Pre-fetch it with:
+
+```bash
+python scripts/scoreq_worker.py --domain natural --download-only
+```
+- **UTMOS** is a no-reference MOS.  The first run downloads the official
+  `tarepan/SpeechMOS:v1.2.0` Torch Hub checkpoint to `/root/1_CKPT/audio_metrics/torch_hub`.
+- **SRMR** is no-reference and is available in the training environment after
+  installing `gammatone`.

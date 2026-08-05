@@ -4,6 +4,9 @@
 
 当前第一阶段重点不是从零做任意音频生成，而是训练一个可控的 restoration/enhancement 模型：给定 degraded speech、可选 text prompt，恢复 clean speech 的 WavTokenizer token 序列。
 
+评测指标、SCOREQ/UTMOS/SRMR 入口和可复现的 RTF/延迟基准见
+[`METRICS.md`](METRICS.md)。
+
 ## 当前核心设计
 
 整体路径：
@@ -452,6 +455,30 @@ MODEL_DOWNLOADS.md
 ```
 
 ## 训练
+
+### 原生纯音频 DLM（144M scratch）
+
+该路径不加载 Dream-7B，也没有 tokenizer 或文本词表；只保留冻结的 WavLM-large、
+Mel/WavLM condition fusion 和 4096 个 WavTokenizer token。实测可训练参数为
+145,031,168（相对 plus 的 144,407,808 相差 0.43%）。
+
+```bash
+# 先做约 20M native backbone 的单样本正确性闸门（从随机初始化开始）
+python scripts/overfit_one_sample.py \
+  --config configs/train_native_audio_dlm_overfit.yaml \
+  --checkpoint '' --steps 1000 --lr 3e-4 --required-top1 0.95 \
+  --output-dir /root/autodl-fs/1_WORK/Dream_GSR/overfit_native_audio
+
+# 5k pilot
+CONFIG=configs/train_native_audio_dlm_pilot.yaml bash scripts/train.sh
+
+# pilot 通过后跑完整 150k
+CONFIG=configs/train_native_audio_dlm.yaml bash scripts/train.sh
+```
+
+native 配置启动时会校验可训练参数预算；validation 分别报告 0.50、0.95、1.00
+mask ratio。现有 `scripts/eval_gsr.py` 会根据配置自动加载 plus 或 native checkpoint，
+两者使用相同的 32/64-step greedy 评测入口。
 
 默认脚本：
 

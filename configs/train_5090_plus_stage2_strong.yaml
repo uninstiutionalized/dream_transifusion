@@ -1,0 +1,45 @@
+# Stage 2: strengthen the complete degradation chain while preserving the
+# same online-degradation algorithm used in stage 1.
+extends: train_5090_plus.yaml
+
+run_name: mel_wavlm50_transformer_instruct_wavlmlarge_lora_48k_stage2_strong
+max_steps: 220000
+lr: 5.0e-6
+lr_schedule: cosine
+lr_schedule_start_step: 150000
+warmup_steps: 0
+min_lr_ratio: 0.1
+save_every: 5000
+
+# Two GPUs: batch=2, grad_accum=4 gives a global batch of 16.
+batch_size: 2
+grad_accum_steps: 4
+
+# Increase both individual severity and the chance of compound degradation.
+noise_prob: 0.8
+reverb_prob: 0.6
+reverb_loudness_match: true
+clip_prob: 0.45
+lowpass_prob: 0.45
+downsample_prob: 0.4
+dynamic_eq_prob: 0.6
+snr_min: 0.0
+snr_max: 20.0
+clip_min: 0.12
+clip_max: 0.90
+max_degradations: 5
+lowpass_cutoffs: [2000, 4000, 8000, 12000, 16000]
+downsample_rates: [4000, 8000, 12000, 16000, 24000, 32000]
+
+# Full-mask decoding is the inference starting point, so expose it more often
+# without removing the partial-mask denoising objective.
+mask_full_prob: 0.30
+
+wandb_tags:
+  - local-48k
+  - mel-wavlm-50hz
+  - transformer-fusion
+  - dream-instruct
+  - wavlm-large
+  - lora
+  - stage2-strong-degrade

@@ -8,7 +8,17 @@ from pathlib import Path
 
 DEFAULT_OUTPUT = Path(__file__).with_name("prompt_library.json")
 
-EFFECT_ORDER = ["noise", "reverb", "clip", "lowpass", "downsample", "dynamic_eq"]
+EFFECT_ORDER = [
+    "noise",
+    "reverb",
+    "clip",
+    "lowpass",
+    "downsample",
+    "dynamic_eq",
+    "codec",
+    "packet_loss",
+    "microphone",
+]
 SINGLE_EFFECTS = set(EFFECT_ORDER)
 COMBO_KEYS = [
     "noise+reverb",
@@ -141,6 +151,42 @@ EFFECT_TARGETS = {
         "unbalanced voice tone",
         "unnatural frequency shaping",
     ],
+    "codec": [
+        "{codec_label} codec artifacts",
+        "low-bitrate compression damage",
+        "codec quantization noise",
+        "compressed speech texture",
+        "coding artifacts",
+        "telephony codec damage",
+        "lossy transmission artifacts",
+        "coarse codec reconstruction",
+        "compressed audio coloration",
+        "low-rate coding distortion",
+    ],
+    "packet_loss": [
+        "{packet_loss_label} packet loss",
+        "missing transmission packets",
+        "burst audio dropouts",
+        "erased speech fragments",
+        "network packet gaps",
+        "intermittent missing audio",
+        "dropped speech segments",
+        "packet erasure artifacts",
+        "short transmission gaps",
+        "broken speech continuity",
+    ],
+    "microphone": [
+        "{microphone_label} microphone coloration",
+        "low-quality microphone response",
+        "muffled capture-device tone",
+        "cheap microphone distortion",
+        "uneven capture response",
+        "consumer microphone coloration",
+        "narrow microphone bandwidth",
+        "microphone resonance",
+        "capture-device saturation",
+        "colored microphone recording",
+    ],
 }
 
 EFFECT_GOALS = {
@@ -150,6 +196,9 @@ EFFECT_GOALS = {
     "lowpass": ["restore clarity", "recover brightness", "improve consonant detail", "keep the tone natural", "avoid over-sharpening"],
     "downsample": ["restore bandwidth", "make the speech fuller", "recover natural detail", "reduce low-rate artifacts", "avoid synthetic texture"],
     "dynamic_eq": ["stabilize the tone", "restore a balanced voice", "avoid tonal pumping", "make the speech even", "keep the spectrum natural"],
+    "codec": ["restore natural detail", "reduce coding texture", "recover bandwidth", "preserve intelligibility", "avoid synthetic artifacts"],
+    "packet_loss": ["restore speech continuity", "recover missing phonemes", "keep the timing unchanged", "preserve speaker identity", "avoid audible seams"],
+    "microphone": ["restore a balanced voice", "recover wideband clarity", "keep the tone natural", "reduce capture coloration", "preserve speaker identity"],
 }
 
 PRIMARY_VERBS = ["Remove", "Reduce", "Clean up", "Suppress", "Repair", "Restore", "Improve", "Fix", "Correct", "Soften", "Recover", "Enhance"]

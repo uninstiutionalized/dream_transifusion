@@ -60,7 +60,7 @@ prompt -> Dream tokenizer -> instruction tokens
 
 - `prompt_library.json`
   - 结构化 prompt 库。
-  - 当前包含 24 个 bucket，总计 31,680 条 prompt。
+  - JSON 当前包含 24 个历史 bucket；运行时额外补入 codec、packet loss、microphone 三类 prompt。
   - 每个 bucket 包含：`primary=180`、`alt=900`、`professional=240`。
   - 还包含 `scene_aliases`，用于把数据集路径映射成自然语言场景词。
 
@@ -115,15 +115,18 @@ degraded: [channels, samples]
 
 ### 退化顺序
 
-当前退化按固定顺序依次随机应用：
+每个退化先独立按概率抽样。如果数量超过 `max_degradations`，会无偏随机保留指定数量，避免固定顺序让后面的退化长期采不到。选中的效果再按以下物理顺序执行：
 
 ```text
 1. dynamic_eq
 2. reverb
 3. noise
-4. clip
-5. lowpass
-6. downsample
+4. microphone
+5. clip
+6. lowpass
+7. downsample
+8. codec
+9. packet_loss
 ```
 
 每个退化都有自己的概率。默认配置大致是：
@@ -135,7 +138,12 @@ clip_prob        = 0.5
 lowpass_prob     = 0.25
 downsample_prob  = 0.25
 dynamic_eq_prob  = 0.5
+codec_prob       = 0.0
+packet_loss_prob = 0.0
+microphone_prob  = 0.0
 ```
+
+后三项默认关闭，由 V2 配置显式启用，保证旧训练配置的行为可控。
 
 ### dynamic_eq
 
@@ -143,9 +151,9 @@ dynamic_eq_prob  = 0.5
 
 实现方式：
 
-- 以约 1 秒为窗口。
-- 每个窗口随机应用 1 到 3 个 equalizer biquad。
+- 对整条样本应用 1 到 3 个 equalizer biquad。
 - center frequency、gain、Q 都随机。
+- 整段处理避免分窗时滤波器状态重置产生周期性接缝或点击声。
 
 `degrade_info` 字段：
 
@@ -197,7 +205,7 @@ Prompt 系统会尝试从 `rir_path` 得到粗粒度空间标签。
 - 从 `noise_paths` 扫描到的噪声文件中随机取一个。
 - 重采样到当前 `sample_rate`。
 - 裁剪或 repeat 到和 clean 一样长。
-- 按随机 SNR 混入 clean。
+- 使用 active-RMS 估计有效语音和噪声功率，再按随机 SNR 混入 clean，避免长静音把实际 SNR 拉偏。
 
 默认 SNR 范围：
 
@@ -314,6 +322,18 @@ rate <= 12000  -> narrowband
 else           -> low-resolution
 ```
 
+### microphone
+
+模拟低质量消费级麦克风。它组合高通、低通、1 到 2 个宽带 EQ 和轻度软饱和，参数记录为 `microphone_highpass_hz`、`microphone_lowpass_hz`、`microphone_drive` 和 `microphone_eq`。
+
+### codec
+
+模拟通信和低码率编码。V2 混合使用 libsndfile 内存 round-trip 的 MP3/Opus、纯 Torch 的 8 kHz mu-law，以及 16 kHz 低比特 PCM；不会为每条样本启动外部进程。`degrade_info` 会记录 `codec_profile`、`codec_rate` 和适用时的 `codec_bits`。
+
+### packet_loss
+
+模拟 20 ms packet 的随机 burst erasure，并在缺口边界加入短 fade 以避免不真实的硬点击。V2 Stage 1 使用 2%-10% loss rate、最多连续 4 包，即最长约 80 ms；比基线常见的 5%-25%、连续 10 包更保守。`degrade_info` 会记录实际 loss rate、丢包数和 sample spans。
+
 ## PairCollator 输出 batch
 
 启用 prompt 后，DataLoader 输出：
@@ -414,6 +434,9 @@ clip
 lowpass
 downsample
 dynamic_eq
+codec
+packet_loss
+microphone
 noise+reverb
 noise+clip
 noise+lowpass
@@ -437,7 +460,7 @@ multi
 - `degrade_info["applied"]` 为空：使用 `none`。
 - 有退化：按固定顺序归一化，比如 `['reverb', 'noise']` 会变成 `noise+reverb`。
 - 如果组合 bucket 存在，直接使用组合 bucket。
-- 如果退化数量很多，且没有精确组合 bucket，则使用 `multi`。
+- 两种及以上退化没有精确组合 bucket 时，使用 `multi` 和运行时 `{multi_effects}` 描述。
 - 如果抽中 `generic_prob`，则忽略具体退化，使用 `generic`。
 
 ### style

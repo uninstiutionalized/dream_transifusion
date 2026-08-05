@@ -31,7 +31,7 @@ num_workers: 6
 filelist_cache_dir: /root/Dream_GSR/cache/filelists
 refresh_filelist_cache: false
 
-wavtokenizer_config: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/wavtokenizer_large_speech_320_24k_4096.yaml
+wavtokenizer_config: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/wavtokenizer_small_speech_320_24k_4096.yaml
 wavtokenizer_ckpt: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/WavTokenizer_small_320_24k_4096.ckpt
 wavtokenizer_bandwidth_id: 0
 dream_path: /root/autodl-fs/1_CKPT/models/Dream-v0-Instruct-7B

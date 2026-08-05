@@ -653,6 +653,15 @@ class DreamAudioEnhancer(nn.Module):
         loss = loss + self.audio_input_embeddings.weight.sum() * 0.0
 
         with torch.no_grad():
+            per_sample_loss = torch.stack([
+                torch.nn.functional.cross_entropy(
+                    sample_logits[sample_mask].float(),
+                    sample_labels[sample_mask],
+                )
+                for sample_logits, sample_labels, sample_mask in zip(
+                    aligned_logits, packed.labels, packed.target_mask
+                )
+            ])
             masked_logits = aligned_logits[packed.target_mask].float()
             masked_labels = packed.labels[packed.target_mask]
             predictions = masked_logits.argmax(dim=-1)
@@ -673,5 +682,6 @@ class DreamAudioEnhancer(nn.Module):
             "prediction_mode_fraction": float(prediction_mode_fraction.cpu()),
             "masked_tokens": float(masked_labels.numel()),
             "nonfinite_logits": float(nonfinite_count),
+            "per_sample_loss": per_sample_loss.detach().float().cpu().tolist(),
         }
         return loss, diagnostics

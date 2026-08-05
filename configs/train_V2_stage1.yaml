@@ -1,0 +1,44 @@
+# V2 stage 1: establish a weak-to-moderate degradation baseline with the
+# official WavTokenizer Large v2 codec before any hard-degradation fine-tuning.
+# All degradation, masking, optimizer, validation, Dream-Instruct, WavLM-Large,
+# and 50 Hz fusion settings are inherited unchanged from train_5090_plus.yaml.
+extends: train_5090_plus.yaml
+
+# The WavTokenizer upstream checkpoint repository does not ship a YAML file.
+# This is the architecture YAML distributed in the vendored WavTokenizer source;
+# its strict checkpoint-load smoke test is required before starting training.
+wavtokenizer_config: /root/Dream_GSR/third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
+wavtokenizer_ckpt: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/wavtokenizer_large_speech_320_v2.ckpt
+
+run_name: mel_wavlm50_transformer_instruct_wavlmlarge_wtlarge_v2_stage1_100k
+max_steps: 100000
+save_every: 5000
+
+# Keep validation cost fixed while separating teacher-forced and full-mask CE.
+valid_mask_ratios: [0.50, 0.95, 1.00]
+
+# Conservative communication/device degradations for stage 1. URGENT-style
+# packet loss uses 5-25% and bursts up to 200 ms; this first stage keeps gaps
+# shorter and rarer so the source remains intelligible while learning inpainting.
+codec_prob: 0.15
+codec_profiles: [mp3_24k, opus_16k, mulaw_8k, pcm_6bit_16k]
+packet_loss_prob: 0.10
+packet_loss_rate_min: 0.02
+packet_loss_rate_max: 0.10
+packet_duration_ms: 20
+packet_max_burst: 4
+packet_fade_ms: 1.0
+microphone_prob: 0.20
+microphone_highpass_cutoffs: [60, 100, 150, 250]
+microphone_lowpass_cutoffs: [3500, 5000, 8000, 12000, 16000]
+
+wandb_tags:
+  - local-48k
+  - mel-wavlm-50hz
+  - transformer-fusion
+  - dream-instruct
+  - wavlm-large
+  - lora
+  - wavtokenizer-large-v2
+  - stage1-weak-degrade
+  - codec-packet-microphone

@@ -21,3 +21,8 @@ soundfile>=0.12
 einops>=0.6
 pyyaml>=6.0
 huggingface_hub>=0.23
+
+# Local evaluation helpers.  SCOREQ intentionally lives in a separate NumPy-2
+# environment; see METRICS.md rather than adding it to this NumPy-1 training env.
+gammatone>=1.0.3
+tensorboardX>=2.6

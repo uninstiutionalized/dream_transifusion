@@ -1,5 +1,4 @@
-# Local Dream-GSR training defaults for this /root server.
-
+# Native audio-only DLM. Data, codec, condition encoder, and degradation policy match train_5090_plus.yaml.
 clean_audio:
   - /root/1_DATA/DATA_48k/train/LSR/LibriTTS_R/train-clean-100
   - /root/1_DATA/DATA_48k/train/LSR/LibriTTS_R/train-clean-360
@@ -8,12 +7,11 @@ clean_audio:
   - /root/1_DATA/DATA_48k/train/HSR/hi_fi_tts_v0/audio
   - /root/1_DATA/DATA_48k/train/HSR/VCTK/wav48_silence_trimmed
   - /root/1_DATA/DATA_48k/train/HSR/VB-Demand/clean_trainset
-
+valid_clean_audio: [/root/1_DATA/111-talkers-testdata/wavs]
 noise_audio:
   - /root/1_DATA/DATA_48k/noisy_RIR/dns5_datasets_fullband/noise_fullband
   - /root/1_DATA/DATA_48k/noisy_RIR/Demand/48k
   - /root/1_DATA/DATA_48k/noisy_RIR/DESED/DESED-master/desed/data/soundbank/audio
-
 rir_audio:
   - /root/1_DATA/DATA_48k/noisy_RIR/RIRS_NOISES/real_rirs_isotropic_noises
   - /root/1_DATA/DATA_48k/noisy_RIR/RIRS_NOISES/simulated_rirs
@@ -23,80 +21,93 @@ sample_rate: 48000
 codec_sample_rate: 24000
 seconds: 3.0
 audio_channels: 1
-batch_size: 1
-num_workers: 4
+batch_size: 48
+num_workers: 8
 filelist_cache_dir: /root/Dream_GSR/cache/filelists
-refresh_filelist_cache: false
-
 wavtokenizer_config: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/wavtokenizer_large_speech_320_24k_4096.yaml
 wavtokenizer_ckpt: /root/autodl-fs/1_CKPT/audio_codecs/wavtokenizer/WavTokenizer_small_320_24k_4096.ckpt
 wavtokenizer_bandwidth_id: 0
-dream_path: /root/autodl-fs/1_CKPT/models/Dream-v0-Base-7B
-wavlm_path: /root/autodl-fs/1_CKPT/models/wavlm-base-plus
-wavlm_sample_rate: 16000
 
+model_arch: native_audio_dlm
+wavlm_path: /root/autodl-fs/1_CKPT/models/wavlm-large
+wavlm_sample_rate: 16000
 condition_mode: mel_wavlm
 semantic_backbone: wavlm
-fusion_mode: gated_mlp
+fusion_mode: transformer
+condition_time_mode: wavlm_native
+condition_rate_hz: 50.0
+fusion_hidden_size: 1024
+fusion_num_layers: 2
+fusion_num_heads: 8
+fusion_ffn_size: 4096
+condition_dropout: 0.05
 mel_n_fft: 2048
-mel_hop_length: 640
+mel_hop_length: 960
 mel_n_mels: 128
 audio_codebook_size: 4096
 dtype: bfloat16
-train_mode: lora
-gradient_checkpointing: true
-
-lora_r: 32
-lora_alpha: 64
-lora_dropout: 0.05
-lora_target_modules: all-linear
+trainable_param_dtype: float32
+train_mode: all
+gradient_checkpointing: false
+native_hidden_size: 768
+native_num_layers: 12
+native_num_attention_heads: 12
+native_num_key_value_heads: 4
+native_intermediate_size: 3200
+native_rope_theta: 1000000.0
+native_attention_dropout: 0.0
+target_trainable_params: 144407808
+target_param_tolerance: 0.01
 
 output_dir: /root/autodl-fs/1_WORK/Dream_GSR/runs
-run_name: mel_wavlm_lora_48k_local
-max_steps: 2000
-lr: 1.0e-5
-weight_decay: 0.0
-optimizer_foreach: false
-grad_accum_steps: 16
+run_name: native_audio_dlm_144m_scratch
+max_steps: 150000
+lr: 3.0e-4
+lr_schedule: cosine
+warmup_steps: 5000
+min_lr_ratio: 0.1
+weight_decay: 0.1
+betas: [0.9, 0.95]
+optimizer_foreach: true
+grad_accum_steps: 4
 max_grad_norm: 1.0
-save_every: 500
+save_every: 10000
 log_every: 10
 progress_every: 8
+valid_every: 1000
+valid_batches: 6  # batch=2 => fixed 256 validation examples
+valid_batch_size: 48
+valid_num_workers: 6
+valid_mask_ratio: 1.0
+valid_mask_ratios: [0.5, 0.95, 1.0]
 seed: 42
 mixed_precision: "no"
 ddp_timeout_minutes: 60
-debug_parameters: false
 
-noise_prob: 0.9
-reverb_prob: 0.5
-clip_prob: 0.5
-lowpass_prob: 0.25
-downsample_prob: 0.25
-dynamic_eq_prob: 0.5
-snr_min: -5.0
-snr_max: 20.0
-clip_min: 0.06
-clip_max: 0.9
-
+noise_prob: 0.6
+reverb_prob: 0.4
+reverb_loudness_match: true
+clip_prob: 0.3
+lowpass_prob: 0.3
+downsample_prob: 0.2
+dynamic_eq_prob: 0.4
+snr_min: 5.0
+snr_max: 25.0
+clip_min: 0.2
+clip_max: 0.95
+max_degradations: 4
+lowpass_cutoffs: [4000, 8000, 12000, 16000]
+downsample_rates: [8000, 12000, 16000, 24000, 32000]
 mask_ratio_min: 0.15
 mask_ratio_max: 0.95
+mask_full_prob: 0.10
 mask_schedule: cosine
 mask_pattern: mixed
 span_mask_min: 5
 span_mask_max: 50
-
-prompt_library: /root/Dream_GSR/online_degrade_pairs/prompt_library.json
-prompt_dropout: 0.1
-prompt_generic_prob: 0.1
-prompt_alt_prob: 0.25
-prompt_professional_prob: 0.2
-prompt_scene_prob: 0.7
-no_text_prompt: false
+no_text_prompt: true
 
 report_to: wandb
 wandb_project: dream-gsr
 wandb_mode: online
-wandb_tags:
-  - local-48k
-  - mel-wavlm
-  - lora
+wandb_tags: [native-audio-dlm, scratch, 144m, wavlm-large]

@@ -17,6 +17,55 @@ _EFFECT_ORDER = {
     "lowpass": 3,
     "downsample": 4,
     "dynamic_eq": 5,
+    "microphone": 6,
+    "codec": 7,
+    "packet_loss": 8,
+}
+
+
+_BUILTIN_EFFECT_BUCKETS = {
+    "codec": {
+        "primary": [
+            "Remove {codec_label} compression artifacts and restore natural speech detail.",
+            "Repair the codec-damaged voice and recover a clean wideband signal.",
+        ],
+        "alt": [
+            "Clean up the compressed audio so the voice sounds natural again.",
+            "Undo the low-bitrate codec damage while keeping the speaker clear.",
+        ],
+        "professional": [
+            "Mitigate {codec_label} quantization and bandwidth artifacts while preserving intelligibility.",
+            "Reconstruct speech detail lost during low-bitrate codec transmission.",
+        ],
+    },
+    "packet_loss": {
+        "primary": [
+            "Fill in the {packet_loss_label} packet gaps and restore continuous speech.",
+            "Repair the missing audio packets without changing the speaker or timing.",
+        ],
+        "alt": [
+            "Recover the dropped parts so the sentence sounds complete again.",
+            "Fix the transmission dropouts and keep the voice continuous.",
+        ],
+        "professional": [
+            "Perform packet-loss concealment for {packet_loss_label} burst erasures while preserving phonetic content.",
+            "Reconstruct speech segments removed by network packet loss with stable timbre.",
+        ],
+    },
+    "microphone": {
+        "primary": [
+            "Correct the {microphone_label} microphone coloration and restore a natural voice.",
+            "Repair the low-quality microphone sound and recover clear speech detail.",
+        ],
+        "alt": [
+            "Make this cheap-microphone recording sound clean and balanced.",
+            "Undo the muffled microphone tone while keeping the speaker natural.",
+        ],
+        "professional": [
+            "Compensate for {microphone_label} capture response and mild nonlinear distortion.",
+            "Restore wideband speech from a bandwidth-limited colored microphone recording.",
+        ],
+    },
 }
 
 
@@ -64,6 +113,8 @@ class DegradationPromptSampler:
             raw = json.load(f)
 
         self.library, self.scene_aliases = self._normalize_library(raw)
+        for key, bucket in _BUILTIN_EFFECT_BUCKETS.items():
+            self.library.setdefault(key, bucket)
         self._gtu_record_cache: dict[Path, list[dict[str, str]]] = {}
         if "generic" not in self.library:
             raise ValueError(f"Prompt library must contain a generic bucket: {self.library_path}")
@@ -103,7 +154,7 @@ class DegradationPromptSampler:
         if key in self.library:
             return key
 
-        if len(applied) >= 3 and "multi" in self.library:
+        if len(applied) >= 2 and "multi" in self.library:
             return "multi"
 
         available = [name for name in applied if name in self.library]
@@ -180,6 +231,9 @@ class DegradationPromptSampler:
             "lowpass": f"{context.get('lowpass_label', 'muffled')} tone",
             "downsample": f"{context.get('downsample_label', 'low-resolution')} artifacts",
             "dynamic_eq": f"{context.get('eq_label', 'unevenly colored')} frequency balance",
+            "codec": f"{context.get('codec_label', 'low-bitrate')} codec artifacts",
+            "packet_loss": f"{context.get('packet_loss_label', 'intermittent')} packet loss",
+            "microphone": f"{context.get('microphone_label', 'low-quality')} microphone coloration",
         }
         return self._join_phrases([descriptions[name] for name in applied if name in descriptions])
 
@@ -193,6 +247,9 @@ class DegradationPromptSampler:
             "downsample_label": "low-resolution",
             "clip_label": "clipped",
             "eq_label": "unevenly colored",
+            "codec_label": "low-bitrate",
+            "packet_loss_label": "intermittent",
+            "microphone_label": "low-quality",
             "multi_effects": "multiple degradations",
         }
         if not degrade_info:
@@ -236,6 +293,28 @@ class DegradationPromptSampler:
         clip_bound = degrade_info.get("clip_bound")
         if isinstance(clip_bound, (int, float)):
             context["clip_label"] = "strongly clipped" if clip_bound <= 0.2 else "clipped"
+
+        codec_profile = str(degrade_info.get("codec_profile", ""))
+        if codec_profile:
+            context["codec_label"] = codec_profile.replace("_", " ")
+
+        packet_loss_rate = degrade_info.get("packet_loss_rate")
+        if isinstance(packet_loss_rate, (int, float)):
+            if packet_loss_rate >= 0.15:
+                context["packet_loss_label"] = "heavy burst"
+            elif packet_loss_rate >= 0.07:
+                context["packet_loss_label"] = "moderate burst"
+            else:
+                context["packet_loss_label"] = "light intermittent"
+
+        microphone_lowpass = degrade_info.get("microphone_lowpass_hz")
+        if isinstance(microphone_lowpass, (int, float)):
+            if microphone_lowpass <= 5000:
+                context["microphone_label"] = "narrowband low-quality"
+            elif microphone_lowpass <= 8000:
+                context["microphone_label"] = "muffled consumer"
+            else:
+                context["microphone_label"] = "colored consumer"
 
         applied = self._normalize_applied(degrade_info.get("applied", []))
         context["multi_effects"] = self._describe_applied(applied, context)

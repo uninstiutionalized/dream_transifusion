@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import torch
-import torchaudio
+import soundfile as sf
 
 from online_degrade_pairs.audio_file_dataset import convert_channels, load_audio
 
@@ -121,10 +121,6 @@ class WavTokenizerCodec:
         wav = self.load_wav(in_path)
         codes = self.encode_wav(wav)
         rec = self.decode_codes(codes)
-        torchaudio.save(
-            out_path,
-            rec.detach().cpu(),
-            sample_rate=self.sample_rate,
-            encoding="PCM_S",
-            bits_per_sample=16,
-        )
+        # torchaudio.save routes through TorchCodec in recent releases; its
+        # optional FFmpeg runtime is not needed for the PCM WAV files here.
+        sf.write(out_path, rec.detach().cpu().squeeze(0).numpy(), self.sample_rate, subtype='PCM_16')

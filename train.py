@@ -66,6 +66,7 @@ def _build_parser() -> argparse.ArgumentParser:
     data.add_argument("--valid-batch-size", type=int, default=None, help="Validation per-device batch size. Defaults to --batch-size.")
     data.add_argument("--valid-num-workers", type=int, default=2)
     data.add_argument("--valid-mask-ratio", type=float, default=0.95, help="Fixed validation mask ratio for teacher-forced masked-token validation.")
+    data.add_argument("--valid-mask-ratios", type=float, nargs="*", default=None, help="Optional mask ratios evaluated in round-robin order; reports a separate metric group per ratio.")
 
     degrade = parser.add_argument_group("online degradation")
     degrade.add_argument("--noise-prob", type=float, default=0.9)
@@ -80,6 +81,9 @@ def _build_parser() -> argparse.ArgumentParser:
     degrade.add_argument("--lowpass-prob", type=float, default=0.25)
     degrade.add_argument("--downsample-prob", type=float, default=0.25)
     degrade.add_argument("--dynamic-eq-prob", type=float, default=0.5)
+    degrade.add_argument("--codec-prob", type=float, default=0.0)
+    degrade.add_argument("--packet-loss-prob", type=float, default=0.0)
+    degrade.add_argument("--microphone-prob", type=float, default=0.0)
     degrade.add_argument("--snr-min", type=float, default=-5.0)
     degrade.add_argument("--snr-max", type=float, default=20.0)
     degrade.add_argument("--clip-min", type=float, default=0.06)
@@ -87,12 +91,30 @@ def _build_parser() -> argparse.ArgumentParser:
     degrade.add_argument("--max-degradations", type=int, default=0, help="Maximum number of degradation effects per sample. 0 means unlimited.")
     degrade.add_argument("--lowpass-cutoffs", type=int, nargs="*", default=(1000, 2000, 4000, 8000, 12000, 16000))
     degrade.add_argument("--downsample-rates", type=int, nargs="*", default=(2000, 4000, 8000, 12000, 16000, 24000, 32000))
+    degrade.add_argument("--codec-profiles", nargs="*", default=("mp3_24k", "opus_16k", "mulaw_8k", "pcm_6bit_16k"))
+    degrade.add_argument("--packet-loss-rate-min", type=float, default=0.02)
+    degrade.add_argument("--packet-loss-rate-max", type=float, default=0.12)
+    degrade.add_argument("--packet-duration-ms", type=int, default=20)
+    degrade.add_argument("--packet-max-burst", type=int, default=4)
+    degrade.add_argument("--packet-fade-ms", type=float, default=1.0)
+    degrade.add_argument("--microphone-highpass-cutoffs", type=int, nargs="*", default=(60, 100, 150, 250))
+    degrade.add_argument("--microphone-lowpass-cutoffs", type=int, nargs="*", default=(3500, 5000, 8000, 12000, 16000))
 
     model = parser.add_argument_group("model")
     model.add_argument("--wavtokenizer-config", default=None)
     model.add_argument("--wavtokenizer-ckpt", default=None)
     model.add_argument("--wavtokenizer-bandwidth-id", type=int, default=0)
     model.add_argument("--dream-path", default=None)
+    model.add_argument("--model-arch", choices=("dream_lora", "native_audio_dlm"), default="dream_lora")
+    model.add_argument("--native-hidden-size", type=int, default=768)
+    model.add_argument("--native-num-layers", type=int, default=12)
+    model.add_argument("--native-num-attention-heads", type=int, default=12)
+    model.add_argument("--native-num-key-value-heads", type=int, default=4)
+    model.add_argument("--native-intermediate-size", type=int, default=3200)
+    model.add_argument("--native-rope-theta", type=float, default=1000000.0)
+    model.add_argument("--native-attention-dropout", type=float, default=0.0)
+    model.add_argument("--target-trainable-params", type=int, default=0, help="If positive, fail unless trainable parameter count is within --target-param-tolerance.")
+    model.add_argument("--target-param-tolerance", type=float, default=0.01)
     model.add_argument("--wavlm-path", default="microsoft/wavlm-base-plus")
     model.add_argument("--wavlm-sample-rate", type=int, default=16000)
     model.add_argument("--condition-mode", choices=("mel", "wavlm", "mel_wavlm"), default="mel_wavlm")
@@ -140,6 +162,7 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--max-steps", type=int, default=1000)
     train.add_argument("--lr", type=float, default=1e-5)
     train.add_argument("--lr-schedule", choices=("constant", "cosine"), default="constant")
+    train.add_argument("--lr-schedule-start-step", type=int, default=0, help="Absolute step treated as step zero by the LR schedule; use the resume step for a new training stage.")
     train.add_argument("--warmup-steps", type=int, default=0)
     train.add_argument("--min-lr-ratio", type=float, default=0.1)
     train.add_argument("--weight-decay", type=float, default=0.0)
@@ -218,7 +241,14 @@ def _load_config_defaults(config_path: str | None, parser: argparse.ArgumentPars
     if not isinstance(loaded, dict):
         raise ValueError(f"Config must be a YAML mapping, got {type(loaded).__name__}: {path}")
 
-    defaults = _flatten_config(_expand_config_value(loaded))
+    base_defaults: dict[str, Any] = {}
+    extends = loaded.pop("extends", None)
+    if extends:
+        base_path = Path(extends).expanduser()
+        if not base_path.is_absolute():
+            base_path = path.parent / base_path
+        base_defaults = _load_config_defaults(str(base_path), parser)
+    defaults = {**base_defaults, **_flatten_config(_expand_config_value(loaded))}
     known_dests = {action.dest for action in parser._actions}
     unknown = sorted(key for key in defaults if key not in known_dests)
     if unknown:
@@ -243,7 +273,7 @@ def parse_args() -> argparse.Namespace:
             ("--clean-audio", args.clean_audio),
             ("--wavtokenizer-config", args.wavtokenizer_config),
             ("--wavtokenizer-ckpt", args.wavtokenizer_ckpt),
-            ("--dream-path", args.dream_path),
+            ("--dream-path", args.dream_path if args.model_arch == "dream_lora" else True),
         )
         if not value
     ]
@@ -341,6 +371,10 @@ def apply_lora_to_dream(model: torch.nn.Module, args: argparse.Namespace) -> Non
 
 
 def freeze_for_train_mode(model: torch.nn.Module, train_mode: str, args: argparse.Namespace) -> None:
+    if getattr(model, "is_audio_only", False):
+        _set_module_trainable(model, True)
+        model.condition_encoder.freeze_feature_extractors()
+        return
     _enable_condition_encoder(model)
     _set_module_trainable(model.audio_output_head, True)
 
@@ -391,6 +425,43 @@ def count_parameters_by_top_module(model: torch.nn.Module) -> dict[str, dict[str
         if param.requires_grad:
             bucket["trainable"] += param.numel()
     return summary
+
+
+def build_enhancer(args: argparse.Namespace) -> torch.nn.Module:
+    common = dict(
+        wavlm_path=args.wavlm_path, wavlm_sample_rate=args.wavlm_sample_rate,
+        audio_codebook_size=args.audio_codebook_size, condition_mode=args.condition_mode,
+        semantic_backbone=args.semantic_backbone, fusion_mode=args.fusion_mode,
+        condition_time_mode=args.condition_time_mode, condition_rate_hz=args.condition_rate_hz,
+        fusion_hidden_size=args.fusion_hidden_size, fusion_num_layers=args.fusion_num_layers,
+        fusion_num_heads=args.fusion_num_heads, fusion_ffn_size=args.fusion_ffn_size,
+        condition_dropout=args.condition_dropout, sample_rate=args.sample_rate,
+        mel_n_fft=args.mel_n_fft, mel_hop_length=args.mel_hop_length, mel_n_mels=args.mel_n_mels,
+        torch_dtype=torch_dtype(args.dtype),
+    )
+    if args.model_arch == "native_audio_dlm":
+        from enhance_dream.native_audio_dlm import NativeAudioDLM
+        return NativeAudioDLM(
+            **common, hidden_size=args.native_hidden_size, num_layers=args.native_num_layers,
+            num_attention_heads=args.native_num_attention_heads,
+            num_key_value_heads=args.native_num_key_value_heads,
+            intermediate_size=args.native_intermediate_size, rope_theta=args.native_rope_theta,
+            attention_dropout=args.native_attention_dropout,
+        )
+    from enhance_dream.dream_audio_adapter import DreamAudioEnhancer
+    return DreamAudioEnhancer(dream_path=args.dream_path, device_map=None, **common)
+
+
+def assert_parameter_budget(args: argparse.Namespace, trainable_count: int) -> None:
+    if args.target_trainable_params <= 0:
+        return
+    error = abs(trainable_count - args.target_trainable_params) / args.target_trainable_params
+    if error > args.target_param_tolerance:
+        raise RuntimeError(
+            f"trainable parameter budget mismatch: actual={trainable_count:,}, "
+            f"target={args.target_trainable_params:,}, error={error:.3%}, "
+            f"tolerance={args.target_param_tolerance:.3%}"
+        )
 
 
 def _count_audio_files_by_path(paths: list[str] | tuple[str, ...] | None, scan_audio_files) -> list[dict[str, Any]]:
@@ -446,6 +517,7 @@ def build_run_metadata(
             "mixed_precision": args.mixed_precision,
             "dtype": args.dtype,
             "train_mode": args.train_mode,
+            "model_arch": args.model_arch,
             "condition_mode": args.condition_mode,
             "semantic_backbone": args.semantic_backbone,
             "fusion_mode": args.fusion_mode,
@@ -461,6 +533,12 @@ def build_run_metadata(
             "wavlm_path": args.wavlm_path,
             "wavtokenizer_config": args.wavtokenizer_config,
             "wavtokenizer_ckpt": args.wavtokenizer_ckpt,
+            "native_config": {
+                "hidden_size": args.native_hidden_size, "num_layers": args.native_num_layers,
+                "num_attention_heads": args.native_num_attention_heads,
+                "num_key_value_heads": args.native_num_key_value_heads,
+                "intermediate_size": args.native_intermediate_size,
+            } if args.model_arch == "native_audio_dlm" else None,
         },
         "parameters": {
             "total": total_params,
@@ -553,14 +631,35 @@ def compute_loss_and_metrics(
         span_mask_min=span_mask_min,
         span_mask_max=span_mask_max,
     )
-    return loss, {
+    metrics = {
         "token_acc": float(diagnostics["token_acc"]),
         "top5_acc": float(diagnostics["top5_acc"]),
         "prediction_mode_fraction": float(diagnostics["prediction_mode_fraction"]),
         "mask_ratio": float(mask_ratio),
         "masked_tokens": float(diagnostics["masked_tokens"]),
         "nonfinite_logits": float(diagnostics["nonfinite_logits"]),
+        "prediction_entropy": float(diagnostics.get("prediction_entropy", float("nan"))),
+        "sequence_length": float(diagnostics.get("sequence_length", float("nan"))),
     }
+    sample_losses = [float(value) for value in diagnostics.get("per_sample_loss", [])]
+    if sample_losses:
+        metrics["ce_full_mask" if mask_ratio >= 1.0 else "ce_partial_mask"] = sum(sample_losses) / len(sample_losses)
+        infos = batch.get("degrade_info") or []
+        if len(infos) == len(sample_losses):
+            clean_like = [value for value, info in zip(sample_losses, infos) if not info.get("applied")]
+            degraded = [value for value, info in zip(sample_losses, infos) if info.get("applied")]
+            if clean_like:
+                metrics["ce_clean_like"] = sum(clean_like) / len(clean_like)
+            if degraded:
+                metrics["ce_degraded"] = sum(degraded) / len(degraded)
+            for effect in ("codec", "packet_loss", "microphone"):
+                selected = [
+                    value for value, info in zip(sample_losses, infos)
+                    if effect in info.get("applied", [])
+                ]
+                if selected:
+                    metrics[f"ce_{effect}"] = sum(selected) / len(selected)
+    return loss, metrics
 
 
 def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
@@ -568,10 +667,21 @@ def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
     if not infos:
         return {}
     total = max(1, len(infos))
-    effects = ("noise", "reverb", "clip", "lowpass", "downsample", "dynamic_eq")
+    effects = (
+        "noise",
+        "reverb",
+        "microphone",
+        "clip",
+        "lowpass",
+        "downsample",
+        "dynamic_eq",
+        "codec",
+        "packet_loss",
+    )
     metrics = {f"degrade/{name}_frac": 0.0 for name in effects}
     snrs = []
     clip_bounds = []
+    packet_loss_rates = []
     effect_counts = []
     for info in infos:
         applied = set(info.get("applied", []))
@@ -583,21 +693,27 @@ def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
             snrs.append(float(info["snr_db"]))
         if "clip_bound" in info:
             clip_bounds.append(float(info["clip_bound"]))
+        if "packet_loss_rate" in info:
+            packet_loss_rates.append(float(info["packet_loss_rate"]))
     metrics["degrade/effects_per_sample"] = sum(effect_counts) / total
     if snrs:
         metrics["degrade/snr_db_mean"] = sum(snrs) / len(snrs)
     if clip_bounds:
         metrics["degrade/clip_bound_mean"] = sum(clip_bounds) / len(clip_bounds)
+    if packet_loss_rates:
+        metrics["degrade/packet_loss_rate_mean"] = sum(packet_loss_rates) / len(packet_loss_rates)
     return metrics
 
 
 def learning_rate_for_step(args: argparse.Namespace, step: int) -> float:
-    if args.warmup_steps > 0 and step < args.warmup_steps:
-        return args.lr * float(step + 1) / float(args.warmup_steps)
+    schedule_step = max(0, step - args.lr_schedule_start_step)
+    schedule_steps = max(1, args.max_steps - args.lr_schedule_start_step)
+    if args.warmup_steps > 0 and schedule_step < args.warmup_steps:
+        return args.lr * float(schedule_step + 1) / float(args.warmup_steps)
     if args.lr_schedule == "constant":
         return args.lr
-    progress_denom = max(1, args.max_steps - max(0, args.warmup_steps))
-    progress = min(1.0, max(0.0, (step - args.warmup_steps) / progress_denom))
+    progress_denom = max(1, schedule_steps - max(0, args.warmup_steps))
+    progress = min(1.0, max(0.0, (schedule_step - args.warmup_steps) / progress_denom))
     cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
     return args.lr * (args.min_lr_ratio + (1.0 - args.min_lr_ratio) * cosine)
 
@@ -605,6 +721,17 @@ def learning_rate_for_step(args: argparse.Namespace, step: int) -> float:
 def set_optimizer_lr(optimizer: torch.optim.Optimizer, lr: float) -> None:
     for group in optimizer.param_groups:
         group["lr"] = lr
+
+
+CE_BREAKDOWN_KEYS = (
+    "ce_full_mask",
+    "ce_partial_mask",
+    "ce_clean_like",
+    "ce_degraded",
+    "ce_codec",
+    "ce_packet_loss",
+    "ce_microphone",
+)
 
 
 @torch.no_grad()
@@ -623,18 +750,23 @@ def run_validation(
     accs = []
     top5_accs = []
     prediction_mode_fractions = []
+    entropies = []
     masks = []
+    ce_metric_values: dict[str, list[torch.Tensor]] = {}
+    ratio_buckets: dict[float, dict[str, list[torch.Tensor]]] = {}
+    valid_ratios = args.valid_mask_ratios or [args.valid_mask_ratio]
     for batch_idx, batch in enumerate(dataloader):
         if batch_idx >= args.valid_batches:
             break
+        valid_ratio = float(valid_ratios[batch_idx % len(valid_ratios)])
         loss, metrics = compute_loss_and_metrics(
             batch=batch,
             codec=codec,
             model=model,
             device=device,
             source_sample_rate=args.sample_rate,
-            mask_ratio_min=args.valid_mask_ratio,
-            mask_ratio_max=args.valid_mask_ratio,
+            mask_ratio_min=valid_ratio,
+            mask_ratio_max=valid_ratio,
             mask_full_prob=0.0,
             mask_schedule="uniform",
             mask_pattern=args.mask_pattern,
@@ -645,11 +777,30 @@ def run_validation(
         accs.append(torch.tensor(metrics["token_acc"], device=device))
         top5_accs.append(torch.tensor(metrics["top5_acc"], device=device))
         prediction_mode_fractions.append(torch.tensor(metrics["prediction_mode_fraction"], device=device))
+        if math.isfinite(metrics.get("prediction_entropy", float("nan"))):
+            entropies.append(torch.tensor(metrics["prediction_entropy"], device=device))
         masks.append(torch.tensor(metrics["mask_ratio"], device=device))
+        # Every rank executes the same collectives even when an optional
+        # degradation is absent from its local validation batch.
+        for key in CE_BREAKDOWN_KEYS:
+            present = key in metrics
+            value_and_count = torch.tensor(
+                [metrics.get(key, 0.0), float(present)],
+                device=device,
+            )
+            gathered = accelerator.gather(value_and_count).reshape(-1, 2)
+            count = gathered[:, 1].sum()
+            if count.item() > 0:
+                ce_metric_values.setdefault(key, []).append(gathered[:, 0].sum() / count)
+        bucket = ratio_buckets.setdefault(valid_ratio, {"loss": [], "acc": [], "top5": [], "mode": []})
+        bucket["loss"].append(losses[-1])
+        bucket["acc"].append(accs[-1])
+        bucket["top5"].append(top5_accs[-1])
+        bucket["mode"].append(prediction_mode_fractions[-1])
     model.train()
     if not losses:
         return {}
-    return {
+    result = {
         "valid/loss": float(torch.stack(losses).mean().cpu()),
         "valid/token_acc": float(accelerator.gather(torch.stack(accs)).mean().cpu()),
         "valid/top5_acc": float(accelerator.gather(torch.stack(top5_accs)).mean().cpu()),
@@ -658,6 +809,17 @@ def run_validation(
         ),
         "valid/mask_ratio": float(accelerator.gather(torch.stack(masks)).mean().cpu()),
     }
+    if entropies:
+        result["valid/prediction_entropy"] = float(accelerator.gather(torch.stack(entropies)).mean().cpu())
+    for key, values in ce_metric_values.items():
+        result[f"valid/{key}"] = float(torch.stack(values).mean().cpu())
+    for ratio, bucket in ratio_buckets.items():
+        prefix = f"valid/mask_{ratio:.2f}"
+        result[f"{prefix}/loss"] = float(torch.stack(bucket["loss"]).mean().cpu())
+        result[f"{prefix}/token_acc"] = float(accelerator.gather(torch.stack(bucket["acc"])).mean().cpu())
+        result[f"{prefix}/top5_acc"] = float(accelerator.gather(torch.stack(bucket["top5"])).mean().cpu())
+        result[f"{prefix}/prediction_mode_fraction"] = float(accelerator.gather(torch.stack(bucket["mode"])).mean().cpu())
+    return result
 
 
 def trainable_state_dict(model: torch.nn.Module) -> dict[str, torch.Tensor]:
@@ -723,6 +885,11 @@ def save_checkpoint(
             "model_trainable": trainable_state_dict(unwrapped_model),
             "optimizer": optimizer.state_dict(),
             "args": vars(args),
+            "rng_state": {
+                "python": random.getstate(),
+                "torch": torch.get_rng_state(),
+                "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+            },
         },
         tmp_path,
     )
@@ -851,10 +1018,20 @@ def main() -> None:
         lowpass_prob=args.lowpass_prob,
         downsample_prob=args.downsample_prob,
         dynamic_eq_prob=args.dynamic_eq_prob,
+        codec_prob=args.codec_prob,
+        packet_loss_prob=args.packet_loss_prob,
+        microphone_prob=args.microphone_prob,
         snr_db_range=(args.snr_min, args.snr_max),
         clip_range=(args.clip_min, args.clip_max),
         lowpass_cutoffs=args.lowpass_cutoffs,
         downsample_rates=args.downsample_rates,
+        codec_profiles=args.codec_profiles,
+        packet_loss_rate_range=(args.packet_loss_rate_min, args.packet_loss_rate_max),
+        packet_duration_ms=args.packet_duration_ms,
+        packet_max_burst=args.packet_max_burst,
+        packet_fade_ms=args.packet_fade_ms,
+        microphone_highpass_cutoffs=args.microphone_highpass_cutoffs,
+        microphone_lowpass_cutoffs=args.microphone_lowpass_cutoffs,
         max_degradations=args.max_degradations,
     )
     stage.log(
@@ -902,10 +1079,20 @@ def main() -> None:
             lowpass_prob=args.lowpass_prob,
             downsample_prob=args.downsample_prob,
             dynamic_eq_prob=args.dynamic_eq_prob,
+            codec_prob=args.codec_prob,
+            packet_loss_prob=args.packet_loss_prob,
+            microphone_prob=args.microphone_prob,
             snr_db_range=(args.snr_min, args.snr_max),
             clip_range=(args.clip_min, args.clip_max),
             lowpass_cutoffs=args.lowpass_cutoffs,
             downsample_rates=args.downsample_rates,
+            codec_profiles=args.codec_profiles,
+            packet_loss_rate_range=(args.packet_loss_rate_min, args.packet_loss_rate_max),
+            packet_duration_ms=args.packet_duration_ms,
+            packet_max_burst=args.packet_max_burst,
+            packet_fade_ms=args.packet_fade_ms,
+            microphone_highpass_cutoffs=args.microphone_highpass_cutoffs,
+            microphone_lowpass_cutoffs=args.microphone_lowpass_cutoffs,
             max_degradations=args.max_degradations,
         )
         valid_dataloader = create_pair_dataloader(
@@ -942,28 +1129,7 @@ def main() -> None:
 
     stage.log(f"loading Dream/WavLM model | dream={args.dream_path} wavlm={args.wavlm_path}")
     set_seed(args.seed)
-    model = DreamAudioEnhancer(
-        dream_path=args.dream_path,
-        wavlm_path=args.wavlm_path,
-        wavlm_sample_rate=args.wavlm_sample_rate,
-        audio_codebook_size=args.audio_codebook_size,
-        condition_mode=args.condition_mode,
-        semantic_backbone=args.semantic_backbone,
-        fusion_mode=args.fusion_mode,
-        condition_time_mode=args.condition_time_mode,
-        condition_rate_hz=args.condition_rate_hz,
-        fusion_hidden_size=args.fusion_hidden_size,
-        fusion_num_layers=args.fusion_num_layers,
-        fusion_num_heads=args.fusion_num_heads,
-        fusion_ffn_size=args.fusion_ffn_size,
-        condition_dropout=args.condition_dropout,
-        sample_rate=args.sample_rate,
-        mel_n_fft=args.mel_n_fft,
-        mel_hop_length=args.mel_hop_length,
-        mel_n_mels=args.mel_n_mels,
-        torch_dtype=torch_dtype(args.dtype),
-        device_map=None,
-    ).to(device)
+    model = build_enhancer(args).to(device)
     stage.log("Dream/WavLM model loaded and moved to device")
 
     if args.gradient_checkpointing and hasattr(model.model, "gradient_checkpointing_enable"):
@@ -1001,10 +1167,17 @@ def main() -> None:
         load_trainable_state(model, checkpoint["model_trainable"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         start_step = int(checkpoint["step"])
+        rng_state = checkpoint.get("rng_state")
+        if rng_state:
+            random.setstate(rng_state["python"])
+            torch.set_rng_state(rng_state["torch"])
+            if torch.cuda.is_available() and rng_state.get("cuda") is not None:
+                torch.cuda.set_rng_state_all(rng_state["cuda"])
         accelerator.print(f"resumed from {resume_path} at step {start_step}")
     set_optimizer_lr(optimizer, learning_rate_for_step(args, start_step))
 
     total_params, trainable_count = count_parameters(model)
+    assert_parameter_budget(args, trainable_count)
     stage.log(f"parameter count ready | trainable={trainable_count:,} total={total_params:,}")
     if accelerator.is_main_process:
         stage.log("building run metadata")
@@ -1112,6 +1285,7 @@ def main() -> None:
     step = start_step
     running_loss = 0.0
     running_metric_sums: dict[str, float] = {}
+    running_metric_counts: dict[str, int] = {}
     running_count = 0
     micro_step = 0
     first_batch_logged = False
@@ -1155,6 +1329,7 @@ def main() -> None:
                 running_loss += float(local_loss.cpu())
                 for key, value in batch_metrics.items():
                     running_metric_sums[key] = running_metric_sums.get(key, 0.0) + float(value)
+                    running_metric_counts[key] = running_metric_counts.get(key, 0) + 1
                 running_count += 1
 
                 if accelerator.sync_gradients:
@@ -1173,7 +1348,7 @@ def main() -> None:
                         avg_loss = running_loss / max(1, running_count)
                         steps_per_sec = running_count / elapsed
                         avg_metrics = {
-                            key: value / max(1, running_count)
+                            key: value / max(1, running_metric_counts.get(key, 0))
                             for key, value in running_metric_sums.items()
                         }
                         log_payload = {
@@ -1187,7 +1362,7 @@ def main() -> None:
                             "train/nonfinite_logits": avg_metrics.get("nonfinite_logits", 0.0),
                         }
                         for key, value in avg_metrics.items():
-                            if key.startswith("degrade/"):
+                            if key.startswith("degrade/") or key.startswith("ce_"):
                                 log_payload[f"train/{key}"] = value
                         if grad_norm_value is not None:
                             log_payload["train/grad_norm"] = grad_norm_value
@@ -1202,6 +1377,7 @@ def main() -> None:
                         accelerator.log(log_payload, step=step)
                         running_loss = 0.0
                         running_metric_sums = {}
+                        running_metric_counts = {}
                         running_count = 0
                         last_log_time = time.time()
 
