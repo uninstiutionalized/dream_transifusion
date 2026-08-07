@@ -10,6 +10,7 @@ import torch.nn.functional as TF
 import torchaudio.functional as AF
 
 from .audio_file_dataset import DEFAULT_AUDIO_EXTS, convert_channels, load_audio, scan_audio_files
+from .weighted_file_pool import WeightedFilePool
 
 
 _RIR_EXCLUDE_NAME_MARKERS = ("noise", "ambient")
@@ -39,6 +40,8 @@ class AudioDegrader:
         audio_channels: int = 1,
         noise_paths: str | Path | Sequence[str | Path] | None = None,
         rir_paths: str | Path | Sequence[str | Path] | None = None,
+        noise_pool: WeightedFilePool | None = None,
+        rir_pool: WeightedFilePool | None = None,
         noise_prob: float = 0.9,
         reverb_prob: float = 0.5,
         clip_prob: float = 0.5,
@@ -67,10 +70,29 @@ class AudioDegrader:
     ) -> None:
         self.sample_rate = sample_rate
         self.audio_channels = audio_channels
-        self.noise_files = scan_audio_files(noise_paths, exts=exts) if noise_paths is not None else []
-        raw_rir_files = scan_audio_files(rir_paths, exts=exts) if rir_paths is not None else []
-        self.rir_files = [path for path in raw_rir_files if is_probable_rir_file(path)]
-        self.skipped_rir_files = [path for path in raw_rir_files if not is_probable_rir_file(path)]
+        if noise_pool is not None:
+            self.noise_pool = noise_pool
+            self.noise_files = noise_pool.all_files()
+        elif noise_paths is not None:
+            self.noise_files = scan_audio_files(noise_paths, exts=exts)
+            self.noise_pool = WeightedFilePool([("legacy_noise", self.noise_files, 1.0)]) if self.noise_files else WeightedFilePool([])
+        else:
+            self.noise_files = []
+            self.noise_pool = WeightedFilePool([])
+
+        if rir_pool is not None:
+            self.rir_pool = rir_pool
+            self.rir_files = rir_pool.all_files()
+            self.skipped_rir_files = []
+        elif rir_paths is not None:
+            raw_rir_files = scan_audio_files(rir_paths, exts=exts)
+            self.rir_files = [path for path in raw_rir_files if is_probable_rir_file(path)]
+            self.skipped_rir_files = [path for path in raw_rir_files if not is_probable_rir_file(path)]
+            self.rir_pool = WeightedFilePool([("legacy_rir", self.rir_files, 1.0)]) if self.rir_files else WeightedFilePool([])
+        else:
+            self.rir_files = []
+            self.skipped_rir_files = []
+            self.rir_pool = WeightedFilePool([])
 
         self.noise_prob = noise_prob
         self.reverb_prob = reverb_prob
@@ -220,8 +242,8 @@ class AudioDegrader:
         candidates = []
         effects = (
             ("dynamic_eq", self.dynamic_eq_prob, True),
-            ("reverb", self.reverb_prob, bool(self.rir_files)),
-            ("noise", self.noise_prob, bool(self.noise_files)),
+            ("reverb", self.reverb_prob, bool(self.rir_pool)),
+            ("noise", self.noise_prob, bool(self.noise_pool)),
             ("microphone", self.microphone_prob, bool(self.microphone_lowpass_cutoffs)),
             ("clip", self.clip_prob, True),
             ("lowpass", self.lowpass_prob, bool(self.lowpass_cutoffs)),
@@ -238,11 +260,19 @@ class AudioDegrader:
 
     def _load_random_audio(self, files: Sequence[Path], target_channels: int) -> tuple[torch.Tensor, Path]:
         path = random.choice(files)
+        return self._load_audio_path(path, target_channels)
+
+    def _load_audio_path(self, path: Path, target_channels: int) -> tuple[torch.Tensor, Path]:
         audio, in_sr = load_audio(path)
         if in_sr != self.sample_rate:
             audio = AF.resample(audio, in_sr, self.sample_rate)
         audio = convert_channels(audio, target_channels)
         return audio, path
+
+    def _load_pool_audio(self, pool: WeightedFilePool, target_channels: int) -> tuple[torch.Tensor, Path, str]:
+        path, source_name = pool.sample()
+        audio, path = self._load_audio_path(path, target_channels)
+        return audio, path, source_name
 
     def _fit_length(self, audio: torch.Tensor, length: int) -> torch.Tensor:
         if audio.shape[-1] == length:
@@ -264,7 +294,7 @@ class AudioDegrader:
         return audio
 
     def _add_noise(self, clean: torch.Tensor, snr_db: float) -> tuple[torch.Tensor, Path]:
-        noise, noise_path = self._load_random_audio(self.noise_files, clean.shape[0])
+        noise, noise_path, _source = self._load_pool_audio(self.noise_pool, clean.shape[0])
         noise = self._fit_length(noise, clean.shape[-1]).to(clean.device)
 
         clean_power = self._active_power(clean)
@@ -282,7 +312,7 @@ class AudioDegrader:
         return audio.pow(2).mean().clamp_min(1e-12)
 
     def _apply_reverb(self, clean: torch.Tensor) -> tuple[torch.Tensor, Path]:
-        rir, rir_path = self._load_random_audio(self.rir_files, 1)
+        rir, rir_path, _source = self._load_pool_audio(self.rir_pool, 1)
         rir = rir[0].to(clean.device)
         peak = int(rir.abs().argmax().item()) if rir.numel() else 0
 

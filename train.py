@@ -19,7 +19,6 @@ from torch.optim import AdamW
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_WORK_ROOT = Path("/home/qh/WorkPlace/qh")
 DEFAULT_PROMPT_LIBRARY = PROJECT_ROOT / "online_degrade_pairs" / "prompt_library.json"
 WAVTOKENIZER_ROOT_CANDIDATES = (
     PROJECT_ROOT / "third_party" / "wavtokenizer",
@@ -38,10 +37,15 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", default=None, help="Optional YAML config. CLI arguments override config values.")
 
     data = parser.add_argument_group("data")
+    data.add_argument("--data-config", default=None, help="Optional YAML with clean_sources / noise_sources / rir_sources.")
     data.add_argument("--clean-audio", nargs="+", default=None, help="Clean audio file(s) or directory/directories.")
     data.add_argument("--noise-audio", nargs="*", default=None, help="Optional noise file(s) or directory/directories.")
     data.add_argument("--rir-audio", nargs="*", default=None, help="Optional RIR file(s) or directory/directories.")
-    data.add_argument("--sample-rate", type=int, default=48000, help="Source/condition sample rate used by the dataloader, degrader, and Mel encoder.")
+    data.add_argument("--clean-sources", default=None, help="Weighted clean sources list (usually from --data-config / YAML).")
+    data.add_argument("--noise-sources", default=None, help="Weighted noise sources list (usually from --data-config / YAML).")
+    data.add_argument("--rir-sources", default=None, help="Weighted RIR sources list (usually from --data-config / YAML).")
+    data.add_argument("--samples-per-epoch", type=int, default=None, help="Draw tickets per epoch for weighted clean mixture.")
+    data.add_argument("--sample-rate", type=int, default=24000, help="Source/condition sample rate used by the dataloader, degrader, and Mel encoder (prefer matching codec_sample_rate).")
     data.add_argument("--codec-sample-rate", type=int, default=24000, help="WavTokenizer target sample rate for clean code extraction.")
     data.add_argument("--seconds", type=float, default=4.0, help="Training crop duration in seconds.")
     data.add_argument("--audio-channels", type=int, default=1, choices=(1, 2))
@@ -51,8 +55,6 @@ def _build_parser() -> argparse.ArgumentParser:
     data.add_argument("--no-normalize", action="store_true")
     data.add_argument("--no-pin-memory", action="store_true")
     data.add_argument("--keep-last-batch", action="store_true")
-    data.add_argument("--filelist-cache-dir", default=str(DEFAULT_WORK_ROOT / "Dream-GSR" / "cache" / "filelists"))
-    data.add_argument("--refresh-filelist-cache", action="store_true")
     data.add_argument("--prompt-library", default=str(DEFAULT_PROMPT_LIBRARY))
     data.add_argument("--prompt-dropout", type=float, default=0.1)
     data.add_argument("--prompt-generic-prob", type=float, default=0.1)
@@ -127,8 +129,8 @@ def _build_parser() -> argparse.ArgumentParser:
     model.add_argument("--fusion-num-heads", type=int, default=8)
     model.add_argument("--fusion-ffn-size", type=int, default=4096)
     model.add_argument("--condition-dropout", type=float, default=0.0)
-    model.add_argument("--mel-n-fft", type=int, default=2048)
-    model.add_argument("--mel-hop-length", type=int, default=640)
+    model.add_argument("--mel-n-fft", type=int, default=1024)
+    model.add_argument("--mel-hop-length", type=int, default=480)
     model.add_argument("--mel-n-mels", type=int, default=128)
     model.add_argument("--audio-codebook-size", type=int, default=4096)
     model.add_argument("--dtype", choices=("float32", "float16", "bfloat16"), default="bfloat16")
@@ -186,7 +188,6 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--save-every", type=int, default=500)
     train.add_argument("--progress-every", type=int, default=0, help="Print lightweight micro-batch progress every N dataloader batches before optimizer steps. 0 disables it.")
     train.add_argument("--seed", type=int, default=42)
-    train.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     train.add_argument("--allow-cpu", action="store_true", help="Allow training on CPU. This is only for debugging tiny models; Dream-7B is not practical on CPU.")
     train.add_argument("--compile", action="store_true")
     train.add_argument("--mixed-precision", choices=("no", "fp16", "bf16"), default="no")
@@ -226,34 +227,62 @@ def _expand_config_value(value: Any) -> Any:
     return value
 
 
-def _load_config_defaults(config_path: str | None, parser: argparse.ArgumentParser) -> dict[str, Any]:
-    if config_path is None:
-        return {}
-
+def _load_yaml_mapping(path: Path) -> dict[str, Any]:
     try:
         import yaml
     except ImportError as exc:
         raise RuntimeError("YAML configs require pyyaml. Install it with `pip install pyyaml`.") from exc
-
-    path = Path(config_path).expanduser()
     with path.open("r", encoding="utf-8") as f:
         loaded = yaml.safe_load(f) or {}
     if not isinstance(loaded, dict):
         raise ValueError(f"Config must be a YAML mapping, got {type(loaded).__name__}: {path}")
+    return loaded
+
+
+def _resolve_config_path(path_like: str | Path, anchor: Path) -> Path:
+    path = Path(path_like).expanduser()
+    if path.is_absolute():
+        return path
+    candidates = [anchor / path, Path.cwd() / path]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return (anchor / path).resolve()
+
+
+def _load_config_defaults(config_path: str | None, parser: argparse.ArgumentParser) -> dict[str, Any]:
+    if config_path is None:
+        return {}
+
+    path = Path(config_path).expanduser()
+    loaded = _load_yaml_mapping(path)
 
     base_defaults: dict[str, Any] = {}
     extends = loaded.pop("extends", None)
     if extends:
-        base_path = Path(extends).expanduser()
-        if not base_path.is_absolute():
-            base_path = path.parent / base_path
+        base_path = _resolve_config_path(extends, path.parent)
         base_defaults = _load_config_defaults(str(base_path), parser)
-    defaults = {**base_defaults, **_flatten_config(_expand_config_value(loaded))}
+
+    data_config = loaded.pop("data_config", None)
+    data_defaults: dict[str, Any] = {}
+    if data_config:
+        data_path = _resolve_config_path(data_config, path.parent)
+        data_loaded = _expand_config_value(_load_yaml_mapping(data_path))
+        # Keep nested source lists intact; do not flatten list[dict].
+        data_defaults = dict(data_loaded)
+        data_defaults["data_config"] = str(data_path)
+
+    merged = {**base_defaults, **_flatten_config(_expand_config_value(loaded)), **data_defaults}
+    # Explicit top-level data keys in the main config win over data_config.
+    for key in ("clean_sources", "noise_sources", "rir_sources", "samples_per_epoch"):
+        if key in loaded:
+            merged[key] = _expand_config_value(loaded[key])
+
     known_dests = {action.dest for action in parser._actions}
-    unknown = sorted(key for key in defaults if key not in known_dests)
+    unknown = sorted(key for key in merged if key not in known_dests)
     if unknown:
         raise ValueError(f"Unknown config key(s) in {path}: {', '.join(unknown)}")
-    return defaults
+    return merged
 
 
 def parse_args() -> argparse.Namespace:
@@ -267,10 +296,11 @@ def parse_args() -> argparse.Namespace:
         parser.set_defaults(**config_defaults)
 
     args = parser.parse_args()
+    if not args.clean_audio and not args.clean_sources:
+        parser.error("missing required clean data: provide --clean-audio or clean_sources via --data-config/--config.")
     missing = [
         flag
         for flag, value in (
-            ("--clean-audio", args.clean_audio),
             ("--wavtokenizer-config", args.wavtokenizer_config),
             ("--wavtokenizer-ckpt", args.wavtokenizer_ckpt),
             ("--dream-path", args.dream_path if args.model_arch == "dream_lora" else True),
@@ -494,9 +524,18 @@ def build_run_metadata(
     scan_audio_files,
 ) -> dict[str, Any]:
     trainable_ratio = trainable_count / total_params if total_params else 0.0
-    clean_sources = _count_audio_files_by_path(args.clean_audio, scan_audio_files)
-    noise_sources = _count_audio_files_by_path(args.noise_audio, scan_audio_files)
-    rir_sources = _count_audio_files_by_path(args.rir_audio, scan_audio_files)
+    if hasattr(dataloader.dataset, "summary"):
+        clean_sources = dataloader.dataset.summary()
+    else:
+        clean_sources = _count_audio_files_by_path(args.clean_audio, scan_audio_files)
+    if getattr(degrader, "noise_pool", None) and degrader.noise_pool:
+        noise_sources = degrader.noise_pool.summary()
+    else:
+        noise_sources = _count_audio_files_by_path(args.noise_audio, scan_audio_files)
+    if getattr(degrader, "rir_pool", None) and degrader.rir_pool:
+        rir_sources = degrader.rir_pool.summary()
+    else:
+        rir_sources = _count_audio_files_by_path(args.rir_audio, scan_audio_files)
     dataset_files = getattr(dataloader.dataset, "files", [])
 
     return {
@@ -961,7 +1000,7 @@ def main() -> None:
     args = parse_args()
     from enhance_dream.dream_audio_adapter import DreamAudioEnhancer
     from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
-    from online_degrade_pairs import AudioDegrader, create_pair_dataloader
+    from online_degrade_pairs import AudioDegrader, create_pair_dataloader, build_weighted_file_pool
     from online_degrade_pairs.audio_file_dataset import scan_audio_files
 
     accelerator = Accelerator(
@@ -990,12 +1029,7 @@ def main() -> None:
 
     run_name = args.run_name or time.strftime("%Y%m%d_%H%M%S")
     output_dir = Path(args.output_dir) / run_name
-    if args.filelist_cache_dir:
-        os.environ["DREAM_GSR_FILELIST_CACHE_DIR"] = args.filelist_cache_dir
-    if args.refresh_filelist_cache:
-        os.environ["DREAM_GSR_REFRESH_FILELIST_CACHE"] = "1"
     stage.log(f"run setup | run_name={run_name} output_dir={output_dir}")
-    stage.log(f"filelist cache dir={args.filelist_cache_dir} refresh={args.refresh_filelist_cache}")
 
     if accelerator.is_main_process:
         write_run_config(output_dir, args)
@@ -1005,12 +1039,23 @@ def main() -> None:
     device = accelerator.device
     sample_size = int(round(args.sample_rate * args.seconds))
 
-    stage.log("building online degrader and scanning noise/RIR file lists")
+    stage.log("building online degrader and noise/RIR asset pools")
+    noise_pool = None
+    rir_pool = None
+    if args.noise_sources:
+        noise_pool = build_weighted_file_pool(args.noise_sources, filter_rir_names=False)
+        stage.log(f"noise pool | sources={noise_pool.num_sources} files={len(noise_pool):,}")
+    if args.rir_sources:
+        rir_pool = build_weighted_file_pool(args.rir_sources, filter_rir_names=True)
+        stage.log(f"rir pool | sources={rir_pool.num_sources} files={len(rir_pool):,}")
+
     degrader = AudioDegrader(
         sample_rate=args.sample_rate,
         audio_channels=args.audio_channels,
-        noise_paths=args.noise_audio,
-        rir_paths=args.rir_audio,
+        noise_paths=None if noise_pool is not None else args.noise_audio,
+        rir_paths=None if rir_pool is not None else args.rir_audio,
+        noise_pool=noise_pool,
+        rir_pool=rir_pool,
         noise_prob=args.noise_prob,
         reverb_prob=args.reverb_prob,
         reverb_loudness_match=args.reverb_loudness_match,
@@ -1039,9 +1084,11 @@ def main() -> None:
         f"rir_files={len(degrader.rir_files):,} "
         f"skipped_rir_files={len(getattr(degrader, 'skipped_rir_files', [])):,}"
     )
-    stage.log("building dataloader and scanning clean file list")
+    stage.log("building dataloader")
     dataloader = create_pair_dataloader(
-        audio_paths=args.clean_audio,
+        audio_paths=None if args.clean_sources else args.clean_audio,
+        clean_sources=args.clean_sources,
+        samples_per_epoch=args.samples_per_epoch,
         sample_rate=args.sample_rate,
         sample_size=sample_size,
         batch_size=args.batch_size,
@@ -1061,7 +1108,13 @@ def main() -> None:
         prompt_scene_prob=args.prompt_scene_prob,
     )
     if len(dataloader) == 0:
-        raise RuntimeError("Dataloader is empty. Check --clean-audio, --batch-size, and --keep-last-batch.")
+        raise RuntimeError("Dataloader is empty. Check clean data config, --batch-size, and --keep-last-batch.")
+    if hasattr(dataloader.dataset, "summary"):
+        for row in dataloader.dataset.summary():
+            stage.log(
+                f"clean source | {row['name']} type={row['type']} items={row['num_items']:,} "
+                f"weight={row['weight']:.4f} hours={row.get('duration_hours')}"
+            )
     stage.log(f"dataloader ready | dataset_items={len(dataloader.dataset):,} batches_per_epoch={len(dataloader):,}")
 
     valid_dataloader = None
@@ -1070,8 +1123,10 @@ def main() -> None:
         valid_degrader = AudioDegrader(
             sample_rate=args.sample_rate,
             audio_channels=args.audio_channels,
-            noise_paths=args.noise_audio,
-            rir_paths=args.rir_audio,
+            noise_paths=None if noise_pool is not None else args.noise_audio,
+            rir_paths=None if rir_pool is not None else args.rir_audio,
+            noise_pool=noise_pool,
+            rir_pool=rir_pool,
             noise_prob=args.noise_prob,
             reverb_prob=args.reverb_prob,
             reverb_loudness_match=args.reverb_loudness_match,
@@ -1266,11 +1321,23 @@ def main() -> None:
         f"prompt_professional={args.prompt_professional_prob} | prompt_scene={args.prompt_scene_prob} | "
         f"trainable={trainable_count:,}/{total_params:,}"
     )
+    def _source_file_count(item: dict[str, Any]) -> int:
+        for key in ("audio_files", "num_files", "num_items"):
+            if key in item and item[key] is not None:
+                return int(item[key])
+        return 0
+
+    clean_source_rows = run_metadata["datasets"]["clean_sources"]
+    noise_source_rows = run_metadata["datasets"]["noise_sources"]
+    rir_source_rows = run_metadata["datasets"]["rir_sources"]
     accelerator.print(
         "dataset sources | "
-        f"clean={sum(item['audio_files'] for item in run_metadata['datasets']['clean_sources']):,} files from {len(args.clean_audio or [])} path(s) | "
-        f"noise={sum(item['audio_files'] for item in run_metadata['datasets']['noise_sources']):,} files from {len(args.noise_audio or [])} path(s) | "
-        f"rir_scanned={sum(item['audio_files'] for item in run_metadata['datasets']['rir_sources']):,} files from {len(args.rir_audio or [])} path(s) | "
+        f"clean={sum(_source_file_count(item) for item in clean_source_rows):,} items "
+        f"from {len(args.clean_sources or args.clean_audio or [])} source(s) | "
+        f"noise={sum(_source_file_count(item) for item in noise_source_rows):,} files "
+        f"from {len(args.noise_sources or args.noise_audio or []):,} source(s) | "
+        f"rir_scanned={sum(_source_file_count(item) for item in rir_source_rows):,} files "
+        f"from {len(args.rir_sources or args.rir_audio or []):,} source(s) | "
         f"rir_loaded={run_metadata['datasets']['rir_files_loaded']:,} | "
         f"rir_skipped={run_metadata['datasets']['skipped_rir_files']:,}"
     )

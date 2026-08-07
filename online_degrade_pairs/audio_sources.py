@@ -1,0 +1,410 @@
+"""Clean-speech source adapters: filelist, directory scan, HF parquet."""
+
+from __future__ import annotations
+
+import io
+import random
+from pathlib import Path
+from typing import Any, Sequence
+
+import numpy as np
+import soundfile as sf
+import torch
+import torchaudio.functional as AF
+from torch.utils.data import Dataset
+
+from .audio_file_dataset import (
+    DEFAULT_AUDIO_EXTS,
+    convert_channels,
+    load_audio,
+    pad_crop,
+    scan_audio_files,
+)
+from .filelist_manifest import load_filelist_manifest
+
+
+def _prepare_waveform(
+    audio: torch.Tensor,
+    in_sr: int,
+    sample_rate: int,
+    audio_channels: int,
+    normalize: bool,
+) -> tuple[torch.Tensor, dict[str, Any]]:
+    if audio.numel() == 0 or int(audio.shape[-1]) == 0:
+        raise RuntimeError("Loaded empty audio")
+    original_num_samples = int(audio.shape[-1])
+    if in_sr != sample_rate:
+        audio = AF.resample(audio, in_sr, sample_rate)
+        if audio.numel() == 0 or int(audio.shape[-1]) == 0:
+            raise RuntimeError(f"Resampling produced empty audio ({in_sr} -> {sample_rate})")
+    audio = convert_channels(audio, audio_channels)
+    if audio.numel() == 0 or int(audio.shape[-1]) == 0:
+        raise RuntimeError("Channel conversion produced empty audio")
+    if normalize:
+        peak = audio.abs().amax().clamp_min(1e-8)
+        audio = audio / peak
+    metadata = {
+        "original_sample_rate": int(in_sr),
+        "target_sample_rate": int(sample_rate),
+        "resampled": bool(in_sr != sample_rate),
+        "original_num_samples": original_num_samples,
+        "num_samples": int(audio.shape[-1]),
+        "duration_seconds": original_num_samples / max(1, int(in_sr)),
+    }
+    return audio, metadata
+
+
+def _waveform_from_array(array: Any, sample_rate: int) -> tuple[torch.Tensor, int]:
+    audio_np = np.asarray(array, dtype=np.float32)
+    if audio_np.ndim == 1:
+        audio = torch.from_numpy(audio_np.copy()).unsqueeze(0)
+    elif audio_np.ndim == 2:
+        # HF audio is usually [T] or [T, C]
+        if audio_np.shape[0] <= 8 and audio_np.shape[1] > audio_np.shape[0]:
+            audio = torch.from_numpy(audio_np.T.copy())
+        else:
+            audio = torch.from_numpy(audio_np.copy()).transpose(0, 1)
+    else:
+        raise RuntimeError(f"Unsupported audio array shape: {audio_np.shape}")
+    return audio.to(torch.float32), int(sample_rate)
+
+
+class FileListSource:
+    """Map-style source backed by a JSON manifest (root + relative paths)."""
+
+    source_type = "filelist"
+
+    def __init__(
+        self,
+        name: str,
+        filelist: str | Path,
+        weight: float,
+        sample_rate: int,
+        sample_size: int,
+        audio_channels: int = 1,
+        random_crop: bool = True,
+        normalize: bool = True,
+        language: str | None = None,
+    ) -> None:
+        if float(weight) <= 0:
+            raise ValueError(f"Source {name!r} weight must be > 0")
+        self.name = name
+        self.weight = float(weight)
+        self.language = language
+        self.sample_rate = sample_rate
+        self.sample_size = sample_size
+        self.audio_channels = audio_channels
+        self.random_crop = random_crop
+        self.normalize = normalize
+        self.manifest = load_filelist_manifest(filelist)
+        self.filelist_path = str(Path(filelist).expanduser())
+        self.duration_hours = self.manifest.duration_hours
+
+    def __len__(self) -> int:
+        return len(self.manifest)
+
+    def __getitem__(self, index: int) -> dict[str, Any]:
+        path = self.manifest.resolve(index % len(self.manifest))
+        audio, in_sr = load_audio(path)
+        audio, audio_metadata = _prepare_waveform(
+            audio,
+            in_sr,
+            sample_rate=self.sample_rate,
+            audio_channels=self.audio_channels,
+            normalize=self.normalize,
+        )
+        clean, crop_meta = pad_crop(
+            audio,
+            sample_size=self.sample_size,
+            sample_rate=self.sample_rate,
+            random_crop=self.random_crop,
+        )
+        metadata = {
+            **audio_metadata,
+            **crop_meta,
+            "path": str(path),
+            "source_name": self.name,
+            "source_type": self.source_type,
+            "language": self.language,
+            "filelist": self.filelist_path,
+        }
+        return {"clean": clean.clamp(-1, 1), "metadata": metadata}
+
+
+class FilesSource:
+    """Map-style source that scans directories/files (legacy fallback)."""
+
+    source_type = "files"
+
+    def __init__(
+        self,
+        name: str,
+        paths: str | Path | Sequence[str | Path],
+        weight: float,
+        sample_rate: int,
+        sample_size: int,
+        audio_channels: int = 1,
+        random_crop: bool = True,
+        normalize: bool = True,
+        language: str | None = None,
+        exts: Sequence[str] = DEFAULT_AUDIO_EXTS,
+        min_file_bytes: int = 1024,
+    ) -> None:
+        if float(weight) <= 0:
+            raise ValueError(f"Source {name!r} weight must be > 0")
+        self.name = name
+        self.weight = float(weight)
+        self.language = language
+        self.sample_rate = sample_rate
+        self.sample_size = sample_size
+        self.audio_channels = audio_channels
+        self.random_crop = random_crop
+        self.normalize = normalize
+        scanned = scan_audio_files(paths, exts=exts)
+        self.files = [path for path in scanned if path.stat().st_size >= min_file_bytes]
+        if not self.files:
+            raise ValueError(f"No usable audio files found for source {name!r} under: {paths}")
+        self.paths = paths
+        self.duration_hours = None
+
+    def __len__(self) -> int:
+        return len(self.files)
+
+    def __getitem__(self, index: int) -> dict[str, Any]:
+        path = self.files[index % len(self.files)]
+        audio, in_sr = load_audio(path)
+        audio, audio_metadata = _prepare_waveform(
+            audio,
+            in_sr,
+            sample_rate=self.sample_rate,
+            audio_channels=self.audio_channels,
+            normalize=self.normalize,
+        )
+        clean, crop_meta = pad_crop(
+            audio,
+            sample_size=self.sample_size,
+            sample_rate=self.sample_rate,
+            random_crop=self.random_crop,
+        )
+        metadata = {
+            **audio_metadata,
+            **crop_meta,
+            "path": str(path),
+            "source_name": self.name,
+            "source_type": self.source_type,
+            "language": self.language,
+        }
+        return {"clean": clean.clamp(-1, 1), "metadata": metadata}
+
+
+class HFDatasetSource:
+    """Map-style source for local parquet via Hugging Face datasets."""
+
+    source_type = "hf_parquet"
+
+    def __init__(
+        self,
+        name: str,
+        paths: Sequence[str],
+        weight: float,
+        sample_rate: int,
+        sample_size: int,
+        audio_channels: int = 1,
+        random_crop: bool = True,
+        normalize: bool = True,
+        language: str | None = None,
+        audio_column: str = "audio",
+        cache_dir: str | None = None,
+    ) -> None:
+        if float(weight) <= 0:
+            raise ValueError(f"Source {name!r} weight must be > 0")
+        if not paths:
+            raise ValueError(f"Source {name!r} requires non-empty parquet paths")
+        self.name = name
+        self.weight = float(weight)
+        self.language = language
+        self.sample_rate = sample_rate
+        self.sample_size = sample_size
+        self.audio_channels = audio_channels
+        self.random_crop = random_crop
+        self.normalize = normalize
+        self.paths = [str(Path(p).expanduser()) for p in paths]
+        self.audio_column = audio_column
+        self.cache_dir = cache_dir
+        self._dataset = None
+        self._length: int | None = None
+        self.duration_hours = None
+
+    def _ensure_dataset(self):
+        if self._dataset is not None:
+            return self._dataset
+        try:
+            from datasets import Audio, load_dataset
+        except ImportError as exc:
+            raise RuntimeError(
+                "HF parquet sources require the `datasets` package. "
+                "Install it in the training environment."
+            ) from exc
+        dataset = load_dataset(
+            "parquet",
+            data_files=self.paths,
+            split="train",
+            cache_dir=self.cache_dir,
+        )
+        # Decode on access; keep sampling_rate from file.
+        if self.audio_column in dataset.column_names:
+            dataset = dataset.cast_column(self.audio_column, Audio(sampling_rate=None))
+        self._dataset = dataset
+        self._length = len(dataset)
+        return dataset
+
+    def __len__(self) -> int:
+        if self._length is None:
+            self._ensure_dataset()
+        assert self._length is not None
+        return self._length
+
+    def __getitem__(self, index: int) -> dict[str, Any]:
+        dataset = self._ensure_dataset()
+        row = dataset[int(index) % len(dataset)]
+        audio_obj = row[self.audio_column]
+        if isinstance(audio_obj, dict):
+            if audio_obj.get("array") is not None:
+                audio, in_sr = _waveform_from_array(audio_obj["array"], int(audio_obj["sampling_rate"]))
+            elif audio_obj.get("bytes") is not None:
+                data, in_sr = sf.read(io.BytesIO(audio_obj["bytes"]), dtype="float32", always_2d=True)
+                audio = torch.from_numpy(data.T.copy())
+            else:
+                raise RuntimeError(f"Parquet row missing audio payload for source {self.name!r}")
+            path = str(audio_obj.get("path") or row.get("path") or row.get("id") or f"{self.name}:{index}")
+        else:
+            raise RuntimeError(f"Unexpected audio column type for source {self.name!r}: {type(audio_obj)}")
+
+        audio, audio_metadata = _prepare_waveform(
+            audio,
+            in_sr,
+            sample_rate=self.sample_rate,
+            audio_channels=self.audio_channels,
+            normalize=self.normalize,
+        )
+        clean, crop_meta = pad_crop(
+            audio,
+            sample_size=self.sample_size,
+            sample_rate=self.sample_rate,
+            random_crop=self.random_crop,
+        )
+        metadata = {
+            **audio_metadata,
+            **crop_meta,
+            "path": path,
+            "source_name": self.name,
+            "source_type": self.source_type,
+            "language": self.language,
+            "parquet_paths": list(self.paths),
+        }
+        return {"clean": clean.clamp(-1, 1), "metadata": metadata}
+
+
+def build_clean_source(spec: dict[str, Any], **common) -> FileListSource | FilesSource | HFDatasetSource:
+    source_type = str(spec.get("type", "filelist")).lower()
+    name = str(spec["name"])
+    weight = float(spec.get("weight", 1.0))
+    language = spec.get("language")
+    if source_type == "filelist":
+        return FileListSource(
+            name=name,
+            filelist=spec["filelist"],
+            weight=weight,
+            language=language,
+            **common,
+        )
+    if source_type == "files":
+        return FilesSource(
+            name=name,
+            paths=spec["paths"],
+            weight=weight,
+            language=language,
+            **common,
+        )
+    if source_type in {"hf_parquet", "parquet"}:
+        return HFDatasetSource(
+            name=name,
+            paths=spec["paths"],
+            weight=weight,
+            language=language,
+            cache_dir=spec.get("cache_dir"),
+            audio_column=str(spec.get("audio_column", "audio")),
+            **common,
+        )
+    raise ValueError(f"Unsupported clean source type: {source_type!r}")
+
+
+class HeterogeneousCleanDataset(Dataset):
+    """Stochastic mixture over weighted clean sources."""
+
+    def __init__(
+        self,
+        sources: Sequence[FileListSource | FilesSource | HFDatasetSource],
+        samples_per_epoch: int,
+        max_load_attempts: int = 64,
+    ) -> None:
+        if not sources:
+            raise ValueError("HeterogeneousCleanDataset requires at least one source")
+        if int(samples_per_epoch) <= 0:
+            raise ValueError("samples_per_epoch must be positive")
+        self.sources = list(sources)
+        total_weight = sum(source.weight for source in self.sources)
+        self.weights = [source.weight / total_weight for source in self.sources]
+        self.samples_per_epoch = int(samples_per_epoch)
+        self.max_load_attempts = max(1, int(max_load_attempts))
+        running = 0.0
+        self._cumulative: list[float] = []
+        for weight in self.weights:
+            running += weight
+            self._cumulative.append(running)
+
+    def __len__(self) -> int:
+        return self.samples_per_epoch
+
+    def _sample_source_index(self) -> int:
+        draw = random.random()
+        for index, threshold in enumerate(self._cumulative):
+            if draw <= threshold:
+                return index
+        return len(self.sources) - 1
+
+    def __getitem__(self, index: int) -> dict[str, Any]:
+        del index  # stochastic mixture; DistributedSampler index is only a draw ticket
+        errors: list[str] = []
+        for _ in range(self.max_load_attempts):
+            source_index = self._sample_source_index()
+            source = self.sources[source_index]
+            local_index = random.randrange(len(source))
+            try:
+                sample = source[local_index]
+                sample["metadata"]["source_index"] = source_index
+                sample["metadata"]["source_weight"] = self.weights[source_index]
+                return sample
+            except Exception as exc:  # noqa: BLE001 - retry across corrupt files/rows
+                errors.append(f"{source.name}[{local_index}]: {exc}")
+        sample_errors = "\n".join(errors[:8])
+        raise RuntimeError(
+            f"Failed to load a valid clean sample after {self.max_load_attempts} attempts. "
+            f"First errors:\n{sample_errors}"
+        )
+
+    def summary(self) -> list[dict[str, Any]]:
+        rows = []
+        for source, weight in zip(self.sources, self.weights):
+            rows.append(
+                {
+                    "name": source.name,
+                    "type": source.source_type,
+                    "num_items": len(source),
+                    "weight": weight,
+                    "configured_weight": source.weight,
+                    "duration_hours": getattr(source, "duration_hours", None),
+                    "language": getattr(source, "language", None),
+                }
+            )
+        return rows

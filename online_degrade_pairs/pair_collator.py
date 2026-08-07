@@ -6,6 +6,7 @@ from torch.utils.data import DataLoader
 
 from .audio_degrader import AudioDegrader
 from .audio_file_dataset import AudioFileDataset
+from .audio_sources import HeterogeneousCleanDataset, build_clean_source
 from .prompt_sampler import DegradationPromptSampler
 
 
@@ -58,12 +59,62 @@ class PairCollator:
         return batch
 
 
+def _build_prompt_sampler(
+    prompt_library: str | Path | None,
+    prompt_dropout: float,
+    prompt_generic_prob: float,
+    prompt_alt_prob: float,
+    prompt_professional_prob: float,
+    prompt_scene_prob: float,
+) -> DegradationPromptSampler | None:
+    if prompt_library is None:
+        return None
+    return DegradationPromptSampler(
+        library_path=prompt_library,
+        prompt_dropout=prompt_dropout,
+        generic_prob=prompt_generic_prob,
+        alt_prompt_prob=prompt_alt_prob,
+        professional_prompt_prob=prompt_professional_prob,
+        scene_prompt_prob=prompt_scene_prob,
+    )
+
+
+def _make_dataloader(
+    dataset,
+    *,
+    batch_size: int,
+    shuffle: bool,
+    num_workers: int,
+    pin_memory: bool,
+    drop_last: bool,
+    collate_fn,
+    prefetch_factor: int,
+) -> DataLoader:
+    loader_kwargs: dict[str, Any] = {}
+    if num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+        loader_kwargs["prefetch_factor"] = prefetch_factor
+    return DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=shuffle,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
+        drop_last=drop_last,
+        collate_fn=collate_fn,
+        **loader_kwargs,
+    )
+
+
 def create_pair_dataloader(
-    audio_paths: str | Path | Sequence[str | Path],
+    audio_paths: str | Path | Sequence[str | Path] | None = None,
+    *,
     sample_rate: int,
     sample_size: int,
     batch_size: int,
     degrader: AudioDegrader,
+    clean_sources: Sequence[dict[str, Any]] | None = None,
+    samples_per_epoch: int | None = None,
     audio_channels: int = 1,
     random_crop: bool = True,
     normalize: bool = True,
@@ -79,6 +130,43 @@ def create_pair_dataloader(
     prompt_scene_prob: float = 0.7,
     prefetch_factor: int = 4,
 ) -> DataLoader:
+    prompt_sampler = _build_prompt_sampler(
+        prompt_library,
+        prompt_dropout,
+        prompt_generic_prob,
+        prompt_alt_prob,
+        prompt_professional_prob,
+        prompt_scene_prob,
+    )
+    collate_fn = PairCollator(degrader, prompt_sampler=prompt_sampler)
+    common = dict(
+        sample_rate=sample_rate,
+        sample_size=sample_size,
+        audio_channels=audio_channels,
+        random_crop=random_crop,
+        normalize=normalize,
+    )
+
+    if clean_sources:
+        sources = [build_clean_source(spec, **common) for spec in clean_sources]
+        if samples_per_epoch is None:
+            samples_per_epoch = sum(len(source) for source in sources)
+        dataset = HeterogeneousCleanDataset(sources, samples_per_epoch=samples_per_epoch)
+        # Mixture already randomizes content; keep shuffle for epoch reordering of draw tickets.
+        return _make_dataloader(
+            dataset,
+            batch_size=batch_size,
+            shuffle=shuffle,
+            num_workers=num_workers,
+            pin_memory=pin_memory,
+            drop_last=drop_last,
+            collate_fn=collate_fn,
+            prefetch_factor=prefetch_factor,
+        )
+
+    if audio_paths is None:
+        raise ValueError("create_pair_dataloader requires clean_sources or audio_paths")
+
     dataset = AudioFileDataset(
         audio_paths,
         sample_rate=sample_rate,
@@ -87,31 +175,13 @@ def create_pair_dataloader(
         random_crop=random_crop,
         normalize=normalize,
     )
-    prompt_sampler = (
-        DegradationPromptSampler(
-            library_path=prompt_library,
-            prompt_dropout=prompt_dropout,
-            generic_prob=prompt_generic_prob,
-            alt_prompt_prob=prompt_alt_prob,
-            professional_prompt_prob=prompt_professional_prob,
-            scene_prompt_prob=prompt_scene_prob,
-        )
-        if prompt_library is not None
-        else None
-    )
-
-    loader_kwargs: dict[str, Any] = {}
-    if num_workers > 0:
-        loader_kwargs["persistent_workers"] = True
-        loader_kwargs["prefetch_factor"] = prefetch_factor
-
-    return DataLoader(
+    return _make_dataloader(
         dataset,
         batch_size=batch_size,
         shuffle=shuffle,
         num_workers=num_workers,
         pin_memory=pin_memory,
         drop_last=drop_last,
-        collate_fn=PairCollator(degrader, prompt_sampler=prompt_sampler),
-        **loader_kwargs,
+        collate_fn=collate_fn,
+        prefetch_factor=prefetch_factor,
     )

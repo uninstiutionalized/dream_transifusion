@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
 import torchaudio.functional as AF
 import torchaudio.transforms as AT
 from torch import nn
-from transformers import WavLMModel
 
 
 def _to_mono(audio: torch.Tensor) -> torch.Tensor:
@@ -105,8 +105,39 @@ class MelAcousticEncoder(nn.Module):
         return torch.nan_to_num(self.projector(mel), nan=0.0, posinf=1.0, neginf=-1.0)
 
 
+def _is_microsoft_wavlm_pt(path: Path) -> bool:
+    return path.is_file() and path.suffix.lower() == ".pt"
+
+
+def _load_microsoft_wavlm_pt(checkpoint_path: str):
+    """Load Microsoft unilm / fairseq-style WavLM ``.pt`` checkpoint."""
+    from third_party.wavlm_ms.WavLM import WavLM, WavLMConfig
+
+    checkpoint = torch.load(checkpoint_path, map_location="cpu")
+    if not isinstance(checkpoint, dict) or "cfg" not in checkpoint or "model" not in checkpoint:
+        raise ValueError(
+            f"Expected Microsoft WavLM checkpoint with keys 'cfg' and 'model', got {type(checkpoint)} "
+            f"keys={list(checkpoint.keys()) if isinstance(checkpoint, dict) else 'n/a'}"
+        )
+    cfg = WavLMConfig(checkpoint["cfg"])
+    model = WavLM(cfg)
+    model.load_state_dict(checkpoint["model"])
+    return model, cfg
+
+
+def _load_huggingface_wavlm(wavlm_path: str):
+    from transformers import WavLMModel
+
+    return WavLMModel.from_pretrained(wavlm_path)
+
+
 class WavLMSemanticEncoder(nn.Module):
-    """Frozen WavLM semantic condition encoder."""
+    """Frozen WavLM semantic condition encoder.
+
+    ``wavlm_path`` may be:
+    - a Microsoft WavLM ``.pt`` file (``cfg`` + ``model``), or
+    - a HuggingFace model id / local transformers directory.
+    """
 
     def __init__(
         self,
@@ -117,13 +148,22 @@ class WavLMSemanticEncoder(nn.Module):
         dropout: float = 0.0,
     ) -> None:
         super().__init__()
-        self.wavlm = WavLMModel.from_pretrained(wavlm_path)
         self.wavlm_sample_rate = wavlm_sample_rate
+        path = Path(wavlm_path)
+        if _is_microsoft_wavlm_pt(path):
+            self.wavlm, self._ms_cfg = _load_microsoft_wavlm_pt(str(path))
+            self._backend = "microsoft_pt"
+            wavlm_hidden_size = int(self._ms_cfg.encoder_embed_dim)
+        else:
+            self.wavlm = _load_huggingface_wavlm(wavlm_path)
+            self._ms_cfg = None
+            self._backend = "huggingface"
+            wavlm_hidden_size = int(self.wavlm.config.hidden_size)
+
         for param in self.wavlm.parameters():
             param.requires_grad_(False)
         self.wavlm.eval()
 
-        wavlm_hidden_size = self.wavlm.config.hidden_size
         d_model = d_model or hidden_size
         self.projector = nn.Sequential(
             nn.LayerNorm(wavlm_hidden_size),
@@ -132,6 +172,17 @@ class WavLMSemanticEncoder(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(d_model, hidden_size),
         )
+
+    def _extract_features(self, audio: torch.Tensor) -> torch.Tensor:
+        if self._backend == "microsoft_pt":
+            if self._ms_cfg is not None and self._ms_cfg.normalize:
+                # Official WavLM expects per-utterance layer-norm over the waveform.
+                audio = F.layer_norm(audio, audio.shape[-1:])
+            layer = int(self._ms_cfg.encoder_layers) if self._ms_cfg is not None else None
+            features = self.wavlm.extract_features(audio, mask=False, output_layer=layer)[0]
+            return features
+        wavlm_out = self.wavlm(input_values=audio, return_dict=True)
+        return wavlm_out.last_hidden_state
 
     def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
         audio = _to_mono(audio).to(dtype=torch.float32)
@@ -144,8 +195,7 @@ class WavLMSemanticEncoder(nn.Module):
 
         self.wavlm.eval()
         with torch.no_grad():
-            wavlm_out = self.wavlm(input_values=audio, return_dict=True)
-            features = wavlm_out.last_hidden_state
+            features = self._extract_features(audio)
 
         features = features.to(device=self.projector[0].weight.device, dtype=torch.float32)
         if target_len is not None:

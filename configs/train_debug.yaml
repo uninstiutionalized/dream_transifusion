@@ -1,0 +1,18 @@
+# 5090-plus style recipe on the new heterogeneous dataloader.
+# Training/model defaults: train_base.yaml
+# Dataset mix (clean / noise / RIR): data/base.yaml
+
+extends: train_base.yaml
+data_config: data/base.yaml
+
+run_name: debug_natural_mix_lora_24k
+
+# Optional local validation clean dir (legacy path scanner; not weighted mix).
+# valid_clean_audio:
+#   - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LJSpeech-1.1/wavs
+
+wandb_tags:
+  - debug
+  - natural-mix
+  - lora
+  - 24k
