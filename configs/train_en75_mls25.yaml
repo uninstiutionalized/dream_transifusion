@@ -3,16 +3,21 @@
 # Dataset mix (clean / noise / RIR): data/base.yaml
 
 extends: train_base.yaml
-data_config: data/base.yaml
+data_config: data/en75_mls25.yaml
 
-run_name: debug_natural_mix_lora_24k
+run_name: train_en+mls_lora_24k
 
 # Optional local validation clean dir (legacy path scanner; not weighted mix).
 # valid_clean_audio:
 #   - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LJSpeech-1.1/wavs
 
+fusion_hidden_size: 1024
+fusion_num_layers: 12
+fusion_num_heads: 4
+fusion_ffn_size: 4096
+
 wandb_tags:
-  - debug
-  - natural-mix
+  - train
+  - en+mls
   - lora
   - 24k
