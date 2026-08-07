@@ -37,6 +37,6 @@ Thumbs.db
 env.sh
 train.sh
 
-scripts/
+# scripts/
 Dream-org/
 configs/manifests/
