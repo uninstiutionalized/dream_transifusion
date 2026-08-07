@@ -22,6 +22,9 @@ einops>=0.6
 pyyaml>=6.0
 huggingface_hub>=0.23
 
+# Local parquet clean sources (LibriTTS-R) via Hugging Face datasets.
+datasets>=2.18
+
 # Local evaluation helpers.  SCOREQ intentionally lives in a separate NumPy-2
 # environment; see METRICS.md rather than adding it to this NumPy-1 training env.
 gammatone>=1.0.3

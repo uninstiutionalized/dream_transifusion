@@ -1,6 +1,8 @@
 # Dream-GSR training / inference image.
 # Base: official PyTorch CUDA image (torch + torchaudio already included).
 # Host tip: this machine has driver 580 / CUDA 12.8-capable GPUs (A800).
+
+# Target image: docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.0
 FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -43,6 +45,9 @@ print("pytest", pytest.__version__)
 assert numpy.__version__.startswith("1."), f"expected numpy<2, got {numpy.__version__}"
 print("docker deps ok")
 PY
+
+RUN pip install datasets -i https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip install torchcodec==0.7.0 -i https://pypi.tuna.tsinghua.edu.cn/simple
 
 # Model weights / datasets should be mounted at runtime, e.g.:
 #   -v /path/to/ckpts:/ckpts -v /path/to/data:/data
