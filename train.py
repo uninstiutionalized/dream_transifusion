@@ -898,9 +898,25 @@ def load_resume_checkpoint(resume_path: str | Path) -> tuple[dict[str, Any], Pat
     path = Path(resume_path).expanduser()
     checkpoint = torch.load(path, map_location="cpu")
     if "model_trainable" not in checkpoint and "path" in checkpoint:
-        pointed_path = Path(str(checkpoint["path"])).expanduser()
-        if not pointed_path.is_absolute():
-            pointed_path = path.parent / pointed_path
+        pointed = Path(str(checkpoint["path"])).expanduser()
+        candidates: list[Path] = []
+        if pointed.is_absolute():
+            candidates.append(pointed)
+        else:
+            # latest.pt may store a path relative to the run dir, CWD, or only a basename.
+            candidates.extend(
+                [
+                    path.parent / pointed,
+                    Path.cwd() / pointed,
+                    path.parent / pointed.name,
+                ]
+            )
+        pointed_path = next((candidate for candidate in candidates if candidate.is_file()), None)
+        if pointed_path is None:
+            raise FileNotFoundError(
+                f"Pointer checkpoint {path} references {checkpoint['path']!r}, "
+                f"but none of these exist: {[str(c) for c in candidates]}"
+            )
         checkpoint = torch.load(pointed_path, map_location="cpu")
         return checkpoint, pointed_path
     return checkpoint, path
