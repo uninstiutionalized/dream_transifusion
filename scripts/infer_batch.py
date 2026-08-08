@@ -38,7 +38,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from online_degrade_pairs.audio_file_dataset import DEFAULT_AUDIO_EXTS, scan_audio_files
 
-from enhance_dream.infer_demo import enhance_one_file
+from enhance_dream.inference import enhance_one_file
 from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
 from train import (
     build_enhancer,
@@ -89,6 +89,12 @@ def _parse_args() -> argparse.Namespace:
         type=float,
         default=1.0,
         help="Overlap between adjacent chunks in seconds (linear crossfade). Use 0 for no overlap.",
+    )
+    parser.add_argument(
+        "--chunk-batch-size",
+        type=int,
+        default=4,
+        help="Restore this many equal-length chunks together. Higher is faster when GPU memory allows; OOM falls back by splitting.",
     )
     parser.add_argument("--limit", type=int, default=0, help="If >0, only process the first N files (sorted by name).")
     parser.add_argument("--device", default="cuda:0")
@@ -234,10 +240,12 @@ def main() -> None:
     source_sample_rate = int(args_ns.sample_rate)
     chunk_seconds = float(cli.chunk_seconds if cli.chunk_seconds is not None else getattr(args_ns, "seconds", 3.0))
     overlap_seconds = float(cli.overlap_seconds)
+    chunk_batch_size = int(cli.chunk_batch_size)
     print(
         f"model ready in {time.time() - t0:.1f}s | resolved_ckpt={resolved_ckpt} step={ckpt_step} "
         f"arch={args_ns.model_arch} sample_rate={source_sample_rate} "
-        f"chunk_seconds={chunk_seconds} overlap_seconds={overlap_seconds}",
+        f"chunk_seconds={chunk_seconds} overlap_seconds={overlap_seconds} "
+        f"chunk_batch_size={chunk_batch_size}",
         flush=True,
     )
 
@@ -255,6 +263,7 @@ def main() -> None:
         "prompt": cli.prompt,
         "chunk_seconds": chunk_seconds,
         "overlap_seconds": overlap_seconds,
+        "chunk_batch_size": chunk_batch_size,
         "source_sample_rate": source_sample_rate,
         "codec_sample_rate": int(args_ns.codec_sample_rate),
         "model_arch": args_ns.model_arch,
@@ -291,6 +300,7 @@ def main() -> None:
                     source_sample_rate=source_sample_rate,
                     chunk_seconds=chunk_seconds,
                     overlap_seconds=overlap_seconds,
+                    chunk_batch_size=chunk_batch_size,
                     prompt=cli.prompt,
                 )
                 elapsed = time.time() - t_file
@@ -307,8 +317,9 @@ def main() -> None:
                 done += 1
                 print(
                     f"[{idx}/{len(files)}] ok {in_path.name} -> {out_path.name} "
-                    f"| chunks={info['num_chunks']} overlap={info['overlap_seconds']}s "
-                    f"tokens={info['num_tokens']} time={elapsed:.1f}s rtf={rtf:.2f}",
+                    f"| chunks={info['num_chunks']} batch={info['chunk_batch_size']} "
+                    f"overlap={info['overlap_seconds']}s tokens={info['num_tokens']} "
+                    f"time={elapsed:.1f}s rtf={rtf:.2f}",
                     flush=True,
                 )
             except Exception as exc:  # noqa: BLE001 - keep batch going; record failure

@@ -1,0 +1,581 @@
+# enhance_dream/inference.py
+"""Production speech-restoration inference helpers for Dream-GSR.
+
+Batch scripts and eval code should import from this module, not from demos.
+"""
+
+from __future__ import annotations
+
+import torch
+import torch.nn.functional as F
+import soundfile as sf
+
+from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
+from enhance_dream.dream_audio_adapter import (
+    DreamAudioEnhancer,
+    COND_START,
+    COND_END,
+    TEXT_START,
+    TEXT_END,
+    TGT_START,
+    TGT_END,
+    TASK_RESTORE,
+    shift_logits_for_next_token,
+)
+from online_degrade_pairs.audio_file_dataset import convert_channels, load_audio
+
+
+def _align_logits(model, audio_logits: torch.Tensor) -> torch.Tensor:
+    # Dream (plus) predicts the next token; native audio DLM uses direct-position logits.
+    if getattr(model, "is_audio_only", False):
+        return audio_logits
+    return shift_logits_for_next_token(audio_logits)
+
+
+def _to_mono_1d(wav: torch.Tensor) -> torch.Tensor:
+    if wav.dim() == 1:
+        return wav
+    if wav.dim() == 2:
+        # [C, T] or [1, T]
+        if wav.shape[0] <= 8:
+            return wav.mean(dim=0)
+        return wav.squeeze(0)
+    if wav.dim() == 3:
+        return wav.mean(dim=1).squeeze(0)
+    raise ValueError(f"Unexpected wav rank {wav.dim()} with shape {tuple(wav.shape)}")
+
+
+def _to_mono_batch(wav: torch.Tensor) -> torch.Tensor:
+    """Normalize waveform input to ``[B, T]`` float32."""
+    if wav.dim() == 1:
+        return wav.unsqueeze(0)
+    if wav.dim() == 2:
+        # Ambiguous: [B, T] vs [C, T]. Treat small first dim (<=8) without batch intent as channels.
+        return wav
+    if wav.dim() == 3:
+        return wav.mean(dim=1)
+    raise ValueError(f"Unexpected wav rank {wav.dim()} with shape {tuple(wav.shape)}")
+
+
+def _build_dream_prefix_suffix(
+    model: DreamAudioEnhancer,
+    condition_embeds: torch.Tensor,
+    prompt: str,
+) -> tuple[torch.Tensor, torch.Tensor, int]:
+    batch_size = condition_embeds.shape[0]
+    prompts = [prompt] * batch_size
+    prefix = torch.cat(
+        [
+            model._special_embeds(TASK_RESTORE, batch_size, model.device),
+            model._special_embeds(TEXT_START, batch_size, model.device),
+            model._prompt_embeds(prompts, batch_size, model.device)[0],
+            model._special_embeds(TEXT_END, batch_size, model.device),
+            model._special_embeds(COND_START, batch_size, model.device),
+            condition_embeds,
+            model._special_embeds(COND_END, batch_size, model.device),
+            model._special_embeds(TGT_START, batch_size, model.device),
+        ],
+        dim=1,
+    )
+    suffix = model._special_embeds(TGT_END, batch_size, model.device)
+    return prefix, suffix, int(prefix.shape[1])
+
+
+def _pack_generation_inputs(
+    model: DreamAudioEnhancer,
+    condition_embeds: torch.Tensor,
+    target: torch.Tensor,
+    prompt: str,
+    prefix: torch.Tensor | None = None,
+    suffix: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, int, torch.Tensor, torch.Tensor]:
+    if getattr(model, "is_audio_only", False):
+        inputs_embeds, attention_mask, position_ids, offset = model.generation_inputs(
+            condition_embeds,
+            target,
+        )
+        return inputs_embeds, attention_mask, position_ids, int(offset), prefix, suffix
+
+    if prefix is None or suffix is None:
+        prefix, suffix, offset = _build_dream_prefix_suffix(model, condition_embeds, prompt)
+    else:
+        offset = int(prefix.shape[1])
+
+    batch_size = target.shape[0]
+    inputs_embeds = torch.cat([prefix, model._embed_ids(target), suffix], dim=1)
+    attention_mask = torch.ones(inputs_embeds.shape[:2], dtype=torch.bool, device=model.device)
+    position_ids = (
+        torch.arange(inputs_embeds.shape[1], device=model.device)
+        .unsqueeze(0)
+        .expand(batch_size, -1)
+    )
+    return inputs_embeds, attention_mask, position_ids, offset, prefix, suffix
+
+
+@torch.no_grad()
+def restore_codes(
+    model: DreamAudioEnhancer,
+    condition_embeds: torch.Tensor,
+    target_num_tokens: int,
+    *,
+    steps: int = 32,
+    temperature: float = 0.0,
+    prompt: str = "Restore the speech and make it sound clean and natural.",
+) -> torch.LongTensor:
+    """
+    Iterative masked-token restoration for a batch of equal-length targets.
+
+    ``condition_embeds`` is ``[B, Ls, H]``. Sequence layout matches training
+    ``pack_training_batch`` for Dream; native audio DLM uses ``generation_inputs``.
+    """
+    model.eval()
+    if condition_embeds.dim() != 3:
+        raise ValueError(f"Expected condition_embeds [B, Ls, H], got {tuple(condition_embeds.shape)}")
+
+    batch_size = int(condition_embeds.shape[0])
+    L = int(target_num_tokens)
+    steps = max(1, int(steps))
+    target = torch.full(
+        (batch_size, L),
+        model.mask_token_id,
+        dtype=torch.long,
+        device=model.device,
+    )
+    prefix = None
+    suffix = None
+
+    for step_idx in range(steps):
+        inputs_embeds, attention_mask, position_ids, offset, prefix, suffix = _pack_generation_inputs(
+            model,
+            condition_embeds,
+            target,
+            prompt,
+            prefix=prefix,
+            suffix=suffix,
+        )
+        audio_logits, _ = model.forward_audio_logits(
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+        )
+        audio_logits = _align_logits(model, audio_logits)[:, offset : offset + L, :]
+
+        if temperature is None or temperature <= 0:
+            pred_codes = audio_logits.argmax(dim=-1)
+            confidence = torch.softmax(audio_logits.float(), dim=-1).max(dim=-1).values
+        else:
+            probs = torch.softmax(audio_logits.float() / temperature, dim=-1)
+            pred_codes = torch.multinomial(
+                probs.reshape(-1, probs.shape[-1]),
+                num_samples=1,
+            ).view(batch_size, L)
+            confidence = probs.max(dim=-1).values
+
+        pred_lm_ids = model.audio_codes_to_lm_ids(pred_codes)
+        previous_total = int(L * step_idx / steps)
+        next_total = int(L * (step_idx + 1) / steps)
+        num_to_fill = max(1, next_total - previous_total)
+
+        any_masked = False
+        for batch_index in range(batch_size):
+            masked_indices = target[batch_index].eq(model.mask_token_id).nonzero(as_tuple=False).view(-1)
+            if masked_indices.numel() == 0:
+                continue
+            any_masked = True
+            chosen = masked_indices[
+                torch.topk(
+                    confidence[batch_index, masked_indices],
+                    k=min(num_to_fill, masked_indices.numel()),
+                ).indices
+            ]
+            target[batch_index, chosen] = pred_lm_ids[batch_index, chosen]
+        if not any_masked:
+            break
+
+    if target.eq(model.mask_token_id).any():
+        inputs_embeds, attention_mask, position_ids, offset, prefix, suffix = _pack_generation_inputs(
+            model,
+            condition_embeds,
+            target,
+            prompt,
+            prefix=prefix,
+            suffix=suffix,
+        )
+        audio_logits, _ = model.forward_audio_logits(
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+        )
+        audio_logits = _align_logits(model, audio_logits)[:, offset : offset + L, :]
+        pred_lm_ids = model.audio_codes_to_lm_ids(audio_logits.argmax(dim=-1))
+        mask = target.eq(model.mask_token_id)
+        target[mask] = pred_lm_ids[mask]
+
+    return model.lm_ids_to_audio_codes(target)
+
+
+@torch.no_grad()
+def restore_waveform_chunks(
+    wav_batch: torch.Tensor,
+    *,
+    codec: WavTokenizerCodec,
+    model: DreamAudioEnhancer,
+    source_sample_rate: int,
+    steps: int = 32,
+    temperature: float = 0.0,
+    prompt: str = "Restore the speech and make it sound clean and natural.",
+) -> tuple[torch.Tensor, int]:
+    """
+    Restore a batch of equal-length mono waveforms.
+
+    Args:
+        wav_batch: ``[B, T]`` (or ``[T]``) at ``source_sample_rate``.
+
+    Returns:
+        ``(restored_batch, num_tokens)`` where ``restored_batch`` is ``[B, T_out]``
+        on CPU at ``codec.sample_rate``.
+    """
+    model.eval()
+    wav_batch = _to_mono_batch(wav_batch).to(device=model.device, dtype=torch.float32)
+    if wav_batch.dim() != 2:
+        raise ValueError(f"Expected wav_batch [B, T], got {tuple(wav_batch.shape)}")
+
+    if source_sample_rate != codec.sample_rate:
+        # convert_audio expects channel-major audio; convert row-wise for robustness.
+        converted = []
+        for row in wav_batch:
+            converted.append(
+                codec.convert_audio(
+                    row.unsqueeze(0),
+                    source_sample_rate,
+                    codec.sample_rate,
+                    1,
+                ).squeeze(0)
+            )
+        wav_codec = torch.stack(converted, dim=0)
+    else:
+        wav_codec = wav_batch
+
+    # All rows are equal-length padded chunks, so token length is shared.
+    # Encode a single row for L to avoid WavTokenizer bandwidth_id batch quirks.
+    L = int(codec.encode_wav(wav_codec[:1]).shape[1])
+    condition_embeds = model.encode_condition(
+        wav_batch,
+        sample_rate=source_sample_rate,
+        target_len=L,
+    )
+    pred_codes = restore_codes(
+        model,
+        condition_embeds,
+        L,
+        steps=steps,
+        temperature=temperature,
+        prompt=prompt,
+    )
+    enhanced = codec.decode_codes(pred_codes)
+    if enhanced.dim() == 1:
+        enhanced = enhanced.unsqueeze(0)
+    elif enhanced.dim() == 3:
+        enhanced = enhanced.mean(dim=1)
+    return enhanced.detach().cpu().float(), L
+
+
+@torch.no_grad()
+def restore_waveform_chunk(
+    wav_source: torch.Tensor,
+    *,
+    codec: WavTokenizerCodec,
+    model: DreamAudioEnhancer,
+    source_sample_rate: int,
+    steps: int = 32,
+    temperature: float = 0.0,
+    prompt: str = "Restore the speech and make it sound clean and natural.",
+) -> tuple[torch.Tensor, int]:
+    """Restore one fixed-length waveform chunk. Thin wrapper over the batched path."""
+    restored_batch, num_tokens = restore_waveform_chunks(
+        _to_mono_1d(wav_source).unsqueeze(0),
+        codec=codec,
+        model=model,
+        source_sample_rate=source_sample_rate,
+        steps=steps,
+        temperature=temperature,
+        prompt=prompt,
+    )
+    return restored_batch[0], num_tokens
+
+
+def _chunk_starts(num_samples: int, chunk_samples: int, hop_samples: int) -> list[int]:
+    """Sliding-window starts; final window is end-aligned when the utterance is long enough."""
+    if num_samples <= 0:
+        return [0]
+    if num_samples <= chunk_samples:
+        return [0]
+    if hop_samples <= 0:
+        raise ValueError(f"hop_samples must be positive, got {hop_samples}")
+
+    starts = list(range(0, num_samples - chunk_samples + 1, hop_samples))
+    last = num_samples - chunk_samples
+    if not starts or starts[-1] != last:
+        starts.append(last)
+    return starts
+
+
+def _fit_restored_length(restored: torch.Tensor, target_len: int) -> torch.Tensor:
+    """Crop or pad restored audio so it covers exactly ``target_len`` samples."""
+    if restored.numel() == target_len:
+        return restored
+    if restored.numel() > target_len:
+        return restored[:target_len]
+    return F.pad(restored, (0, target_len - restored.numel()))
+
+
+def _stitch_chunks_with_crossfade(
+    restored_chunks: list[torch.Tensor],
+    starts: list[int],
+    total_samples: int,
+) -> torch.Tensor:
+    """
+    Sequential linear crossfade stitch.
+
+    Each ``restored_chunks[i]`` is already trimmed/padded to the valid source span
+    starting at ``starts[i]``. Overlap length between neighbors is inferred from
+    the start positions (``len(prev) - (next_start - prev_start)``).
+    """
+    if not restored_chunks:
+        return torch.zeros(0, dtype=torch.float32)
+
+    out = restored_chunks[0].clone()
+    for start, chunk in zip(starts[1:], restored_chunks[1:]):
+        overlap = int(out.numel()) - int(start)
+        if overlap > 0:
+            overlap = min(overlap, int(chunk.numel()), int(out.numel()))
+            if overlap > 0:
+                fade_out = torch.linspace(1.0, 0.0, overlap, dtype=out.dtype)
+                fade_in = 1.0 - fade_out
+                out[-overlap:] = out[-overlap:] * fade_out + chunk[:overlap] * fade_in
+                out = torch.cat([out, chunk[overlap:]], dim=0)
+            else:
+                out = torch.cat([out, chunk], dim=0)
+        elif overlap == 0:
+            out = torch.cat([out, chunk], dim=0)
+        else:
+            # Rare gap if start positions jump past the current output.
+            gap = -overlap
+            out = torch.cat([out, torch.zeros(gap, dtype=out.dtype), chunk], dim=0)
+
+    if out.numel() >= total_samples:
+        return out[:total_samples]
+    return F.pad(out, (0, total_samples - out.numel()))
+
+
+def _restore_chunk_batch_with_oom_fallback(
+    wav_batch: torch.Tensor,
+    *,
+    codec: WavTokenizerCodec,
+    model: DreamAudioEnhancer,
+    source_sample_rate: int,
+    steps: int,
+    temperature: float,
+    prompt: str,
+) -> tuple[torch.Tensor, int]:
+    """Try full batch restore; on CUDA OOM, split in half until singles succeed."""
+    try:
+        return restore_waveform_chunks(
+            wav_batch,
+            codec=codec,
+            model=model,
+            source_sample_rate=source_sample_rate,
+            steps=steps,
+            temperature=temperature,
+            prompt=prompt,
+        )
+    except torch.cuda.OutOfMemoryError:
+        if wav_batch.shape[0] <= 1:
+            raise
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        mid = wav_batch.shape[0] // 2
+        left, left_tokens = _restore_chunk_batch_with_oom_fallback(
+            wav_batch[:mid],
+            codec=codec,
+            model=model,
+            source_sample_rate=source_sample_rate,
+            steps=steps,
+            temperature=temperature,
+            prompt=prompt,
+        )
+        right, right_tokens = _restore_chunk_batch_with_oom_fallback(
+            wav_batch[mid:],
+            codec=codec,
+            model=model,
+            source_sample_rate=source_sample_rate,
+            steps=steps,
+            temperature=temperature,
+            prompt=prompt,
+        )
+        return torch.cat([left, right], dim=0), max(left_tokens, right_tokens)
+
+
+@torch.no_grad()
+def restore_waveform_chunked(
+    wav_source: torch.Tensor,
+    *,
+    codec: WavTokenizerCodec,
+    model: DreamAudioEnhancer,
+    source_sample_rate: int,
+    chunk_seconds: float = 3.0,
+    overlap_seconds: float = 1.0,
+    chunk_batch_size: int = 4,
+    steps: int = 32,
+    temperature: float = 0.0,
+    prompt: str = "Restore the speech and make it sound clean and natural.",
+) -> tuple[torch.Tensor, dict]:
+    """
+    Restore a variable-length waveform with fixed training-sized chunks.
+
+    Default: 3.0 s windows with 1.0 s overlap (hop = 2.0 s). Equal-length padded
+    chunks are restored in mini-batches (``chunk_batch_size``) for throughput;
+    overlapping regions are linearly crossfaded when stitching.
+    """
+    if chunk_seconds <= 0:
+        raise ValueError(f"chunk_seconds must be positive, got {chunk_seconds}")
+    if overlap_seconds < 0:
+        raise ValueError(f"overlap_seconds must be >= 0, got {overlap_seconds}")
+    if overlap_seconds >= chunk_seconds:
+        raise ValueError(
+            f"overlap_seconds ({overlap_seconds}) must be smaller than chunk_seconds ({chunk_seconds})"
+        )
+    if chunk_batch_size <= 0:
+        raise ValueError(f"chunk_batch_size must be positive, got {chunk_batch_size}")
+
+    wav_source = _to_mono_1d(wav_source).to(dtype=torch.float32)
+    chunk_samples = int(round(source_sample_rate * float(chunk_seconds)))
+    overlap_samples = int(round(source_sample_rate * float(overlap_seconds)))
+    hop_samples = chunk_samples - overlap_samples
+    if chunk_samples <= 0 or hop_samples <= 0:
+        raise ValueError(
+            f"Invalid chunk/hop samples: chunk={chunk_samples}, hop={hop_samples}, "
+            f"sr={source_sample_rate}"
+        )
+    if source_sample_rate != codec.sample_rate:
+        raise ValueError(
+            "Chunked overlap stitch currently requires source_sample_rate == codec.sample_rate "
+            f"(got source={source_sample_rate}, codec={codec.sample_rate})"
+        )
+
+    total = int(wav_source.numel())
+    starts = _chunk_starts(total, chunk_samples, hop_samples)
+
+    padded_chunks: list[torch.Tensor] = []
+    valid_lengths: list[int] = []
+    for start in starts:
+        end = min(start + chunk_samples, total)
+        valid = end - start
+        chunk = wav_source[start:end]
+        if valid < chunk_samples:
+            chunk = F.pad(chunk, (0, chunk_samples - valid))
+        padded_chunks.append(chunk)
+        valid_lengths.append(valid)
+
+    wav_all = torch.stack(padded_chunks, dim=0)
+    restored_all = torch.empty(0)
+    token_counts: list[int] = []
+    effective_batch = max(1, int(chunk_batch_size))
+
+    for batch_start in range(0, wav_all.shape[0], effective_batch):
+        batch = wav_all[batch_start : batch_start + effective_batch]
+        restored_batch, num_tokens = _restore_chunk_batch_with_oom_fallback(
+            batch,
+            codec=codec,
+            model=model,
+            source_sample_rate=source_sample_rate,
+            steps=steps,
+            temperature=temperature,
+            prompt=prompt,
+        )
+        if restored_all.numel() == 0:
+            restored_all = restored_batch
+        else:
+            restored_all = torch.cat([restored_all, restored_batch], dim=0)
+        token_counts.extend([num_tokens] * batch.shape[0])
+
+    restored_parts = [
+        _fit_restored_length(restored_all[i], valid_lengths[i])
+        for i in range(restored_all.shape[0])
+    ]
+    wav_out = _stitch_chunks_with_crossfade(restored_parts, starts, total)
+    info = {
+        "chunk_seconds": float(chunk_seconds),
+        "overlap_seconds": float(overlap_seconds),
+        "hop_seconds": float(hop_samples) / float(source_sample_rate),
+        "chunk_batch_size": int(effective_batch),
+        "chunk_samples": int(chunk_samples),
+        "overlap_samples": int(overlap_samples),
+        "hop_samples": int(hop_samples),
+        "num_chunks": len(starts),
+        "input_samples": total,
+        "num_tokens": int(sum(token_counts)),
+    }
+    return wav_out, info
+
+
+@torch.no_grad()
+def enhance_one_file(
+    degraded_path: str,
+    output_path: str,
+    codec: WavTokenizerCodec,
+    model: DreamAudioEnhancer,
+    steps: int = 32,
+    temperature: float = 0.0,
+    source_sample_rate: int = 24000,
+    chunk_seconds: float = 3.0,
+    overlap_seconds: float = 1.0,
+    chunk_batch_size: int = 4,
+    prompt: str = "Restore the speech and make it sound clean and natural.",
+) -> dict:
+    """
+    Restore one degraded audio file with fixed ``chunk_seconds`` windows.
+
+    ``source_sample_rate`` / ``chunk_seconds`` should match training
+    ``sample_rate`` / ``seconds`` (24 kHz / 3.0 s in current configs).
+    Default ``overlap_seconds=1.0`` yields a 2.0 s hop with linear crossfade.
+    Equal-length chunks are restored with ``chunk_batch_size`` for throughput.
+    """
+    model.eval()
+
+    wav_source, in_sr = load_audio(degraded_path)
+    wav_source = convert_channels(wav_source, 1)
+    wav_source = codec.convert_audio(wav_source, in_sr, source_sample_rate, 1)
+    wav_source = _to_mono_1d(wav_source).cpu()
+
+    wav_out, chunk_info = restore_waveform_chunked(
+        wav_source,
+        codec=codec,
+        model=model,
+        source_sample_rate=source_sample_rate,
+        chunk_seconds=chunk_seconds,
+        overlap_seconds=overlap_seconds,
+        chunk_batch_size=chunk_batch_size,
+        steps=steps,
+        temperature=temperature,
+        prompt=prompt,
+    )
+    wav_np = wav_out.numpy()
+    sf.write(output_path, wav_np, codec.sample_rate, subtype="PCM_16")
+
+    return {
+        "input_path": degraded_path,
+        "output_path": output_path,
+        "num_tokens": chunk_info["num_tokens"],
+        "num_chunks": chunk_info["num_chunks"],
+        "chunk_seconds": chunk_info["chunk_seconds"],
+        "overlap_seconds": chunk_info["overlap_seconds"],
+        "hop_seconds": chunk_info["hop_seconds"],
+        "chunk_batch_size": chunk_info["chunk_batch_size"],
+        "input_samples": chunk_info["input_samples"],
+        "output_samples": int(wav_np.shape[-1]),
+        "output_sample_rate": int(codec.sample_rate),
+        "steps": int(steps),
+        "temperature": float(temperature),
+        "prompt": prompt,
+    }
