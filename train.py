@@ -457,7 +457,7 @@ def count_parameters_by_top_module(model: torch.nn.Module) -> dict[str, dict[str
     return summary
 
 
-def build_enhancer(args: argparse.Namespace) -> torch.nn.Module:
+def build_enhancer(args: argparse.Namespace, device_map=None) -> torch.nn.Module:
     common = dict(
         wavlm_path=args.wavlm_path, wavlm_sample_rate=args.wavlm_sample_rate,
         audio_codebook_size=args.audio_codebook_size, condition_mode=args.condition_mode,
@@ -479,7 +479,7 @@ def build_enhancer(args: argparse.Namespace) -> torch.nn.Module:
             attention_dropout=args.native_attention_dropout,
         )
     from enhance_dream.dream_audio_adapter import DreamAudioEnhancer
-    return DreamAudioEnhancer(dream_path=args.dream_path, device_map=None, **common)
+    return DreamAudioEnhancer(dream_path=args.dream_path, device_map=device_map, **common)
 
 
 def assert_parameter_budget(args: argparse.Namespace, trainable_count: int) -> None:

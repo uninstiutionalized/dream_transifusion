@@ -5,12 +5,20 @@ Loads a training run's config + trainable checkpoint the same way ``train.py``
 does (build enhancer → apply LoRA/train mode → load ``model_trainable``), then
 runs iterative masked-token restoration over a directory of noisy files.
 
-Example:
+Example (single big GPU, e.g. A800 80GB):
   python scripts/infer_batch.py \\
     --run-dir runs/train_en+mls_lora_24k \\
     --input-dir /path/to/blind_noisy \\
     --output-dir outputs/urgent2026_track1_blind_noisy \\
     --limit 2 --device cuda:0
+
+Example (small GPUs, e.g. 2x RTX 2080 Ti 11GB — shard the ~14GB Dream base
+across all visible GPUs, fully on GPU, no CPU offload):
+  CUDA_VISIBLE_DEVICES=1,3 python scripts/infer_batch.py \\
+    --run-dir runs/train_en+mls_lora_24k \\
+    --input-dir /path/to/blind_noisy \\
+    --output-dir outputs/urgent2026_track1_blind_noisy \\
+    --device-map auto --device cuda:0 --limit 2
 """
 
 from __future__ import annotations
@@ -84,6 +92,18 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--limit", type=int, default=0, help="If >0, only process the first N files (sorted by name).")
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument(
+        "--device-map",
+        default="none",
+        choices=("none", "auto"),
+        help=(
+            "Model placement. 'none' loads the whole enhancer onto --device "
+            "(requires a GPU big enough for the ~14GB Dream-7B bf16 base, e.g. A800 80GB). "
+            "'auto' shards the base across all visible GPUs with accelerate.device_map "
+            "(fully on GPU, no CPU offload) and keeps adapter modules on --device -- "
+            "use on small-GPU nodes like 2x RTX 2080 Ti 11GB."
+        ),
+    )
     parser.add_argument("--seed", type=int, default=None, help="Optional RNG seed. Defaults to run config seed.")
     parser.add_argument(
         "--skip-existing",
@@ -124,7 +144,12 @@ def _resolve_repo_path(path_like: str | Path) -> str:
     return str(path)
 
 
-def _prepare_model(args_ns: argparse.Namespace, checkpoint_path: Path, device: torch.device):
+def _prepare_model(
+    args_ns: argparse.Namespace,
+    checkpoint_path: Path,
+    device: torch.device,
+    device_map: str = "none",
+):
     for key in ("wavtokenizer_config", "wavtokenizer_ckpt", "dream_path", "wavlm_path"):
         value = getattr(args_ns, key, None)
         if value:
@@ -138,7 +163,17 @@ def _prepare_model(args_ns: argparse.Namespace, checkpoint_path: Path, device: t
         bandwidth_id=int(args_ns.wavtokenizer_bandwidth_id),
     )
 
-    model = build_enhancer(args_ns).to(device)
+    if device_map == "auto":
+        # Shard the ~14GB (bf16) Dream base across all visible GPUs via accelerate.
+        # Adapter modules (condition encoder / audio I/O) are created after the
+        # device_map dispatch, so place them explicitly on --device.
+        model = build_enhancer(args_ns, device_map="auto")
+        model.audio_input_embeddings.to(device)
+        model.custom_input_embeddings.to(device)
+        model.audio_output_head.to(device)
+        model.condition_encoder.to(device)
+    else:
+        model = build_enhancer(args_ns).to(device)
     freeze_for_train_mode(model, args_ns.train_mode, args_ns)
     if getattr(args_ns, "trainable_param_dtype", "float32") == "float32":
         cast_trainable_parameters(model, torch.float32)
@@ -193,7 +228,9 @@ def main() -> None:
         flush=True,
     )
     t0 = time.time()
-    codec, model, resolved_ckpt, ckpt_step = _prepare_model(args_ns, checkpoint_path, device)
+    codec, model, resolved_ckpt, ckpt_step = _prepare_model(
+        args_ns, checkpoint_path, device, device_map=cli.device_map
+    )
     source_sample_rate = int(args_ns.sample_rate)
     chunk_seconds = float(cli.chunk_seconds if cli.chunk_seconds is not None else getattr(args_ns, "seconds", 3.0))
     overlap_seconds = float(cli.overlap_seconds)

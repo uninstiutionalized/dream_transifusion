@@ -305,6 +305,32 @@ scripts/eval_tokenizer_roundtrip.py + scripts/build_roundtrip_audit_manifest.py�
 注意：这是非侵入式代理指标，不替代听感；生成输出与参考对齐后 SI-SDR 显著为负，
 不要用 SI-SDR 判断迭代生成质量。
 
+### 8.5 运行推理（batch 增强）
+
+入口 `scripts/infer_batch.py`。它会按训练时的 `build_enhancer → freeze/LoRA →
+load_trainable_state` 方式加载 `runs/<run>/config.json` + checkpoint，然后对
+`--input-dir` 下的音频做 32 步迭代 masked-token 恢复（3s 滑窗 + 1s 交叉淡化）。
+
+- 大显存 GPU（如 A800 80GB），单卡直接跑：
+  ```
+  python scripts/infer_batch.py \
+    --run-dir runs/train_en+mls_lora_24k \
+    --input-dir /path/to/noisy --output-dir outputs/xxx \
+    --device cuda:0
+  ```
+- 小显存 GPU（如本 debug 节点 2× RTX 2080 Ti 11GB）：Dream-7B bf16 基础权重约
+  14GB，单卡放不下；用 `--device-map auto` 把模型用 accelerate.device_map 分片到
+  **所有可见 GPU**（全部在 GPU 上、无 CPU 卸载），适配器模块固定在 `--device` 上：
+  ```
+  CUDA_VISIBLE_DEVICES=1,3 python scripts/infer_batch.py \
+    --run-dir runs/train_en+mls_lora_24k \
+    --input-dir /path/to/noisy --output-dir outputs/xxx \
+    --device-map auto --device cuda:0
+  ```
+  加载路径与逐字节结果和单卡一致（实测相同输入输出完全相等）。
+
+输出为 24kHz（WavTokenizer codec 采样率），附 manifest.jsonl / summary.json。
+
 ## 9. 目录结构
 
     Dream_GSR/
