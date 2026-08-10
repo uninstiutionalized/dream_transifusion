@@ -5,6 +5,10 @@ Loads a training run's config + trainable checkpoint the same way ``train.py``
 does (build enhancer → apply LoRA/train mode → load ``model_trainable``), then
 runs iterative masked-token restoration over a directory of noisy files.
 
+Supports ``audio_backend`` from the run config:
+- ``wavtokenizer`` (default): WavTokenizer decode
+- ``s3_sense``: S3 target length + frozen SenSE CFM / BigVGAN (needs noisy condition)
+
 Example (single big GPU, e.g. A800 80GB):
   python scripts/infer_batch.py \\
     --run-dir runs/train_en+mls_lora_24k \\
@@ -38,8 +42,12 @@ if str(REPO_ROOT) not in sys.path:
 
 from online_degrade_pairs.audio_file_dataset import DEFAULT_AUDIO_EXTS, scan_audio_files
 
+from enhance_dream.audio_backend import (
+    assert_compatible_audio_backend,
+    audio_backend_identity,
+    build_audio_backend,
+)
 from enhance_dream.inference import enhance_one_file
-from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
 from train import (
     build_enhancer,
     cast_trainable_parameters,
@@ -52,6 +60,17 @@ from train import (
 
 
 DEFAULT_PROMPT = "Restore the speech and make it sound clean and natural."
+_PATH_KEYS = (
+    "wavtokenizer_config",
+    "wavtokenizer_ckpt",
+    "dream_path",
+    "wavlm_path",
+    "s3tokenizer_download_root",
+    "sense_root",
+    "sense_fm_config",
+    "sense_fm_ckpt",
+    "sense_vocoder_path",
+)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -93,8 +112,11 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--chunk-batch-size",
         type=int,
-        default=4,
-        help="Restore this many equal-length chunks together. Higher is faster when GPU memory allows; OOM falls back by splitting.",
+        default=None,
+        help=(
+            "Restore this many equal-length chunks together. Defaults to 4 for wavtokenizer, "
+            "1 for s3_sense (CFM is heavier). OOM falls back by splitting."
+        ),
     )
     parser.add_argument("--limit", type=int, default=0, help="If >0, only process the first N files (sorted by name).")
     parser.add_argument("--device", default="cuda:0")
@@ -112,6 +134,24 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--seed", type=int, default=None, help="Optional RNG seed. Defaults to run config seed.")
     parser.add_argument(
+        "--sense-nfe-step",
+        type=int,
+        default=None,
+        help="Override SenSE CFM NFE steps (s3_sense only). Defaults to run config / 8.",
+    )
+    parser.add_argument(
+        "--sense-cfg-strength",
+        type=float,
+        default=None,
+        help="Override SenSE CFG strength (s3_sense only).",
+    )
+    parser.add_argument(
+        "--sense-seed",
+        type=int,
+        default=None,
+        help="Override SenSE CFM sampling seed (s3_sense only).",
+    )
+    parser.add_argument(
         "--skip-existing",
         action="store_true",
         help="Skip files whose output WAV already exists.",
@@ -125,7 +165,7 @@ def _parse_args() -> argparse.Namespace:
         "--output-ext",
         default=".wav",
         choices=(".wav", ".flac"),
-        help="Output audio container. Sample rate follows the WavTokenizer codec (24 kHz).",
+        help="Output audio container. Sample rate follows the audio backend (24 kHz).",
     )
     return parser.parse_args()
 
@@ -133,7 +173,6 @@ def _parse_args() -> argparse.Namespace:
 def _namespace_from_run_config(config_path: Path) -> argparse.Namespace:
     with config_path.open("r", encoding="utf-8") as f:
         raw: dict[str, Any] = json.load(f)
-    # Drop training-only fields that may confuse downstream helpers if absent from Namespace usage.
     return argparse.Namespace(**raw)
 
 
@@ -155,19 +194,36 @@ def _prepare_model(
     checkpoint_path: Path,
     device: torch.device,
     device_map: str = "none",
+    *,
+    sense_nfe_step: int | None = None,
+    sense_cfg_strength: float | None = None,
+    sense_seed: int | None = None,
 ):
-    for key in ("wavtokenizer_config", "wavtokenizer_ckpt", "dream_path", "wavlm_path"):
+    for key in _PATH_KEYS:
         value = getattr(args_ns, key, None)
         if value:
             setattr(args_ns, key, _resolve_repo_path(value))
 
-    codec = WavTokenizerCodec(
-        config_path=args_ns.wavtokenizer_config,
-        ckpt_path=args_ns.wavtokenizer_ckpt,
-        device=str(device),
-        sample_rate=int(args_ns.codec_sample_rate),
-        bandwidth_id=int(args_ns.wavtokenizer_bandwidth_id),
-    )
+    backend_name = str(getattr(args_ns, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
+    args_ns.device = str(device)
+    # Inference needs waveform decode; always load CFM/BigVGAN for s3_sense.
+    if backend_name == "s3_sense":
+        args_ns.sense_load_decoder = True
+        if sense_nfe_step is not None:
+            args_ns.sense_nfe_step = int(sense_nfe_step)
+        if sense_cfg_strength is not None:
+            args_ns.sense_cfg_strength = float(sense_cfg_strength)
+        if sense_seed is not None:
+            args_ns.sense_seed = int(sense_seed)
+        if getattr(args_ns, "audio_token_rate", None) is None:
+            args_ns.audio_token_rate = 50.0
+    elif getattr(args_ns, "audio_token_rate", None) is None:
+        args_ns.audio_token_rate = 75.0
+
+    audio_backend = build_audio_backend(args_ns)
+    identity = audio_backend_identity(args_ns, backend=audio_backend)
+    for key, value in identity.items():
+        setattr(args_ns, key, value)
 
     if device_map == "auto":
         # Shard the ~14GB (bf16) Dream base across all visible GPUs via accelerate.
@@ -185,11 +241,17 @@ def _prepare_model(
         cast_trainable_parameters(model, torch.float32)
 
     checkpoint, resolved_ckpt = load_resume_checkpoint(checkpoint_path)
+    ckpt_identity = checkpoint.get("audio_backend") or checkpoint.get("args") or vars(args_ns)
+    assert_compatible_audio_backend(
+        ckpt_identity,
+        args_ns,
+        context=f"infer from {resolved_ckpt}",
+    )
     load_trainable_state(model, checkpoint["model_trainable"])
     model.eval()
 
     step = int(checkpoint.get("step", -1))
-    return codec, model, resolved_ckpt, step
+    return audio_backend, model, resolved_ckpt, step
 
 
 def main() -> None:
@@ -228,22 +290,33 @@ def main() -> None:
     if not files:
         raise FileNotFoundError(f"No audio files found under {input_dir}")
 
+    backend_name = str(getattr(args_ns, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
     print(
         f"loading model from run={run_dir} checkpoint={checkpoint_path} "
-        f"device={device} files={len(files)}",
+        f"device={device} backend={backend_name} files={len(files)}",
         flush=True,
     )
     t0 = time.time()
-    codec, model, resolved_ckpt, ckpt_step = _prepare_model(
-        args_ns, checkpoint_path, device, device_map=cli.device_map
+    audio_backend, model, resolved_ckpt, ckpt_step = _prepare_model(
+        args_ns,
+        checkpoint_path,
+        device,
+        device_map=cli.device_map,
+        sense_nfe_step=cli.sense_nfe_step,
+        sense_cfg_strength=cli.sense_cfg_strength,
+        sense_seed=cli.sense_seed,
     )
     source_sample_rate = int(args_ns.sample_rate)
     chunk_seconds = float(cli.chunk_seconds if cli.chunk_seconds is not None else getattr(args_ns, "seconds", 3.0))
     overlap_seconds = float(cli.overlap_seconds)
-    chunk_batch_size = int(cli.chunk_batch_size)
+    if cli.chunk_batch_size is not None:
+        chunk_batch_size = int(cli.chunk_batch_size)
+    else:
+        chunk_batch_size = 1 if backend_name == "s3_sense" else 4
     print(
         f"model ready in {time.time() - t0:.1f}s | resolved_ckpt={resolved_ckpt} step={ckpt_step} "
-        f"arch={args_ns.model_arch} sample_rate={source_sample_rate} "
+        f"arch={args_ns.model_arch} backend={audio_backend.name} "
+        f"sample_rate={source_sample_rate} token_rate={audio_backend.token_rate} "
         f"chunk_seconds={chunk_seconds} overlap_seconds={overlap_seconds} "
         f"chunk_batch_size={chunk_batch_size}",
         flush=True,
@@ -265,7 +338,10 @@ def main() -> None:
         "overlap_seconds": overlap_seconds,
         "chunk_batch_size": chunk_batch_size,
         "source_sample_rate": source_sample_rate,
-        "codec_sample_rate": int(args_ns.codec_sample_rate),
+        "codec_sample_rate": int(getattr(args_ns, "codec_sample_rate", source_sample_rate)),
+        "audio_backend": audio_backend.name,
+        "token_rate": float(audio_backend.token_rate),
+        "codebook_size": int(audio_backend.codebook_size),
         "model_arch": args_ns.model_arch,
         "seed": seed,
         "device": str(device),
@@ -293,7 +369,7 @@ def main() -> None:
                 info = enhance_one_file(
                     degraded_path=str(in_path),
                     output_path=str(out_path),
-                    codec=codec,
+                    audio_backend=audio_backend,
                     model=model,
                     steps=cli.steps,
                     temperature=cli.temperature,
@@ -317,9 +393,9 @@ def main() -> None:
                 done += 1
                 print(
                     f"[{idx}/{len(files)}] ok {in_path.name} -> {out_path.name} "
-                    f"| chunks={info['num_chunks']} batch={info['chunk_batch_size']} "
-                    f"overlap={info['overlap_seconds']}s tokens={info['num_tokens']} "
-                    f"time={elapsed:.1f}s rtf={rtf:.2f}",
+                    f"| backend={info.get('audio_backend')} chunks={info['num_chunks']} "
+                    f"batch={info['chunk_batch_size']} overlap={info['overlap_seconds']}s "
+                    f"tokens={info['num_tokens']} time={elapsed:.1f}s rtf={rtf:.2f}",
                     flush=True,
                 )
             except Exception as exc:  # noqa: BLE001 - keep batch going; record failure

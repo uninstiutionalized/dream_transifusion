@@ -103,9 +103,38 @@ def _build_parser() -> argparse.ArgumentParser:
     degrade.add_argument("--microphone-lowpass-cutoffs", type=int, nargs="*", default=(3500, 5000, 8000, 12000, 16000))
 
     model = parser.add_argument_group("model")
+    model.add_argument(
+        "--audio-backend",
+        choices=("wavtokenizer", "s3_sense"),
+        default="wavtokenizer",
+        help="Audio target/decode backend: wavtokenizer (default) or s3_sense (S3 + SenSE CFM).",
+    )
     model.add_argument("--wavtokenizer-config", default=None)
     model.add_argument("--wavtokenizer-ckpt", default=None)
     model.add_argument("--wavtokenizer-bandwidth-id", type=int, default=0)
+    model.add_argument("--audio-token-rate", type=float, default=None, help="Discrete audio token rate (Hz). Defaults: 75 wavtokenizer / 50 s3_sense.")
+    model.add_argument("--s3tokenizer-model-name", default=None)
+    model.add_argument("--s3tokenizer-download-root", default=None)
+    model.add_argument("--sense-root", default=None)
+    model.add_argument("--sense-fm-config", default=None)
+    model.add_argument("--sense-fm-ckpt", default=None)
+    model.add_argument("--sense-vocoder-path", default=None)
+    model.add_argument("--sense-nfe-step", type=int, default=8)
+    model.add_argument("--sense-cfg-strength", type=float, default=0.5)
+    model.add_argument("--sense-sway-sampling-coef", type=float, default=-1.0)
+    model.add_argument("--sense-seed", type=int, default=0)
+    model.add_argument(
+        "--sense-match-rms",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Match generated RMS to noisy condition when decoding with SenSE CFM.",
+    )
+    model.add_argument(
+        "--sense-load-decoder",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Load SenSE CFM+BigVGAN. Training forces this off; enable for decode/infer.",
+    )
     model.add_argument("--dream-path", default=None)
     model.add_argument("--model-arch", choices=("dream_lora", "native_audio_dlm"), default="dream_lora")
     model.add_argument("--native-hidden-size", type=int, default=768)
@@ -298,15 +327,26 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if not args.clean_audio and not args.clean_sources:
         parser.error("missing required clean data: provide --clean-audio or clean_sources via --data-config/--config.")
-    missing = [
-        flag
-        for flag, value in (
-            ("--wavtokenizer-config", args.wavtokenizer_config),
-            ("--wavtokenizer-ckpt", args.wavtokenizer_ckpt),
-            ("--dream-path", args.dream_path if args.model_arch == "dream_lora" else True),
-        )
-        if not value
+    backend = str(getattr(args, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
+    required = [
+        ("--dream-path", args.dream_path if args.model_arch == "dream_lora" else True),
     ]
+    if backend == "wavtokenizer":
+        required.extend(
+            [
+                ("--wavtokenizer-config", args.wavtokenizer_config),
+                ("--wavtokenizer-ckpt", args.wavtokenizer_ckpt),
+            ]
+        )
+    elif backend == "s3_sense":
+        if args.audio_token_rate is None:
+            args.audio_token_rate = 50.0
+    else:
+        parser.error(f"unsupported --audio-backend={backend!r}")
+    if backend == "wavtokenizer" and args.audio_token_rate is None:
+        args.audio_token_rate = 75.0
+
+    missing = [flag for flag, value in required if not value]
     if missing:
         parser.error(f"missing required argument(s): {', '.join(missing)}. Provide them on CLI or in --config.")
 
@@ -570,8 +610,15 @@ def build_run_metadata(
         "models": {
             "dream_path": args.dream_path,
             "wavlm_path": args.wavlm_path,
+            "audio_backend": getattr(args, "audio_backend", "wavtokenizer"),
+            "audio_token_rate": getattr(args, "audio_token_rate", None),
+            "audio_codebook_size": args.audio_codebook_size,
+            "tokenizer_type": getattr(args, "tokenizer_type", None),
+            "decoder_type": getattr(args, "decoder_type", None),
             "wavtokenizer_config": args.wavtokenizer_config,
             "wavtokenizer_ckpt": args.wavtokenizer_ckpt,
+            "s3tokenizer_model_name": getattr(args, "s3tokenizer_model_name", None),
+            "sense_fm_ckpt": getattr(args, "sense_fm_ckpt", None),
             "native_config": {
                 "hidden_size": args.native_hidden_size, "num_layers": args.native_num_layers,
                 "num_attention_heads": args.native_num_attention_heads,
@@ -934,12 +981,17 @@ def save_checkpoint(
     ckpt_path = output_dir / f"checkpoint_step_{step:08d}.pt"
     tmp_path = ckpt_path.with_suffix(".tmp")
     unwrapped_model = accelerator.unwrap_model(model)
+    from enhance_dream.audio_backend import audio_backend_identity
+
+    ckpt_args = vars(args).copy()
+    ckpt_args.update(audio_backend_identity(args))
     accelerator.save(
         {
             "step": step,
             "model_trainable": trainable_state_dict(unwrapped_model),
             "optimizer": optimizer.state_dict(),
-            "args": vars(args),
+            "args": ckpt_args,
+            "audio_backend": audio_backend_identity(args),
             "rng_state": {
                 "python": random.getstate(),
                 "torch": torch.get_rng_state(),
@@ -955,10 +1007,14 @@ def save_checkpoint(
 
 
 def write_run_config(output_dir: Path, args: argparse.Namespace) -> None:
+    from enhance_dream.audio_backend import audio_backend_identity
+
     output_dir.mkdir(parents=True, exist_ok=True)
     config_path = output_dir / "config.json"
+    payload = vars(args).copy()
+    payload.update(audio_backend_identity(args))
     with config_path.open("w", encoding="utf-8") as f:
-        json.dump(vars(args), f, indent=2, sort_keys=True)
+        json.dump(payload, f, indent=2, sort_keys=True)
 
 
 def write_run_metadata(output_dir: Path, metadata: dict[str, Any]) -> None:
@@ -1014,8 +1070,8 @@ def init_trackers(accelerator: Accelerator, args: argparse.Namespace, output_dir
 
 def main() -> None:
     args = parse_args()
+    from enhance_dream.audio_backend import build_audio_backend
     from enhance_dream.dream_audio_adapter import DreamAudioEnhancer
-    from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
     from online_degrade_pairs import AudioDegrader, create_pair_dataloader, build_weighted_file_pool
     from online_degrade_pairs.audio_file_dataset import scan_audio_files
 
@@ -1188,15 +1244,28 @@ def main() -> None:
         )
         stage.log(f"validation dataloader ready | dataset_items={len(valid_dataloader.dataset):,} batches={len(valid_dataloader):,}")
 
-    stage.log(f"loading WavTokenizer codec | config={args.wavtokenizer_config} ckpt={args.wavtokenizer_ckpt}")
-    codec = WavTokenizerCodec(
-        config_path=args.wavtokenizer_config,
-        ckpt_path=args.wavtokenizer_ckpt,
-        device=str(device),
-        sample_rate=args.codec_sample_rate,
-        bandwidth_id=args.wavtokenizer_bandwidth_id,
+    from enhance_dream.audio_backend import assert_compatible_audio_backend, audio_backend_identity
+
+    backend_name = str(getattr(args, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
+    # Training only needs target encode_wav; never pull CFM/BigVGAN into the train process.
+    if backend_name == "s3_sense":
+        args.sense_load_decoder = False
+    stage.log(
+        f"loading audio backend | backend={backend_name} "
+        f"token_rate={getattr(args, 'audio_token_rate', None)} "
+        f"wavtokenizer=({args.wavtokenizer_config}, {args.wavtokenizer_ckpt}) "
+        f"s3=({getattr(args, 's3tokenizer_model_name', None)}, {getattr(args, 's3tokenizer_download_root', None)})"
     )
-    stage.log("WavTokenizer codec ready")
+    # Keep a device hint for factory backends that need it at construction time.
+    args.device = str(device)
+    audio_backend = build_audio_backend(args)
+    codec = audio_backend.tokenizer
+    identity = audio_backend_identity(args, backend=audio_backend)
+    for key, value in identity.items():
+        setattr(args, key, value)
+    if accelerator.is_main_process:
+        write_run_config(output_dir, args)
+    stage.log(f"audio backend ready | {audio_backend.metadata()}")
 
     stage.log(f"loading Dream/WavLM model | dream={args.dream_path} wavlm={args.wavlm_path}")
     set_seed(args.seed)
@@ -1235,6 +1304,8 @@ def main() -> None:
     start_step = 0
     if args.resume:
         checkpoint, resume_path = load_resume_checkpoint(args.resume)
+        ckpt_identity = checkpoint.get("audio_backend") or checkpoint.get("args")
+        assert_compatible_audio_backend(ckpt_identity, args, context=f"resume from {resume_path}")
         load_trainable_state(model, checkpoint["model_trainable"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         start_step = int(checkpoint["step"])

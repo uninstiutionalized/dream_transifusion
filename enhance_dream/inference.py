@@ -2,15 +2,25 @@
 """Production speech-restoration inference helpers for Dream-GSR.
 
 Batch scripts and eval code should import from this module, not from demos.
+
+High-level API stays ``noisy file → restored wav``. Internally decoding goes
+through ``AudioBackend`` (WavTokenizer or S3 + SenSE CFM).
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import torch
 import torch.nn.functional as F
+import torchaudio
 import soundfile as sf
 
-from enhance_dream.wavtokenizer_codec import WavTokenizerCodec
+from enhance_dream.audio_backend import (
+    AudioBackend,
+    WavTokenizerDecoderAdapter,
+    WavTokenizerTargetAdapter,
+)
 from enhance_dream.dream_audio_adapter import (
     DreamAudioEnhancer,
     COND_START,
@@ -55,6 +65,56 @@ def _to_mono_batch(wav: torch.Tensor) -> torch.Tensor:
     if wav.dim() == 3:
         return wav.mean(dim=1)
     raise ValueError(f"Unexpected wav rank {wav.dim()} with shape {tuple(wav.shape)}")
+
+
+def resolve_audio_backend(
+    *,
+    audio_backend: AudioBackend | None = None,
+    codec: Any | None = None,
+) -> AudioBackend:
+    """Accept ``AudioBackend`` or legacy ``WavTokenizerCodec`` (``codec=``)."""
+    if audio_backend is not None:
+        return audio_backend
+    if codec is None:
+        raise ValueError(
+            "Provide audio_backend=... (preferred) or codec=... (WavTokenizer legacy)."
+        )
+    sample_rate = int(getattr(codec, "sample_rate", 24000))
+    return AudioBackend(
+        name="wavtokenizer",
+        tokenizer=WavTokenizerTargetAdapter(codec),
+        decoder=WavTokenizerDecoderAdapter(codec),
+        codebook_size=int(getattr(codec, "codebook_size", 4096)),
+        token_rate=float(getattr(codec, "token_rate", 75.0)),
+        legacy_codec=codec,
+    )
+
+
+def _resample_mono_batch(
+    wav: torch.Tensor,
+    source_sample_rate: int,
+    target_sample_rate: int,
+    device: torch.device,
+) -> torch.Tensor:
+    wav = wav.to(device=device, dtype=torch.float32)
+    if int(source_sample_rate) == int(target_sample_rate):
+        return wav
+    return torchaudio.functional.resample(wav, source_sample_rate, target_sample_rate)
+
+
+def _resample_waveform(
+    wav: torch.Tensor,
+    source_sample_rate: int,
+    target_sample_rate: int,
+) -> torch.Tensor:
+    """Resample channel-major ``[C, T]`` or mono ``[T]`` / ``[1, T]``."""
+    if int(source_sample_rate) == int(target_sample_rate):
+        return wav
+    if wav.dim() == 1:
+        return torchaudio.functional.resample(wav, source_sample_rate, target_sample_rate)
+    if wav.dim() == 2:
+        return torchaudio.functional.resample(wav, source_sample_rate, target_sample_rate)
+    raise ValueError(f"Expected wav [T] or [C, T], got {tuple(wav.shape)}")
 
 
 def _build_dream_prefix_suffix(
@@ -218,9 +278,10 @@ def restore_codes(
 def restore_waveform_chunks(
     wav_batch: torch.Tensor,
     *,
-    codec: WavTokenizerCodec,
     model: DreamAudioEnhancer,
     source_sample_rate: int,
+    audio_backend: AudioBackend | None = None,
+    codec: Any | None = None,
     steps: int = 32,
     temperature: float = 0.0,
     prompt: str = "Restore the speech and make it sound clean and natural.",
@@ -230,35 +291,29 @@ def restore_waveform_chunks(
 
     Args:
         wav_batch: ``[B, T]`` (or ``[T]``) at ``source_sample_rate``.
+        audio_backend: preferred encode/decode backend.
+        codec: legacy ``WavTokenizerCodec`` alias (wrapped automatically).
 
     Returns:
         ``(restored_batch, num_tokens)`` where ``restored_batch`` is ``[B, T_out]``
-        on CPU at ``codec.sample_rate``.
+        on CPU at the backend sample rate.
     """
+    backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
+    tokenizer = backend.tokenizer
+    decoder = backend.decoder
+    backend_sr = int(tokenizer.sample_rate)
+
     model.eval()
     wav_batch = _to_mono_batch(wav_batch).to(device=model.device, dtype=torch.float32)
     if wav_batch.dim() != 2:
         raise ValueError(f"Expected wav_batch [B, T], got {tuple(wav_batch.shape)}")
 
-    if source_sample_rate != codec.sample_rate:
-        # convert_audio expects channel-major audio; convert row-wise for robustness.
-        converted = []
-        for row in wav_batch:
-            converted.append(
-                codec.convert_audio(
-                    row.unsqueeze(0),
-                    source_sample_rate,
-                    codec.sample_rate,
-                    1,
-                ).squeeze(0)
-            )
-        wav_codec = torch.stack(converted, dim=0)
-    else:
-        wav_codec = wav_batch
+    wav_for_tokens = _resample_mono_batch(
+        wav_batch, source_sample_rate, backend_sr, device=torch.device(tokenizer.device)
+    )
 
-    # All rows are equal-length padded chunks, so token length is shared.
-    # Encode a single row for L to avoid WavTokenizer bandwidth_id batch quirks.
-    L = int(codec.encode_wav(wav_codec[:1]).shape[1])
+    # Equal-length padded chunks share a token length; encode one row for L.
+    L = int(tokenizer.encode_wav(wav_for_tokens[:1]).shape[1])
     condition_embeds = model.encode_condition(
         wav_batch,
         sample_rate=source_sample_rate,
@@ -272,11 +327,20 @@ def restore_waveform_chunks(
         temperature=temperature,
         prompt=prompt,
     )
-    enhanced = codec.decode_codes(pred_codes)
+    enhanced = decoder.decode_to_wav(
+        pred_codes,
+        condition_wav=wav_for_tokens,
+        condition_sample_rate=backend_sr,
+    )
     if enhanced.dim() == 1:
         enhanced = enhanced.unsqueeze(0)
     elif enhanced.dim() == 3:
         enhanced = enhanced.mean(dim=1)
+    # Align to input length at backend rate when lengths differ slightly (CFM/vocoder).
+    target_len = int(wav_for_tokens.shape[-1])
+    if enhanced.shape[-1] != target_len:
+        fitted = [_fit_restored_length(enhanced[i], target_len) for i in range(enhanced.shape[0])]
+        enhanced = torch.stack(fitted, dim=0)
     return enhanced.detach().cpu().float(), L
 
 
@@ -284,9 +348,10 @@ def restore_waveform_chunks(
 def restore_waveform_chunk(
     wav_source: torch.Tensor,
     *,
-    codec: WavTokenizerCodec,
     model: DreamAudioEnhancer,
     source_sample_rate: int,
+    audio_backend: AudioBackend | None = None,
+    codec: Any | None = None,
     steps: int = 32,
     temperature: float = 0.0,
     prompt: str = "Restore the speech and make it sound clean and natural.",
@@ -294,6 +359,7 @@ def restore_waveform_chunk(
     """Restore one fixed-length waveform chunk. Thin wrapper over the batched path."""
     restored_batch, num_tokens = restore_waveform_chunks(
         _to_mono_1d(wav_source).unsqueeze(0),
+        audio_backend=audio_backend,
         codec=codec,
         model=model,
         source_sample_rate=source_sample_rate,
@@ -371,9 +437,10 @@ def _stitch_chunks_with_crossfade(
 def _restore_chunk_batch_with_oom_fallback(
     wav_batch: torch.Tensor,
     *,
-    codec: WavTokenizerCodec,
     model: DreamAudioEnhancer,
     source_sample_rate: int,
+    audio_backend: AudioBackend | None,
+    codec: Any | None,
     steps: int,
     temperature: float,
     prompt: str,
@@ -382,6 +449,7 @@ def _restore_chunk_batch_with_oom_fallback(
     try:
         return restore_waveform_chunks(
             wav_batch,
+            audio_backend=audio_backend,
             codec=codec,
             model=model,
             source_sample_rate=source_sample_rate,
@@ -397,6 +465,7 @@ def _restore_chunk_batch_with_oom_fallback(
         mid = wav_batch.shape[0] // 2
         left, left_tokens = _restore_chunk_batch_with_oom_fallback(
             wav_batch[:mid],
+            audio_backend=audio_backend,
             codec=codec,
             model=model,
             source_sample_rate=source_sample_rate,
@@ -406,6 +475,7 @@ def _restore_chunk_batch_with_oom_fallback(
         )
         right, right_tokens = _restore_chunk_batch_with_oom_fallback(
             wav_batch[mid:],
+            audio_backend=audio_backend,
             codec=codec,
             model=model,
             source_sample_rate=source_sample_rate,
@@ -420,9 +490,10 @@ def _restore_chunk_batch_with_oom_fallback(
 def restore_waveform_chunked(
     wav_source: torch.Tensor,
     *,
-    codec: WavTokenizerCodec,
     model: DreamAudioEnhancer,
     source_sample_rate: int,
+    audio_backend: AudioBackend | None = None,
+    codec: Any | None = None,
     chunk_seconds: float = 3.0,
     overlap_seconds: float = 1.0,
     chunk_batch_size: int = 4,
@@ -437,6 +508,9 @@ def restore_waveform_chunked(
     chunks are restored in mini-batches (``chunk_batch_size``) for throughput;
     overlapping regions are linearly crossfaded when stitching.
     """
+    backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
+    backend_sr = int(backend.tokenizer.sample_rate)
+
     if chunk_seconds <= 0:
         raise ValueError(f"chunk_seconds must be positive, got {chunk_seconds}")
     if overlap_seconds < 0:
@@ -457,10 +531,10 @@ def restore_waveform_chunked(
             f"Invalid chunk/hop samples: chunk={chunk_samples}, hop={hop_samples}, "
             f"sr={source_sample_rate}"
         )
-    if source_sample_rate != codec.sample_rate:
+    if source_sample_rate != backend_sr:
         raise ValueError(
-            "Chunked overlap stitch currently requires source_sample_rate == codec.sample_rate "
-            f"(got source={source_sample_rate}, codec={codec.sample_rate})"
+            "Chunked overlap stitch currently requires source_sample_rate == backend sample_rate "
+            f"(got source={source_sample_rate}, backend={backend_sr})"
         )
 
     total = int(wav_source.numel())
@@ -486,7 +560,8 @@ def restore_waveform_chunked(
         batch = wav_all[batch_start : batch_start + effective_batch]
         restored_batch, num_tokens = _restore_chunk_batch_with_oom_fallback(
             batch,
-            codec=codec,
+            audio_backend=backend,
+            codec=None,
             model=model,
             source_sample_rate=source_sample_rate,
             steps=steps,
@@ -515,6 +590,8 @@ def restore_waveform_chunked(
         "num_chunks": len(starts),
         "input_samples": total,
         "num_tokens": int(sum(token_counts)),
+        "audio_backend": backend.name,
+        "token_rate": float(backend.token_rate),
     }
     return wav_out, info
 
@@ -523,8 +600,10 @@ def restore_waveform_chunked(
 def enhance_one_file(
     degraded_path: str,
     output_path: str,
-    codec: WavTokenizerCodec,
-    model: DreamAudioEnhancer,
+    codec: Any | None = None,
+    model: DreamAudioEnhancer | None = None,
+    *,
+    audio_backend: AudioBackend | None = None,
     steps: int = 32,
     temperature: float = 0.0,
     source_sample_rate: int = 24000,
@@ -540,17 +619,22 @@ def enhance_one_file(
     ``sample_rate`` / ``seconds`` (24 kHz / 3.0 s in current configs).
     Default ``overlap_seconds=1.0`` yields a 2.0 s hop with linear crossfade.
     Equal-length chunks are restored with ``chunk_batch_size`` for throughput.
+
+    Prefer ``audio_backend=...``; ``codec=`` remains for WavTokenizer legacy callers.
     """
+    if model is None:
+        raise ValueError("enhance_one_file requires model=...")
+    backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
     model.eval()
 
     wav_source, in_sr = load_audio(degraded_path)
     wav_source = convert_channels(wav_source, 1)
-    wav_source = codec.convert_audio(wav_source, in_sr, source_sample_rate, 1)
+    wav_source = _resample_waveform(wav_source, in_sr, source_sample_rate)
     wav_source = _to_mono_1d(wav_source).cpu()
 
     wav_out, chunk_info = restore_waveform_chunked(
         wav_source,
-        codec=codec,
+        audio_backend=backend,
         model=model,
         source_sample_rate=source_sample_rate,
         chunk_seconds=chunk_seconds,
@@ -561,7 +645,8 @@ def enhance_one_file(
         prompt=prompt,
     )
     wav_np = wav_out.numpy()
-    sf.write(output_path, wav_np, codec.sample_rate, subtype="PCM_16")
+    out_sr = int(backend.tokenizer.sample_rate)
+    sf.write(output_path, wav_np, out_sr, subtype="PCM_16")
 
     return {
         "input_path": degraded_path,
@@ -574,7 +659,9 @@ def enhance_one_file(
         "chunk_batch_size": chunk_info["chunk_batch_size"],
         "input_samples": chunk_info["input_samples"],
         "output_samples": int(wav_np.shape[-1]),
-        "output_sample_rate": int(codec.sample_rate),
+        "output_sample_rate": out_sr,
+        "audio_backend": backend.name,
+        "token_rate": float(backend.token_rate),
         "steps": int(steps),
         "temperature": float(temperature),
         "prompt": prompt,

@@ -11,6 +11,9 @@ batch_size: 8
 num_workers: 6
 
 # --- checkpoints (repo-local where possible) ---
+# Dual-backend switch. Default keeps the existing WavTokenizer train/infer path.
+audio_backend: wavtokenizer
+audio_token_rate: 75.0
 wavtokenizer_config: third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
 wavtokenizer_ckpt: ckpts/WavTokenizer-large-speech-75token/wavtokenizer_large_speech_320_v2.ckpt
 wavtokenizer_bandwidth_id: 0

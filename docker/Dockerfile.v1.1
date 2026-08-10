@@ -1,0 +1,52 @@
+# Dream-GSR v1.1: v1.0 + minimal SenSE CFM / S3Tokenizer runtime deps.
+# Target image: docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.1
+#
+# Build (from repo root or docker/):
+#   docker build -f docker/Dockerfile.v1.1 -t docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.1 docker/
+#
+# Keeps Dream stack pins from v1.0 (transformers==4.46.3, peft==0.10, torch 2.8+cu128).
+# Intentionally omits full SenSE extras (whisper, wespeaker, vocos, gradio, ema_pytorch).
+
+FROM docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.0
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
+COPY requirements.cfm.docker.txt /tmp/requirements.cfm.docker.txt
+RUN pip install \
+        -i ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        -r /tmp/requirements.cfm.docker.txt \
+    && rm -f /tmp/requirements.cfm.docker.txt \
+    && python - <<'PY'
+import numpy
+import torch
+import transformers
+import peft
+import torchdiffeq
+import x_transformers
+import s3tokenizer
+import onnx
+import hydra
+import omegaconf
+import einx
+import librosa
+import jieba
+import pypinyin
+
+assert numpy.__version__.startswith("1."), numpy.__version__
+assert transformers.__version__ == "4.46.3", transformers.__version__
+assert peft.__version__ == "0.10.0", peft.__version__
+print("torch", torch.__version__, "cuda", torch.version.cuda)
+print("transformers", transformers.__version__)
+print("peft", peft.__version__)
+print("numpy", numpy.__version__)
+print("s3tokenizer", getattr(s3tokenizer, "__version__", "ok"))
+print("librosa", getattr(librosa, "__version__", "ok"))
+print("jieba/pypinyin ok")
+print("dream-gsr:v1.1 cfm deps ok")
+PY
+
+CMD ["bash"]
