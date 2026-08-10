@@ -9,12 +9,17 @@ through ``AudioBackend`` (WavTokenizer or S3 + SenSE CFM).
 
 from __future__ import annotations
 
-from typing import Any
+import math
+from typing import Any, Literal
 
 import torch
 import torch.nn.functional as F
 import torchaudio
 import soundfile as sf
+
+DecodeStrategy = Literal["legacy", "winner"]
+DECODE_STRATEGIES: tuple[str, ...] = ("legacy", "winner")
+DEFAULT_WINNER_SEGMENTS = 9
 
 from enhance_dream.audio_backend import (
     AudioBackend,
@@ -172,6 +177,72 @@ def _pack_generation_inputs(
     return inputs_embeds, attention_mask, position_ids, offset, prefix, suffix
 
 
+def normalize_decode_strategy(strategy: str | None) -> DecodeStrategy:
+    name = str(strategy or "legacy").strip().lower()
+    if name not in DECODE_STRATEGIES:
+        raise ValueError(
+            f"Unknown decode_strategy={strategy!r}; expected one of {DECODE_STRATEGIES}"
+        )
+    return name  # type: ignore[return-value]
+
+
+def _late_slow_ratio(t: float) -> float:
+    """Winner schedule: commit slowly near the end (``1 - (1-t)^2``)."""
+    return 1.0 - (1.0 - float(t)) ** 2
+
+
+def _winner_step_commits(num_tokens: int, steps: int, step_idx: int) -> int:
+    """How many new positions to commit at ``step_idx`` under late_slow + round()."""
+    t_prev = step_idx / steps
+    t_cur = (step_idx + 1) / steps
+    return max(
+        0,
+        round(num_tokens * _late_slow_ratio(t_cur)) - round(num_tokens * _late_slow_ratio(t_prev)),
+    )
+
+
+def _entropy_confidence(probs_masked: torch.Tensor, vocab_size: int) -> torch.Tensor:
+    """Higher is better: ``1 - H / log(V)``, matching main's winner search."""
+    log_v = math.log(float(max(int(vocab_size), 2)))
+    log_probs = torch.log(probs_masked.clamp_min(1e-12))
+    entropy = -(probs_masked * log_probs).sum(dim=-1)
+    return 1.0 - entropy / log_v
+
+
+def _select_winner_positions(
+    ordered_positions: list[int],
+    *,
+    num_tokens: int,
+    committed_count: int,
+    target_commits: int,
+    segments: int,
+) -> list[int]:
+    """
+    Winner spatial policy: ``seg25`` then global.
+
+    While fewer than 25% of positions are committed, spread commits across
+    ``segments`` temporal bins (default 9). Afterwards, take global top scores.
+    """
+    if target_commits <= 0 or not ordered_positions:
+        return []
+    if (committed_count / max(num_tokens, 1)) >= 0.25:
+        return ordered_positions[:target_commits]
+
+    seg_count = max(1, int(segments))
+    seg_len = max(1, num_tokens // seg_count)
+    base = target_commits // seg_count
+    rem = target_commits % seg_count
+    chosen: list[int] = []
+    for seg_idx in range(seg_count):
+        lo = seg_idx * seg_len
+        hi = num_tokens if seg_idx == seg_count - 1 else (seg_idx + 1) * seg_len
+        k = min(base + (1 if seg_idx < rem else 0), len(ordered_positions))
+        if k <= 0:
+            continue
+        chosen.extend([pos for pos in ordered_positions if lo <= pos < hi][:k])
+    return chosen
+
+
 @torch.no_grad()
 def restore_codes(
     model: DreamAudioEnhancer,
@@ -181,13 +252,25 @@ def restore_codes(
     steps: int = 32,
     temperature: float = 0.0,
     prompt: str = "Restore the speech and make it sound clean and natural.",
+    decode_strategy: str = "legacy",
+    winner_segments: int = DEFAULT_WINNER_SEGMENTS,
 ) -> torch.LongTensor:
     """
     Iterative masked-token restoration for a batch of equal-length targets.
 
     ``condition_embeds`` is ``[B, Ls, H]``. Sequence layout matches training
     ``pack_training_batch`` for Dream; native audio DLM uses ``generation_inputs``.
+
+    ``decode_strategy``:
+      - ``legacy``: linear schedule + max-prob confidence (current default).
+      - ``winner``: main-branch winner — late_slow schedule + entropy score +
+        seg25 spatial spreading (no correction). Always greedy (argmax);
+        ``temperature`` is ignored.
     """
+    strategy = normalize_decode_strategy(decode_strategy)
+    if winner_segments <= 0:
+        raise ValueError(f"winner_segments must be positive, got {winner_segments}")
+
     model.eval()
     if condition_embeds.dim() != 3:
         raise ValueError(f"Expected condition_embeds [B, Ls, H], got {tuple(condition_embeds.shape)}")
@@ -203,6 +286,7 @@ def restore_codes(
     )
     prefix = None
     suffix = None
+    committed_counts = [0] * batch_size
 
     for step_idx in range(steps):
         inputs_embeds, attention_mask, position_ids, offset, prefix, suffix = _pack_generation_inputs(
@@ -219,22 +303,26 @@ def restore_codes(
             position_ids=position_ids,
         )
         audio_logits = _align_logits(model, audio_logits)[:, offset : offset + L, :]
+        vocab_size = int(audio_logits.shape[-1])
 
-        if temperature is None or temperature <= 0:
-            pred_codes = audio_logits.argmax(dim=-1)
-            confidence = torch.softmax(audio_logits.float(), dim=-1).max(dim=-1).values
+        if strategy == "winner" or temperature is None or temperature <= 0:
+            probs = torch.softmax(audio_logits.float(), dim=-1)
+            pred_codes = probs.argmax(dim=-1)
         else:
             probs = torch.softmax(audio_logits.float() / temperature, dim=-1)
             pred_codes = torch.multinomial(
                 probs.reshape(-1, probs.shape[-1]),
                 num_samples=1,
             ).view(batch_size, L)
-            confidence = probs.max(dim=-1).values
 
         pred_lm_ids = model.audio_codes_to_lm_ids(pred_codes)
-        previous_total = int(L * step_idx / steps)
-        next_total = int(L * (step_idx + 1) / steps)
-        num_to_fill = max(1, next_total - previous_total)
+
+        if strategy == "winner":
+            num_to_fill = _winner_step_commits(L, steps, step_idx)
+        else:
+            previous_total = int(L * step_idx / steps)
+            next_total = int(L * (step_idx + 1) / steps)
+            num_to_fill = max(1, next_total - previous_total)
 
         any_masked = False
         for batch_index in range(batch_size):
@@ -242,13 +330,33 @@ def restore_codes(
             if masked_indices.numel() == 0:
                 continue
             any_masked = True
-            chosen = masked_indices[
-                torch.topk(
-                    confidence[batch_index, masked_indices],
-                    k=min(num_to_fill, masked_indices.numel()),
-                ).indices
-            ]
-            target[batch_index, chosen] = pred_lm_ids[batch_index, chosen]
+
+            if strategy == "winner":
+                if num_to_fill <= 0:
+                    continue
+                scores = _entropy_confidence(probs[batch_index, masked_indices], vocab_size)
+                order = masked_indices[torch.argsort(scores, descending=True)].tolist()
+                chosen_list = _select_winner_positions(
+                    order,
+                    num_tokens=L,
+                    committed_count=committed_counts[batch_index],
+                    target_commits=num_to_fill,
+                    segments=winner_segments,
+                )
+                if not chosen_list:
+                    continue
+                chosen = torch.tensor(chosen_list, dtype=torch.long, device=target.device)
+                target[batch_index, chosen] = pred_lm_ids[batch_index, chosen]
+                committed_counts[batch_index] += int(chosen.numel())
+            else:
+                confidence = probs[batch_index].max(dim=-1).values
+                chosen = masked_indices[
+                    torch.topk(
+                        confidence[masked_indices],
+                        k=min(num_to_fill, masked_indices.numel()),
+                    ).indices
+                ]
+                target[batch_index, chosen] = pred_lm_ids[batch_index, chosen]
         if not any_masked:
             break
 
@@ -285,6 +393,8 @@ def restore_waveform_chunks(
     steps: int = 32,
     temperature: float = 0.0,
     prompt: str = "Restore the speech and make it sound clean and natural.",
+    decode_strategy: str = "legacy",
+    winner_segments: int = DEFAULT_WINNER_SEGMENTS,
 ) -> tuple[torch.Tensor, int]:
     """
     Restore a batch of equal-length mono waveforms.
@@ -326,6 +436,8 @@ def restore_waveform_chunks(
         steps=steps,
         temperature=temperature,
         prompt=prompt,
+        decode_strategy=decode_strategy,
+        winner_segments=winner_segments,
     )
     enhanced = decoder.decode_to_wav(
         pred_codes,
@@ -355,6 +467,8 @@ def restore_waveform_chunk(
     steps: int = 32,
     temperature: float = 0.0,
     prompt: str = "Restore the speech and make it sound clean and natural.",
+    decode_strategy: str = "legacy",
+    winner_segments: int = DEFAULT_WINNER_SEGMENTS,
 ) -> tuple[torch.Tensor, int]:
     """Restore one fixed-length waveform chunk. Thin wrapper over the batched path."""
     restored_batch, num_tokens = restore_waveform_chunks(
@@ -366,6 +480,8 @@ def restore_waveform_chunk(
         steps=steps,
         temperature=temperature,
         prompt=prompt,
+        decode_strategy=decode_strategy,
+        winner_segments=winner_segments,
     )
     return restored_batch[0], num_tokens
 
@@ -444,6 +560,8 @@ def _restore_chunk_batch_with_oom_fallback(
     steps: int,
     temperature: float,
     prompt: str,
+    decode_strategy: str,
+    winner_segments: int,
 ) -> tuple[torch.Tensor, int]:
     """Try full batch restore; on CUDA OOM, split in half until singles succeed."""
     try:
@@ -456,6 +574,8 @@ def _restore_chunk_batch_with_oom_fallback(
             steps=steps,
             temperature=temperature,
             prompt=prompt,
+            decode_strategy=decode_strategy,
+            winner_segments=winner_segments,
         )
     except torch.cuda.OutOfMemoryError:
         if wav_batch.shape[0] <= 1:
@@ -472,6 +592,8 @@ def _restore_chunk_batch_with_oom_fallback(
             steps=steps,
             temperature=temperature,
             prompt=prompt,
+            decode_strategy=decode_strategy,
+            winner_segments=winner_segments,
         )
         right, right_tokens = _restore_chunk_batch_with_oom_fallback(
             wav_batch[mid:],
@@ -482,6 +604,8 @@ def _restore_chunk_batch_with_oom_fallback(
             steps=steps,
             temperature=temperature,
             prompt=prompt,
+            decode_strategy=decode_strategy,
+            winner_segments=winner_segments,
         )
         return torch.cat([left, right], dim=0), max(left_tokens, right_tokens)
 
@@ -500,6 +624,8 @@ def restore_waveform_chunked(
     steps: int = 32,
     temperature: float = 0.0,
     prompt: str = "Restore the speech and make it sound clean and natural.",
+    decode_strategy: str = "legacy",
+    winner_segments: int = DEFAULT_WINNER_SEGMENTS,
 ) -> tuple[torch.Tensor, dict]:
     """
     Restore a variable-length waveform with fixed training-sized chunks.
@@ -508,6 +634,7 @@ def restore_waveform_chunked(
     chunks are restored in mini-batches (``chunk_batch_size``) for throughput;
     overlapping regions are linearly crossfaded when stitching.
     """
+    strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
     backend_sr = int(backend.tokenizer.sample_rate)
 
@@ -567,6 +694,8 @@ def restore_waveform_chunked(
             steps=steps,
             temperature=temperature,
             prompt=prompt,
+            decode_strategy=strategy,
+            winner_segments=winner_segments,
         )
         if restored_all.numel() == 0:
             restored_all = restored_batch
@@ -592,6 +721,8 @@ def restore_waveform_chunked(
         "num_tokens": int(sum(token_counts)),
         "audio_backend": backend.name,
         "token_rate": float(backend.token_rate),
+        "decode_strategy": strategy,
+        "winner_segments": int(winner_segments) if strategy == "winner" else None,
     }
     return wav_out, info
 
@@ -611,6 +742,8 @@ def enhance_one_file(
     overlap_seconds: float = 1.0,
     chunk_batch_size: int = 4,
     prompt: str = "Restore the speech and make it sound clean and natural.",
+    decode_strategy: str = "legacy",
+    winner_segments: int = DEFAULT_WINNER_SEGMENTS,
 ) -> dict:
     """
     Restore one degraded audio file with fixed ``chunk_seconds`` windows.
@@ -621,9 +754,11 @@ def enhance_one_file(
     Equal-length chunks are restored with ``chunk_batch_size`` for throughput.
 
     Prefer ``audio_backend=...``; ``codec=`` remains for WavTokenizer legacy callers.
+    Use ``decode_strategy="winner"`` to try main's late_slow + entropy + seg25 policy.
     """
     if model is None:
         raise ValueError("enhance_one_file requires model=...")
+    strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
     model.eval()
 
@@ -643,6 +778,8 @@ def enhance_one_file(
         steps=steps,
         temperature=temperature,
         prompt=prompt,
+        decode_strategy=strategy,
+        winner_segments=winner_segments,
     )
     wav_np = wav_out.numpy()
     out_sr = int(backend.tokenizer.sample_rate)
@@ -665,4 +802,6 @@ def enhance_one_file(
         "steps": int(steps),
         "temperature": float(temperature),
         "prompt": prompt,
+        "decode_strategy": strategy,
+        "winner_segments": chunk_info.get("winner_segments"),
     }

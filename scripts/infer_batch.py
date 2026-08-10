@@ -16,6 +16,13 @@ Example (single big GPU, e.g. A800 80GB):
     --output-dir outputs/urgent2026_track1_blind_noisy \\
     --limit 2 --device cuda:0
 
+Example (try main-branch winner decode strategy):
+  python scripts/infer_batch.py \\
+    --run-dir runs/train_en+mls_lora_24k \\
+    --input-dir /path/to/blind_noisy \\
+    --output-dir outputs/blind_noisy_winner \\
+    --decode-strategy winner --limit 2 --device cuda:0
+
 Example (small GPUs, e.g. 2x RTX 2080 Ti 11GB — shard the ~14GB Dream base
 across all visible GPUs, fully on GPU, no CPU offload):
   CUDA_VISIBLE_DEVICES=1,3 python scripts/infer_batch.py \\
@@ -47,7 +54,12 @@ from enhance_dream.audio_backend import (
     audio_backend_identity,
     build_audio_backend,
 )
-from enhance_dream.inference import enhance_one_file
+from enhance_dream.inference import (
+    DECODE_STRATEGIES,
+    DEFAULT_WINNER_SEGMENTS,
+    enhance_one_file,
+    normalize_decode_strategy,
+)
 from train import (
     build_enhancer,
     cast_trainable_parameters,
@@ -95,6 +107,21 @@ def _parse_args() -> argparse.Namespace:
         type=float,
         default=0.0,
         help="Sampling temperature. <=0 uses greedy argmax (recommended for eval).",
+    )
+    parser.add_argument(
+        "--decode-strategy",
+        default="legacy",
+        choices=DECODE_STRATEGIES,
+        help=(
+            "Masked-token commit policy. 'legacy' = linear schedule + max-prob "
+            "(default). 'winner' = main-branch late_slow + entropy + seg25."
+        ),
+    )
+    parser.add_argument(
+        "--winner-segments",
+        type=int,
+        default=DEFAULT_WINNER_SEGMENTS,
+        help="Segment count for winner seg25 spatial spreading (ignored for legacy).",
     )
     parser.add_argument("--prompt", default=DEFAULT_PROMPT, help="Text restoration instruction.")
     parser.add_argument(
@@ -309,6 +336,8 @@ def main() -> None:
     source_sample_rate = int(args_ns.sample_rate)
     chunk_seconds = float(cli.chunk_seconds if cli.chunk_seconds is not None else getattr(args_ns, "seconds", 3.0))
     overlap_seconds = float(cli.overlap_seconds)
+    decode_strategy = normalize_decode_strategy(cli.decode_strategy)
+    winner_segments = int(cli.winner_segments)
     if cli.chunk_batch_size is not None:
         chunk_batch_size = int(cli.chunk_batch_size)
     else:
@@ -318,7 +347,7 @@ def main() -> None:
         f"arch={args_ns.model_arch} backend={audio_backend.name} "
         f"sample_rate={source_sample_rate} token_rate={audio_backend.token_rate} "
         f"chunk_seconds={chunk_seconds} overlap_seconds={overlap_seconds} "
-        f"chunk_batch_size={chunk_batch_size}",
+        f"chunk_batch_size={chunk_batch_size} decode_strategy={decode_strategy}",
         flush=True,
     )
 
@@ -333,6 +362,8 @@ def main() -> None:
         "output_dir": str(output_dir),
         "steps": cli.steps,
         "temperature": cli.temperature,
+        "decode_strategy": decode_strategy,
+        "winner_segments": winner_segments if decode_strategy == "winner" else None,
         "prompt": cli.prompt,
         "chunk_seconds": chunk_seconds,
         "overlap_seconds": overlap_seconds,
@@ -378,6 +409,8 @@ def main() -> None:
                     overlap_seconds=overlap_seconds,
                     chunk_batch_size=chunk_batch_size,
                     prompt=cli.prompt,
+                    decode_strategy=decode_strategy,
+                    winner_segments=winner_segments,
                 )
                 elapsed = time.time() - t_file
                 duration_s = info["output_samples"] / float(info["output_sample_rate"])

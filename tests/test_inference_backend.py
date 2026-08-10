@@ -13,8 +13,14 @@ from enhance_dream.audio_backend import (
 )
 from enhance_dream.inference import (
     enhance_one_file,
+    normalize_decode_strategy,
     resolve_audio_backend,
+    restore_codes,
     restore_waveform_chunks,
+    _entropy_confidence,
+    _late_slow_ratio,
+    _select_winner_positions,
+    _winner_step_commits,
 )
 
 
@@ -192,3 +198,100 @@ def test_infer_batch_compat_guard_helper():
     }
     with pytest.raises(ValueError, match="Incompatible audio backend"):
         assert_compatible_audio_backend(wav, s3, context="infer")
+
+
+def test_normalize_decode_strategy():
+    assert normalize_decode_strategy("legacy") == "legacy"
+    assert normalize_decode_strategy("WINNER") == "winner"
+    with pytest.raises(ValueError, match="Unknown decode_strategy"):
+        normalize_decode_strategy("beam")
+
+
+def test_winner_late_slow_commits_more_early_than_late():
+    # late_slow = 1-(1-t)^2: commit rate is higher early, then slows (name: late_slow).
+    assert _late_slow_ratio(0.25) > 0.25
+    assert _late_slow_ratio(0.75) > 0.75
+    assert abs(_late_slow_ratio(1.0) - 1.0) < 1e-9
+
+    L, steps = 225, 32
+    early = sum(_winner_step_commits(L, steps, i) for i in range(8))
+    late = sum(_winner_step_commits(L, steps, i) for i in range(24, 32))
+    assert early > late
+    assert sum(_winner_step_commits(L, steps, i) for i in range(steps)) == L
+
+
+def test_winner_seg25_spreads_across_segments():
+    # Global rank prefers the start of the sequence; seg25 should still pull from later bins.
+    order = list(range(90))
+    chosen = _select_winner_positions(
+        order,
+        num_tokens=90,
+        committed_count=0,
+        target_commits=9,
+        segments=9,
+    )
+    assert len(chosen) == 9
+    # One from each 10-token segment when base=1.
+    assert chosen == [0, 10, 20, 30, 40, 50, 60, 70, 80]
+
+    # After 25% committed, fall back to global top-k.
+    global_chosen = _select_winner_positions(
+        order,
+        num_tokens=90,
+        committed_count=23,
+        target_commits=5,
+        segments=9,
+    )
+    assert global_chosen == [0, 1, 2, 3, 4]
+
+
+def test_entropy_confidence_prefers_peaked_distribution():
+    peaked = torch.zeros(2, 4)
+    peaked[0, 0] = 1.0
+    peaked[1, :] = 0.25
+    scores = _entropy_confidence(peaked, vocab_size=4)
+    assert scores[0] > scores[1]
+
+
+class _VaryingLogitsModel(_StubModel):
+    """Logits where max-prob and entropy rankings disagree on early commits."""
+
+    def forward_audio_logits(self, inputs_embeds, attention_mask, position_ids):
+        del attention_mask, position_ids
+        b, t, _ = inputs_embeds.shape
+        logits = torch.full((b, t, 8), -5.0)
+        # Position 0: peaked on class 1 (high pmax + high entropy-confidence).
+        logits[:, 0, 1] = 8.0
+        # Position 1: flatter but still argmax=2; lower entropy-confidence than pos0.
+        logits[:, 1, :] = 0.0
+        logits[:, 1, 2] = 1.0
+        # Remaining positions: mild peak on class 3.
+        logits[:, 2:, 3] = 3.0
+        return logits, None
+
+
+def test_restore_codes_winner_and_legacy_both_fill():
+    model = _VaryingLogitsModel()
+    cond = torch.zeros(1, 4, 8)
+    legacy = restore_codes(model, cond, 4, steps=4, decode_strategy="legacy")
+    winner = restore_codes(model, cond, 4, steps=4, decode_strategy="winner", winner_segments=2)
+    assert legacy.shape == (1, 4)
+    assert winner.shape == (1, 4)
+    assert not (legacy == model.mask_token_id).any()
+    assert not (winner == model.mask_token_id).any()
+
+
+def test_restore_waveform_chunks_accepts_winner_strategy():
+    codec = _StubCodec()
+    backend = resolve_audio_backend(codec=codec)
+    out, n_tokens = restore_waveform_chunks(
+        torch.zeros(1, 24000),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        steps=2,
+        decode_strategy="winner",
+        winner_segments=3,
+    )
+    assert out.shape == (1, 24000)
+    assert n_tokens > 0
