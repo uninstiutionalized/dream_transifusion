@@ -9,9 +9,9 @@
 extends: train_base.yaml
 data_config: data/en75_mls25.yaml
 
-run_name: train_s3_sense_lora_24k
+run_name: train_s3_sense_en75+mls25_lora_24k
 
-batch_size: 4
+batch_size: 12
 
 audio_backend: s3_sense
 audio_token_rate: 50.0
