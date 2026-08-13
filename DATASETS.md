@@ -26,6 +26,26 @@ Counts are recursive audio-file counts. `hours` 为目录内全部音频文件�
 
 同根目录 `MLS/mls_english` 故意未下载 train（仅有少量 dev/test），**不收录**。
 
+## ASR / modality alignment
+
+用于 ASR 任务训练（先做 modality alignment，使 pretrained speech encoder 能接入 Dream LLM）。下列统计针对本地已落地、可直接配对使用的子集。
+
+| path | paired utts | hours | sample rate | text format | notes |
+| --- | ---: | ---: | --- | --- | --- |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/gigaspeech/data/`（GigaSpeech **XS**） | 9389 | 10.0 | 16 kHz | 全大写；标点写成特殊 token（`<COMMA>` / `<PERIOD>` / `<QUESTIONMARK>` / `<EXCLAMATIONPOINT>`）；保留撇号（如 `THEY'RE`）与少量连字符 | 音频：`audio/xs_files/xs_chunks_0000/*.wav`（单声道 16-bit WAV，已切句）；文本：`metadata/xs_metadata/xs_chunks_0000_metadata.csv`（列 `sid`↔文件名 stem，`text_tn` 为转写）。来源 youtube/podcast/audiobook 混杂，**天然带噪、非 studio clean**；本机仅收录 XS（另有 dev/test 与更大 subset 的 metadata，未计入本行） |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/common_voice_15_0`（Common Voice 15.0 **en**） | train **1069734**（另有 dev 16385 / test 16386） | train **1688.3**（dev 27.3 / test 27.0） | 48 kHz | 自然大小写 + 常规标点（`.` `,` `"` `'` `-` `?` `!` 等）；非全大写、无 GigaSpeech 式 `<COMMA>` token | **训练用 `transcript/en/train.tsv`**（官方 speaker-disjoint 划分；`dev.tsv`/`test.tsv` 做验证/评测）。`validated.tsv` 是全部通过众包校验的超集（含 train∪dev∪test + 额外约 65 万条 / ~745 h），不宜直接当 train（与 test 说话人可能重叠）。音频：`audio/en/{train,dev,test,validated}/` 下 MP3（本机 train/dev/test 与 tsv 对齐；validated 目录主要存 validated 中不在 train/dev/test 的那部分），mono 64 kbps。文本列 `sentence`，`path` 列为 mp3 文件名。众包朗读，口音/设备多样，质量介于 studio clean 与 GigaSpeech 之间；`other`/`invalidated` 勿用于训练 |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/MLS/mls_german` | train **469942**（dev 3469 / test 3394） | train **1966.5**（dev 14.3 / test 14.3） | 16 kHz | 全小写；无常规标点；仅保留 `'` 与少量 `-` | **有 ASR 标注**：各 split 下 `transcripts.txt`（`utt_id\\ttext`），与 `audio/{spk}/{book}/{utt_id}.flac` 配对抽查齐全。LibriVox 有声书朗读，偏 clean；单声道 16-bit FLAC |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/MLS/mls_dutch` | train **374287**（dev 3095 / test 3075） | train **1554.2**（dev 12.8 / test 12.8） | 16 kHz | 同上（全小写、无标点，仅 `'`/`-`） | 同上；荷兰语 MLS |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/MLS/mls_french` | train **258213**（dev 2416 / test 2426） | train **1076.6**（dev 10.1 / test 10.1） | 16 kHz | 同上（全小写、无标点，仅 `'`/`-`；法语撇号较多） | 同上；法语 MLS |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/MLS/mls_spanish` | train **220701**（dev 2408 / test 2385） | train **917.7**（dev 10.0 / test 10.0） | 16 kHz | 同上（全小写、无标点，仅 `'`/`-`） | 同上；西班牙语 MLS |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/MLS/mls_italian` | train **59623**（dev 1248 / test 1262） | train **247.4**（dev 5.2 / test 5.3） | 16 kHz | 同上（全小写、无标点，仅 `'`/`-`） | 同上；意大利语 MLS |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/MLS/mls_portuguese` | train **37533**（dev 826 / test 871） | train **161.0**（dev 3.6 / test 3.7） | 16 kHz | 同上（全小写、无标点，仅 `'`/`-`） | 同上；葡萄牙语 MLS |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/MLS/mls_polish` | train **25043**（dev 512 / test 520） | train **103.7**（dev 2.1 / test 2.1） | 16 kHz | 同上（全小写、无标点，仅 `'`/`-`） | 同上；波兰语 MLS。`mls_english` 无 train，**不收录** |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/VCTK-Corpus`（VCTK） | **43752** | **~41.0** | 48 kHz | 自然大小写 + 常规标点（`.` `,` `'` `?` `!` `-` 等） | 文本：`txt/{spk}/{uid}.txt`（每文件一句）；音频：`wav48_silence_trimmed/{spk}/{uid}_mic1.flac`（48 kHz 单声道 16-bit FLAC，已 silence-trim）。109 说话人（多口音英语）。44283 音频中有 txt 配对者 43752（318 条 txt 无对应音频、531 条音频无对应 txt）。Studio 录音，clean |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/ESD` | **34985**（全库 35000 wav 中有有效文本配对者） | **29.1** | 16 kHz | zh：自然中文 + 中文标点（`。` `，` `！` 等）；en：自然大小写 + 常规英文标点；文本旁另有情感标签列 | 每说话人 `{spk}/{spk}.txt`，格式 `utt_id\\ttext\\temotion`，wav 在 `{spk}/{Emotion}/{utt_id}.wav`。20 说话人×1750 条；**仅统计非空文本且能解析到对应 wav 的条目**（中文 0001–0010 共 17500 全配对；英文 0011–0020 中 15 条因 tsv 分隔损坏或缺行未计入）。情感朗读 studio 录音，偏 clean；同一句常跨 5 情感复读 |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R` | **374999**（7 split 全量；train 合计 354693） | **583.1**（train 合计 552.6） | 24 kHz | 双文本列均自然大小写 + 常规标点：`text_original` 保留原文写法；`text_normalized` 会展开数字（如 `Chapter 11`→`Chapter eleven`）并拆开部分连字符词 | HF parquet（`data/{split}/*.parquet`），音频嵌在 `audio.bytes`（24 kHz）。split：dev.clean 5736 / 8.9h，dev.other 4613 / 6.4h，test.clean 4837 / 8.5h，test.other 5120 / 6.7h，train.clean.100 33232 / 53.6h，train.clean.360 116426 / 190.4h，train.other.500 205035 / 308.7h。**全量行均有非空文本且 audio payload 非空**。LibriTTS 经 Miipher 音质修复，读朗读、偏 clean（other 相对更难） |
+| `/hpc_stor03/sjtu_home/yiwei.guo/datasets/expresso`（Expresso **read** 部分） | **11615**（train 10388 / dev 636 / test 596） | **11.3** | 48 kHz | 自然大小写 + 常规标点；含少量非语言 markup（`<laugh>` `<breath>` 等）和重音标记（`*word*`） | 文本：`read_transcriptions.txt`（`utt_id\\ttext`）；音频：`audio_48khz/read/{spk}/{style}/base/{utt_id}.wav`（4 说话人×9 styles: confused/default/enunciated/happy/laughing/narration/sad/singing/whisper）。11615 条全部有有效文本配对。train/dev/test 划分见 `splits/`。Studio 录音，clean |
+
 ## noise
 
 | path | audio files | hours | sample rate | language | exists | notes |
