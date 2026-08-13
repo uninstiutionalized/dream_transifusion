@@ -350,13 +350,22 @@ def build_clean_source(spec: dict[str, Any], **common) -> FileListSource | Files
 
 
 class HeterogeneousCleanDataset(Dataset):
-    """Stochastic mixture over weighted clean sources."""
+    """Stochastic mixture over weighted clean sources.
+
+    When length_bucketing is enabled, ``__getitem__(bucket_id)`` samples only from
+    that duration bucket (BatchSampler should yield identical bucket ids per batch).
+    """
 
     def __init__(
         self,
         sources: Sequence[FileListSource | FilesSource | HFDatasetSource],
         samples_per_epoch: int,
         max_load_attempts: int = 64,
+        *,
+        length_bucketing: bool = False,
+        length_bucket_boundaries_sec: Sequence[float] | None = None,
+        duration_index_dir: str | Path | None = None,
+        max_seconds: float | None = None,
     ) -> None:
         if not sources:
             raise ValueError("HeterogeneousCleanDataset requires at least one source")
@@ -373,6 +382,57 @@ class HeterogeneousCleanDataset(Dataset):
             running += weight
             self._cumulative.append(running)
 
+        self.length_bucketing = bool(length_bucketing)
+        self.bucket_boundaries_sec: list[float] = []
+        self.per_source_buckets: list[list[list[int]]] = []
+        self.bucket_weights: list[float] = []
+        if self.length_bucketing:
+            from .length_buckets import (
+                bucket_sampling_weights,
+                build_filelist_bucket_indices,
+                build_hf_bucket_indices,
+                load_duration_index,
+                normalize_bucket_boundaries,
+                resolve_duration_index_path,
+            )
+
+            if duration_index_dir is None:
+                raise ValueError("length_bucketing requires duration_index_dir")
+            if max_seconds is None or float(max_seconds) <= 0:
+                raise ValueError("length_bucketing requires positive max_seconds")
+            boundaries = length_bucket_boundaries_sec or [3.0, 10.0, 20.0, float(max_seconds)]
+            self.bucket_boundaries_sec = normalize_bucket_boundaries(boundaries, float(max_seconds))
+            for source in self.sources:
+                dur_path = resolve_duration_index_path(duration_index_dir, source.name)
+                durations = load_duration_index(dur_path)
+                if isinstance(source, FileListSource):
+                    buckets = build_filelist_bucket_indices(
+                        source.manifest.files,
+                        durations,
+                        self.bucket_boundaries_sec,
+                        source_name=source.name,
+                    )
+                elif isinstance(source, HFDatasetSource):
+                    dataset = source._ensure_dataset()
+                    if "id" not in dataset.column_names:
+                        raise RuntimeError(
+                            f"Source {source.name!r} parquet has no 'id' column for duration bucketing"
+                        )
+                    utterance_ids = [str(x) for x in dataset["id"]]
+                    buckets = build_hf_bucket_indices(
+                        utterance_ids,
+                        durations,
+                        self.bucket_boundaries_sec,
+                        source_name=source.name,
+                    )
+                else:
+                    raise TypeError(
+                        f"Length bucketing unsupported for source type {source.source_type!r} "
+                        f"({source.name})"
+                    )
+                self.per_source_buckets.append(buckets)
+            self.bucket_weights = bucket_sampling_weights(self.per_source_buckets, self.weights)
+
     def __len__(self) -> int:
         return self.samples_per_epoch
 
@@ -383,7 +443,50 @@ class HeterogeneousCleanDataset(Dataset):
                 return index
         return len(self.sources) - 1
 
+    def _sample_source_index_in_bucket(self, bucket_id: int) -> int:
+        weights = []
+        eligible = []
+        for source_index, source_buckets in enumerate(self.per_source_buckets):
+            count = len(source_buckets[bucket_id])
+            if count <= 0:
+                continue
+            eligible.append(source_index)
+            weights.append(self.weights[source_index] * count)
+        if not eligible:
+            raise RuntimeError(f"Length bucket {bucket_id} is empty across all sources")
+        return random.choices(eligible, weights=weights, k=1)[0]
+
+    def _load_from_source(self, source_index: int, local_index: int) -> dict[str, Any]:
+        sample = self.sources[source_index][local_index]
+        sample["metadata"]["source_index"] = source_index
+        sample["metadata"]["source_weight"] = self.weights[source_index]
+        return sample
+
+    def _sample_in_bucket(self, bucket_id: int) -> dict[str, Any]:
+        errors: list[str] = []
+        bucket_id = int(bucket_id)
+        if bucket_id < 0 or bucket_id >= len(self.bucket_boundaries_sec):
+            raise IndexError(f"Invalid length bucket id {bucket_id}")
+        for _ in range(self.max_load_attempts):
+            source_index = self._sample_source_index_in_bucket(bucket_id)
+            candidates = self.per_source_buckets[source_index][bucket_id]
+            local_index = random.choice(candidates)
+            try:
+                sample = self._load_from_source(source_index, local_index)
+                sample["metadata"]["length_bucket"] = bucket_id
+                sample["metadata"]["length_bucket_boundaries_sec"] = list(self.bucket_boundaries_sec)
+                return sample
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{self.sources[source_index].name}[{local_index}]: {exc}")
+        sample_errors = "\n".join(errors[:8])
+        raise RuntimeError(
+            f"Failed to load a valid clean sample from length bucket {bucket_id} "
+            f"after {self.max_load_attempts} attempts. First errors:\n{sample_errors}"
+        )
+
     def __getitem__(self, index: int) -> dict[str, Any]:
+        if self.length_bucketing:
+            return self._sample_in_bucket(int(index))
         del index  # stochastic mixture; DistributedSampler index is only a draw ticket
         errors: list[str] = []
         for _ in range(self.max_load_attempts):
@@ -391,10 +494,7 @@ class HeterogeneousCleanDataset(Dataset):
             source = self.sources[source_index]
             local_index = random.randrange(len(source))
             try:
-                sample = source[local_index]
-                sample["metadata"]["source_index"] = source_index
-                sample["metadata"]["source_weight"] = self.weights[source_index]
-                return sample
+                return self._load_from_source(source_index, local_index)
             except Exception as exc:  # noqa: BLE001 - retry across corrupt files/rows
                 errors.append(f"{source.name}[{local_index}]: {exc}")
         sample_errors = "\n".join(errors[:8])
@@ -405,16 +505,17 @@ class HeterogeneousCleanDataset(Dataset):
 
     def summary(self) -> list[dict[str, Any]]:
         rows = []
-        for source, weight in zip(self.sources, self.weights):
-            rows.append(
-                {
-                    "name": source.name,
-                    "type": source.source_type,
-                    "num_items": len(source),
-                    "weight": weight,
-                    "configured_weight": source.weight,
-                    "duration_hours": getattr(source, "duration_hours", None),
-                    "language": getattr(source, "language", None),
-                }
-            )
+        for source_index, (source, weight) in enumerate(zip(self.sources, self.weights)):
+            row: dict[str, Any] = {
+                "name": source.name,
+                "type": source.source_type,
+                "num_items": len(source),
+                "weight": weight,
+                "configured_weight": source.weight,
+                "duration_hours": getattr(source, "duration_hours", None),
+                "language": getattr(source, "language", None),
+            }
+            if self.length_bucketing:
+                row["bucket_counts"] = [len(b) for b in self.per_source_buckets[source_index]]
+            rows.append(row)
         return rows

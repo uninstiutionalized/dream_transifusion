@@ -7,6 +7,7 @@ from torch.utils.data import DataLoader
 from .audio_degrader import AudioDegrader
 from .audio_file_dataset import AudioFileDataset
 from .audio_sources import HeterogeneousCleanDataset, build_clean_source
+from .length_buckets import LengthBucketBatchSampler
 from .prompt_sampler import DegradationPromptSampler
 
 
@@ -112,11 +113,21 @@ def _make_dataloader(
     drop_last: bool,
     collate_fn,
     prefetch_factor: int,
+    batch_sampler=None,
 ) -> DataLoader:
     loader_kwargs: dict[str, Any] = {}
     if num_workers > 0:
         loader_kwargs["persistent_workers"] = True
         loader_kwargs["prefetch_factor"] = prefetch_factor
+    if batch_sampler is not None:
+        return DataLoader(
+            dataset,
+            batch_sampler=batch_sampler,
+            num_workers=num_workers,
+            pin_memory=pin_memory,
+            collate_fn=collate_fn,
+            **loader_kwargs,
+        )
     return DataLoader(
         dataset,
         batch_size=batch_size,
@@ -142,6 +153,9 @@ def create_pair_dataloader(
     random_crop: bool = True,
     normalize: bool = True,
     variable_length: bool = False,
+    length_bucketing: bool = False,
+    length_bucket_boundaries_sec: Sequence[float] | None = None,
+    duration_index_dir: str | Path | None = None,
     shuffle: bool = True,
     num_workers: int = 4,
     pin_memory: bool = True,
@@ -180,20 +194,46 @@ def create_pair_dataloader(
         sources = [build_clean_source(spec, **common) for spec in clean_sources]
         if samples_per_epoch is None:
             samples_per_epoch = sum(len(source) for source in sources)
-        dataset = HeterogeneousCleanDataset(sources, samples_per_epoch=samples_per_epoch)
+        max_seconds = float(sample_size) / float(sample_rate) if sample_rate else None
+        dataset = HeterogeneousCleanDataset(
+            sources,
+            samples_per_epoch=samples_per_epoch,
+            length_bucketing=bool(length_bucketing),
+            length_bucket_boundaries_sec=length_bucket_boundaries_sec,
+            duration_index_dir=duration_index_dir,
+            max_seconds=max_seconds,
+        )
+        batch_sampler = None
+        if length_bucketing:
+            if not variable_length:
+                raise ValueError("length_bucketing requires variable_length=True")
+            num_batches = int(samples_per_epoch) // int(batch_size)
+            if drop_last:
+                if num_batches <= 0:
+                    raise ValueError("samples_per_epoch too small for batch_size with length_bucketing")
+            else:
+                num_batches = max(1, (int(samples_per_epoch) + int(batch_size) - 1) // int(batch_size))
+            batch_sampler = LengthBucketBatchSampler(
+                num_batches=num_batches,
+                batch_size=batch_size,
+                bucket_weights=dataset.bucket_weights,
+            )
         return _make_dataloader(
             dataset,
             batch_size=batch_size,
-            shuffle=shuffle,
+            shuffle=False if batch_sampler is not None else shuffle,
             num_workers=num_workers,
             pin_memory=pin_memory,
             drop_last=drop_last,
             collate_fn=collate_fn,
             prefetch_factor=prefetch_factor,
+            batch_sampler=batch_sampler,
         )
 
     if audio_paths is None:
         raise ValueError("create_pair_dataloader requires clean_sources or audio_paths")
+    if length_bucketing:
+        raise ValueError("length_bucketing currently requires clean_sources (heterogeneous mix)")
 
     dataset = AudioFileDataset(
         audio_paths,

@@ -59,6 +59,24 @@ def _build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Train on full utterances up to --seconds (default 30s when enabled via CLI); pad within batch.",
     )
+    data.add_argument(
+        "--length-bucketing",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="With --variable-length, sample each batch from one duration bucket (requires duration_index_dir).",
+    )
+    data.add_argument(
+        "--length-bucket-boundaries-sec",
+        type=float,
+        nargs="*",
+        default=None,
+        help="Bucket edges in seconds, e.g. 3 10 20 30. Top edge should match --seconds.",
+    )
+    data.add_argument(
+        "--duration-index-dir",
+        default="configs/duration_index",
+        help="Directory of <source>.durations.json from scripts/scan_utterance_durations.py.",
+    )
     data.add_argument("--audio-channels", type=int, default=1, choices=(1, 2))
     data.add_argument("--batch-size", type=int, default=2)
     data.add_argument("--num-workers", type=int, default=4)
@@ -339,6 +357,8 @@ def parse_args() -> argparse.Namespace:
     if args.variable_length and "--variable-length" in sys.argv and "--seconds" not in sys.argv:
         # CLI switch alone: use 30s max unless the user also passed --seconds.
         args.seconds = 30.0
+    if args.length_bucketing and not args.variable_length:
+        parser.error("--length-bucketing requires --variable-length")
     if not args.clean_audio and not args.clean_sources:
         parser.error("missing required clean data: provide --clean-audio or clean_sources via --data-config/--config.")
     backend = str(getattr(args, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
@@ -607,6 +627,9 @@ def build_run_metadata(
             "codec_sample_rate": args.codec_sample_rate,
             "seconds": args.seconds,
             "variable_length": bool(getattr(args, "variable_length", False)),
+            "length_bucketing": bool(getattr(args, "length_bucketing", False)),
+            "length_bucket_boundaries_sec": list(getattr(args, "length_bucket_boundaries_sec", None) or []),
+            "duration_index_dir": getattr(args, "duration_index_dir", None),
             "sample_size": sample_size,
             "mixed_precision": args.mixed_precision,
             "dtype": args.dtype,
@@ -1218,6 +1241,9 @@ def main() -> None:
         random_crop=not args.no_random_crop,
         normalize=not args.no_normalize,
         variable_length=bool(args.variable_length),
+        length_bucketing=bool(args.length_bucketing),
+        length_bucket_boundaries_sec=args.length_bucket_boundaries_sec,
+        duration_index_dir=args.duration_index_dir if args.length_bucketing else None,
         shuffle=True,
         num_workers=args.num_workers,
         pin_memory=(not args.no_pin_memory) and device.type == "cuda",
@@ -1237,6 +1263,13 @@ def main() -> None:
                 f"clean source | {row['name']} type={row['type']} items={row['num_items']:,} "
                 f"weight={row['weight']:.4f} hours={row.get('duration_hours')}"
             )
+            if row.get("bucket_counts") is not None:
+                stage.log(f"clean source buckets | {row['name']} counts={row['bucket_counts']}")
+    if bool(args.length_bucketing) and hasattr(dataloader.dataset, "bucket_boundaries_sec"):
+        stage.log(
+            f"length bucketing | boundaries_sec={dataloader.dataset.bucket_boundaries_sec} "
+            f"bucket_weights={dataloader.dataset.bucket_weights}"
+        )
     stage.log(f"dataloader ready | dataset_items={len(dataloader.dataset):,} batches_per_epoch={len(dataloader):,}")
 
     valid_dataloader = None
@@ -1454,6 +1487,7 @@ def main() -> None:
         f"skipped_rir_files={len(getattr(degrader, 'skipped_rir_files', []))} | "
         f"global_batch={args.batch_size * accelerator.num_processes * args.grad_accum_steps} | "
         f"sample_size={sample_size} | variable_length={bool(args.variable_length)} | "
+        f"length_bucketing={bool(args.length_bucketing)} | "
         f"seconds={args.seconds} | source_sr={args.sample_rate} | codec_sr={args.codec_sample_rate} | "
         f"condition={args.condition_mode}/{args.semantic_backbone}/{args.fusion_mode} | mask={args.mask_pattern} | "
         f"text_prompt={not args.no_text_prompt} | prompt_alt={args.prompt_alt_prob} | "
