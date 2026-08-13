@@ -1,0 +1,75 @@
+# Variable-length S3Tokenizer + SenSE (max 20s truncate) on English 75% / MLS 25%.
+# Docs: VARIABLE_LENGTH.md
+# Fixed-length S3 baseline: configs/train_s3_sense.yaml
+# WavTokenizer varlen: python train.py --config configs/train_en75_mls25.yaml --variable-length
+
+extends: train_base.yaml
+data_config: data/en75_mls25.yaml
+
+run_name: train_s3_sense_en75+mls25_varlen_packet_lora_24k
+
+variable_length: true
+seconds: 10
+# Lower than fixed-length S3 (batch 12) — long sequences need more memory.
+batch_size: 4
+grad_accum_steps: 2
+
+# Length bucketing (requires configs/duration_index/*.durations.json)
+length_bucketing: true
+length_bucket_boundaries_sec: [3, 6, 10]
+duration_index_dir: configs/duration_index
+
+# Memory / precision
+mixed_precision: bf16
+gradient_checkpointing: false
+
+# Stronger noise + packet loss (stage1-style)
+snr_min: -5.0
+snr_max: 25.0
+packet_loss_prob: 0.10
+packet_loss_rate_min: 0.02
+packet_loss_rate_max: 0.10
+
+audio_backend: s3_sense
+audio_token_rate: 50.0
+audio_codebook_size: 4096
+
+# S3Tokenizer v1 (ONNX) — local SenSE checkout defaults
+s3tokenizer_model_name: speech_tokenizer_v1
+s3tokenizer_download_root: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/src/S3Tokenizer/s3tokenizer/ckpts
+
+# SenSE CFM / BigVGAN paths (used when sense_load_decoder=true at inference)
+sense_root: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE
+sense_fm_config: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/ckpts/SenSE_Base/SenSE_CFM_Base.yaml
+sense_fm_ckpt: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/ckpts/SenSE_Base/SenSE_CFM.safetensors
+sense_vocoder_path: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x
+sense_nfe_step: 8
+sense_cfg_strength: 0.5
+sense_sway_sampling_coef: -1.0
+sense_seed: 0
+sense_match_rms: true
+# Training does not need CFM; train.py forces sense_load_decoder=false.
+sense_load_decoder: false
+
+# ~same wall-time spans as WavTokenizer 5–50 @ 75 Hz → ~3–33 @ 50 Hz
+span_mask_min: 3
+span_mask_max: 33
+condition_rate_hz: 50.0
+
+fusion_hidden_size: 1024
+fusion_num_layers: 12
+fusion_num_heads: 4
+fusion_ffn_size: 4096
+
+wandb_tags:
+  - train
+  - varlen
+  - bucket
+  - packet_loss
+  - sr_gate
+  - s3_sense
+  - en+mls
+  - lora
+  - 24k
+  - bf16
+  - grad_ckpt

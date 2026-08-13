@@ -120,16 +120,31 @@ class AudioDegrader:
         self.reverb_loudness_gain_max = max(1.0, float(reverb_loudness_gain_max))
         self._validate_config()
 
-    def __call__(self, clean: torch.Tensor, return_info: bool = False):
-        return self.degrade(clean, return_info=return_info)
+    def __call__(
+        self,
+        clean: torch.Tensor,
+        return_info: bool = False,
+        original_sample_rate: int | None = None,
+    ):
+        return self.degrade(clean, return_info=return_info, original_sample_rate=original_sample_rate)
 
-    def degrade(self, clean: torch.Tensor, return_info: bool = False):
+    def degrade(
+        self,
+        clean: torch.Tensor,
+        return_info: bool = False,
+        original_sample_rate: int | None = None,
+    ):
         if clean.ndim != 2:
             raise ValueError(f"Expected clean audio shaped [channels, samples], got {tuple(clean.shape)}")
 
         degraded = clean.detach().clone().to(torch.float32)
-        info: dict[str, object] = {"applied": []}
-        selected = self._sample_effects()
+        bandwidth_ok = original_sample_rate is None or int(original_sample_rate) >= int(self.sample_rate)
+        info: dict[str, object] = {
+            "applied": [],
+            "sr_bandwidth_degrade_allowed": bool(bandwidth_ok),
+            "original_sample_rate": None if original_sample_rate is None else int(original_sample_rate),
+        }
+        selected = self._sample_effects(allow_bandwidth_degrade=bandwidth_ok)
 
         if "dynamic_eq" in selected:
             degraded, eq_info = self._apply_dynamic_eq(degraded)
@@ -238,7 +253,7 @@ class AudioDegrader:
         if self.codec_prob > 0 and not self.codec_profiles:
             raise ValueError("codec_profiles cannot be empty when codec_prob > 0")
 
-    def _sample_effects(self) -> set[str]:
+    def _sample_effects(self, *, allow_bandwidth_degrade: bool = True) -> set[str]:
         candidates = []
         effects = (
             ("dynamic_eq", self.dynamic_eq_prob, True),
@@ -246,8 +261,8 @@ class AudioDegrader:
             ("noise", self.noise_prob, bool(self.noise_pool)),
             ("microphone", self.microphone_prob, bool(self.microphone_lowpass_cutoffs)),
             ("clip", self.clip_prob, True),
-            ("lowpass", self.lowpass_prob, bool(self.lowpass_cutoffs)),
-            ("downsample", self.downsample_prob, bool(self.downsample_rates)),
+            ("lowpass", self.lowpass_prob, bool(self.lowpass_cutoffs) and allow_bandwidth_degrade),
+            ("downsample", self.downsample_prob, bool(self.downsample_rates) and allow_bandwidth_degrade),
             ("codec", self.codec_prob, bool(self.codec_profiles)),
             ("packet_loss", self.packet_loss_prob, True),
         )

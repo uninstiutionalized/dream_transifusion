@@ -1,7 +1,7 @@
 # Dream-GSR：基于 Dream 的语音修复/增强工程
 
 > 更新于 2026-08-05，反映 /root 服务器上的当前工作状态。仓库内其他文档（如
-> MODEL_DOWNLOADS.md）若与本文件或实际 configs 不一致，以本文件、
+> MODEL_DOWNLOADS.md、VARIABLE_LENGTH.md）若与本文件或实际 configs 不一致，以本文件、
 > configs/*.yaml 与 runs/*/run_metadata.json 为准。
 
 ## 1. 项目简介
@@ -147,6 +147,10 @@ configs/ 下当前存在的配置：
 | train_native_audio_dlm.yaml | native 144M scratch，数据/退化/codec 与 plus 一致，无文本 prompt |
 | train_native_audio_dlm_continue.yaml | extends native：大 batch 续训 |
 | train_5090_fast.yaml | 早期快速基线：Base-7B + wavlm-base-plus + gated_mlp 75 Hz，用于早期评测/RTF benchmark |
+| train_varlen_s3_sense_packet.yaml | S3 变长+分桶+packet loss+更宽 SNR；见 [VARIABLE_LENGTH.md](VARIABLE_LENGTH.md) |
+| train_en75_mls25.yaml / train_s3_sense.yaml | 当前主实验：en75+mls25；WavTokenizer / S3；可加 `--variable-length` 开变长 |
+
+变长训练开关与注意点见 **[VARIABLE_LENGTH.md](VARIABLE_LENGTH.md)**（默认仍是固定秒数裁剪）。
 
 plus 主模型参数实测（run_metadata.json / parameter_summary.json）：
 

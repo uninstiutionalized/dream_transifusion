@@ -126,6 +126,42 @@ def test_new_effects_receive_specific_prompts():
         assert metadata["prompt"]
 
 
+def test_bandwidth_degrades_skipped_when_original_sr_below_train_rate():
+    clean = _speech(sample_rate=24000, seconds=0.2)
+    degrader = _degrader(
+        sample_rate=24000,
+        lowpass_prob=1.0,
+        downsample_prob=1.0,
+        clip_prob=1.0,
+    )
+    for seed in range(20):
+        random.seed(seed)
+        _, info = degrader(clean, return_info=True, original_sample_rate=16000)
+        assert info["sr_bandwidth_degrade_allowed"] is False
+        assert "lowpass" not in info["applied"]
+        assert "downsample" not in info["applied"]
+        assert info["applied"] == ["clip"]
+
+
+def test_bandwidth_degrades_allowed_when_original_sr_native_or_higher():
+    clean = _speech(sample_rate=24000, seconds=0.2)
+    degrader = _degrader(
+        sample_rate=24000,
+        lowpass_prob=1.0,
+        downsample_prob=0.0,
+        clip_prob=0.0,
+    )
+    random.seed(0)
+    _, info_native = degrader(clean, return_info=True, original_sample_rate=24000)
+    assert info_native["sr_bandwidth_degrade_allowed"] is True
+    assert info_native["applied"] == ["lowpass"]
+
+    random.seed(0)
+    _, info_high = degrader(clean, return_info=True, original_sample_rate=48000)
+    assert info_high["sr_bandwidth_degrade_allowed"] is True
+    assert info_high["applied"] == ["lowpass"]
+
+
 def test_combined_new_effects_use_multi_prompt():
     sampler = DegradationPromptSampler(
         prompt_dropout=0.0,

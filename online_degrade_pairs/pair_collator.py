@@ -47,11 +47,21 @@ class PairCollator:
 
         for sample in samples:
             clean = sample["clean"]
-            degraded, degrade_info = self.degrader(clean, return_info=True)
+            metadata = sample.get("metadata", {}) or {}
+            original_sr = metadata.get("original_sample_rate")
+            try:
+                original_sr_int = int(original_sr) if original_sr is not None else None
+            except (TypeError, ValueError):
+                original_sr_int = None
+            degraded, degrade_info = self.degrader(
+                clean,
+                return_info=True,
+                original_sample_rate=original_sr_int,
+            )
 
             clean_items.append(clean)
             degraded_items.append(degraded)
-            metadata_items.append(sample.get("metadata", {}))
+            metadata_items.append(metadata)
             degrade_info_items.append(degrade_info)
             if self.prompt_sampler is not None:
                 prompt_sample = self.prompt_sampler.sample(degrade_info, return_metadata=True)
