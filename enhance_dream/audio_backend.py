@@ -33,6 +33,30 @@ class TargetTokenizer(Protocol):
     def encode_wav(self, wav: torch.Tensor) -> torch.LongTensor:
         """Encode mono waveform ``[B, T]`` (or ``[T]``) to codes ``[B, L]``."""
 
+    def encode_wav_with_lengths(
+        self,
+        wav: torch.Tensor,
+        *,
+        sample_rate: int | None = None,
+        valid_lengths: torch.LongTensor | None = None,
+    ) -> tuple[torch.LongTensor, torch.LongTensor]:
+        """Encode to ``codes [B, L]`` and ``code_lengths [B]`` (padding excluded)."""
+
+
+def wav_lengths_to_code_lengths(
+    valid_lengths: torch.Tensor,
+    *,
+    sample_rate: int,
+    token_rate: float,
+    max_length: int | None = None,
+) -> torch.LongTensor:
+    """Map waveform sample counts to codec token counts via ceil(hop) division."""
+    hop = max(1, int(round(float(sample_rate) / float(token_rate))))
+    code_lengths = (valid_lengths.long() + hop - 1) // hop
+    code_lengths = torch.clamp(code_lengths, min=1)
+    if max_length is not None:
+        code_lengths = torch.clamp(code_lengths, max=int(max_length))
+    return code_lengths.long()
 
 @runtime_checkable
 class WaveformDecoder(Protocol):
@@ -99,6 +123,31 @@ class WavTokenizerTargetAdapter:
     def encode_wav(self, wav: torch.Tensor) -> torch.LongTensor:
         return self._codec.encode_wav(wav)
 
+    def encode_wav_with_lengths(
+        self,
+        wav: torch.Tensor,
+        *,
+        sample_rate: int | None = None,
+        valid_lengths: torch.LongTensor | None = None,
+    ) -> tuple[torch.LongTensor, torch.LongTensor]:
+        del sample_rate  # WavTokenizer expects audio already at self.sample_rate
+        codes = self.encode_wav(wav)
+        batch_size, max_len = codes.shape
+        if valid_lengths is None:
+            code_lengths = torch.full(
+                (batch_size,),
+                max_len,
+                dtype=torch.long,
+                device=codes.device,
+            )
+        else:
+            code_lengths = wav_lengths_to_code_lengths(
+                valid_lengths.to(device=codes.device),
+                sample_rate=self.sample_rate,
+                token_rate=self.token_rate,
+                max_length=max_len,
+            )
+        return codes, code_lengths
 
 class WavTokenizerDecoderAdapter:
     """WaveformDecoder view over an existing ``WavTokenizerCodec``."""

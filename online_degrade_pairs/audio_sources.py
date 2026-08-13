@@ -84,6 +84,7 @@ class FileListSource:
         audio_channels: int = 1,
         random_crop: bool = True,
         normalize: bool = True,
+        variable_length: bool = False,
         language: str | None = None,
     ) -> None:
         if float(weight) <= 0:
@@ -96,6 +97,7 @@ class FileListSource:
         self.audio_channels = audio_channels
         self.random_crop = random_crop
         self.normalize = normalize
+        self.variable_length = bool(variable_length)
         self.manifest = load_filelist_manifest(filelist)
         self.filelist_path = str(Path(filelist).expanduser())
         self.duration_hours = self.manifest.duration_hours
@@ -118,6 +120,7 @@ class FileListSource:
             sample_size=self.sample_size,
             sample_rate=self.sample_rate,
             random_crop=self.random_crop,
+            variable_length=self.variable_length,
         )
         metadata = {
             **audio_metadata,
@@ -146,6 +149,7 @@ class FilesSource:
         audio_channels: int = 1,
         random_crop: bool = True,
         normalize: bool = True,
+        variable_length: bool = False,
         language: str | None = None,
         exts: Sequence[str] = DEFAULT_AUDIO_EXTS,
         min_file_bytes: int = 1024,
@@ -160,6 +164,7 @@ class FilesSource:
         self.audio_channels = audio_channels
         self.random_crop = random_crop
         self.normalize = normalize
+        self.variable_length = bool(variable_length)
         scanned = scan_audio_files(paths, exts=exts)
         self.files = [path for path in scanned if path.stat().st_size >= min_file_bytes]
         if not self.files:
@@ -185,6 +190,7 @@ class FilesSource:
             sample_size=self.sample_size,
             sample_rate=self.sample_rate,
             random_crop=self.random_crop,
+            variable_length=self.variable_length,
         )
         metadata = {
             **audio_metadata,
@@ -212,6 +218,7 @@ class HFDatasetSource:
         audio_channels: int = 1,
         random_crop: bool = True,
         normalize: bool = True,
+        variable_length: bool = False,
         language: str | None = None,
         audio_column: str = "audio",
         cache_dir: str | None = None,
@@ -228,6 +235,7 @@ class HFDatasetSource:
         self.audio_channels = audio_channels
         self.random_crop = random_crop
         self.normalize = normalize
+        self.variable_length = bool(variable_length)
         self.paths = [str(Path(p).expanduser()) for p in paths]
         self.audio_column = audio_column
         self.cache_dir = cache_dir
@@ -292,11 +300,13 @@ class HFDatasetSource:
             sample_size=self.sample_size,
             sample_rate=self.sample_rate,
             random_crop=self.random_crop,
+            variable_length=self.variable_length,
         )
         metadata = {
             **audio_metadata,
             **crop_meta,
             "path": path,
+            "utterance_id": str(row.get("id") or path),
             "source_name": self.name,
             "source_type": self.source_type,
             "language": self.language,

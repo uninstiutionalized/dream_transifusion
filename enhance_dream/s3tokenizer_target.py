@@ -104,6 +104,7 @@ class S3TokenizerTarget:
         wav: torch.Tensor,
         *,
         sample_rate: int | None = None,
+        valid_lengths: torch.LongTensor | None = None,
     ) -> tuple[torch.LongTensor, torch.LongTensor]:
         """
         Encode waveforms to S3 codes.
@@ -112,6 +113,7 @@ class S3TokenizerTarget:
             wav: ``[B, T]`` (or ``[T]`` / ``[B, C, T]``) at ``sample_rate``
                 (defaults to ``self.sample_rate``, typically 24 kHz).
             sample_rate: optional override of the input waveform rate.
+            valid_lengths: optional ``[B]`` valid sample counts before right-padding.
 
         Returns:
             codes: ``[B, L]`` int64 in ``[0, codebook_size)``
@@ -121,10 +123,20 @@ class S3TokenizerTarget:
 
         source_rate = int(self.sample_rate if sample_rate is None else sample_rate)
         wav = self._to_mono_batch(wav)
+        input_samples = int(wav.shape[-1])
         wav = self._resample_to_encoder_rate(wav, source_rate)
 
+        row_limits = None
+        if valid_lengths is not None:
+            scaled = valid_lengths.to(device=wav.device, dtype=torch.float32)
+            if input_samples > 0 and wav.shape[-1] != input_samples:
+                scaled = scaled * float(wav.shape[-1]) / float(input_samples)
+            row_limits = torch.clamp(scaled.round().long(), min=1, max=wav.shape[-1])
+
         mels = []
-        for row in wav:
+        for index, row in enumerate(wav):
+            if row_limits is not None:
+                row = row[: int(row_limits[index])]
             mel = s3tokenizer.log_mel_spectrogram(row, device=self.device)
             if mel.dim() != 2 or mel.shape[0] != 128:
                 raise ValueError(f"Unexpected S3 mel shape: {tuple(mel.shape)}")
@@ -149,7 +161,6 @@ class S3TokenizerTarget:
             raise ValueError(f"Invalid S3 code lengths: {code_lens.tolist()}")
 
         return codes, code_lens
-
     @torch.no_grad()
     def encode_wav(
         self,

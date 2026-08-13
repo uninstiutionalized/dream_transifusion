@@ -75,6 +75,7 @@ def sample_token_mask(
     span_min: int = 5,
     span_max: int = 50,
     device: torch.device | None = None,
+    lengths: torch.Tensor | None = None,
 ) -> torch.BoolTensor:
     if pattern not in {"random", "span", "mixed"}:
         raise ValueError(f"Unknown mask pattern: {pattern}")
@@ -83,24 +84,32 @@ def sample_token_mask(
 
     device = device or torch.device("cpu")
     ratio = max(0.0, min(1.0, float(mask_ratio)))
-    num_mask = max(1, min(length, int(round(length * ratio))))
 
     masks = []
-    for _ in range(batch_size):
+    for index in range(batch_size):
+        valid_len = int(lengths[index].item()) if lengths is not None else length
+        valid_len = max(1, min(valid_len, length))
+        num_mask = max(1, min(valid_len, int(round(valid_len * ratio))))
+
         item_pattern = pattern
         if pattern == "mixed":
             item_pattern = "span" if random.random() < 0.5 else "random"
 
         if item_pattern == "random":
-            mask = _sample_random_mask(length, num_mask, device)
+            valid_mask = _sample_random_mask(valid_len, num_mask, device)
         else:
-            mask = _sample_span_mask(
-                length=length,
+            valid_mask = _sample_span_mask(
+                length=valid_len,
                 num_mask=num_mask,
                 device=device,
                 span_min=span_min,
                 span_max=span_max,
             )
-        masks.append(mask)
+        if valid_len == length:
+            masks.append(valid_mask)
+        else:
+            row = torch.zeros(length, dtype=torch.bool, device=device)
+            row[:valid_len] = valid_mask
+            masks.append(row)
 
     return torch.stack(masks, dim=0)

@@ -139,17 +139,24 @@ def pad_crop(
     sample_size: int,
     sample_rate: int,
     random_crop: bool = True,
+    variable_length: bool = False,
 ) -> tuple[torch.Tensor, dict]:
     channels, num_samples = audio.shape
+    truncated = num_samples > sample_size
     max_offset = max(0, num_samples - sample_size)
     offset = random.randint(0, max_offset) if random_crop and max_offset > 0 else 0
-
-    chunk = audio.new_zeros(channels, sample_size)
     end = min(num_samples, offset + sample_size)
     copied = max(0, end - offset)
-    chunk[:, :copied] = audio[:, offset:end]
 
-    padding_mask = audio.new_zeros(sample_size)
+    if variable_length and not truncated:
+        chunk = audio.clone()
+        copied = num_samples
+        offset = 0
+    else:
+        chunk = audio.new_zeros(channels, sample_size)
+        chunk[:, :copied] = audio[:, offset:end]
+
+    padding_mask = audio.new_zeros(chunk.shape[-1])
     padding_mask[:copied] = 1
 
     full_length = max_offset + sample_size
@@ -160,6 +167,8 @@ def pad_crop(
         "t_start": offset / full_length if full_length else 0.0,
         "t_end": (offset + sample_size) / full_length if full_length else 1.0,
         "padding_mask": padding_mask,
+        "valid_length": int(copied),
+        "truncated": bool(truncated),
     }
     return chunk, metadata
 
@@ -175,6 +184,7 @@ class AudioFileDataset(Dataset):
         audio_channels: int = 1,
         random_crop: bool = True,
         normalize: bool = True,
+        variable_length: bool = False,
         exts: Iterable[str] = DEFAULT_AUDIO_EXTS,
         min_file_bytes: int = 1024,
     ) -> None:
@@ -189,6 +199,7 @@ class AudioFileDataset(Dataset):
         self.audio_channels = audio_channels
         self.random_crop = random_crop
         self.normalize = normalize
+        self.variable_length = bool(variable_length)
         self.max_load_attempts = min(64, max(1, len(self.files)))
 
     def __len__(self) -> int:
@@ -255,6 +266,7 @@ class AudioFileDataset(Dataset):
             sample_size=self.sample_size,
             sample_rate=self.sample_rate,
             random_crop=self.random_crop,
+            variable_length=self.variable_length,
         )
         metadata.update(audio_metadata)
         metadata["path"] = str(path)

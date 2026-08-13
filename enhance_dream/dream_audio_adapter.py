@@ -423,26 +423,68 @@ class DreamAudioEnhancer(nn.Module):
         source_audio: torch.Tensor,
         sample_rate: int,
         target_len: int,
+        valid_lengths: torch.LongTensor | None = None,
+        code_lengths: torch.LongTensor | None = None,
     ) -> torch.Tensor:
+        embeds, _ = self._encode_condition_with_mask(
+            source_audio,
+            sample_rate=sample_rate,
+            target_len=target_len,
+            valid_lengths=valid_lengths,
+            code_lengths=code_lengths,
+        )
+        return embeds
+
+    def _encode_condition_with_mask(
+        self,
+        source_audio: torch.Tensor,
+        sample_rate: int,
+        target_len: int,
+        valid_lengths: torch.LongTensor | None = None,
+        code_lengths: torch.LongTensor | None = None,
+    ) -> tuple[torch.Tensor, torch.BoolTensor | None]:
         """
         Encode degraded/source audio into Dream condition prefix embeddings.
 
-        Args:
-            source_audio: [B, T] or [B, C, T] waveform.
-            sample_rate: sample rate of source_audio.
-            target_len: clean WavTokenizer target length.
-
         Returns:
-            condition_embeds: [B, condition_len, dream_hidden_size]. The condition length can
-            differ from the clean target token length when condition_time_mode is not "target".
+            condition_embeds: [B, condition_len, dream_hidden_size]
+            condition_mask: [B, condition_len] bool valid mask, or None when fixed-length
         """
-        condition_embeds = self.condition_encoder(
-            source_audio.to(device=self.device),
-            sample_rate=sample_rate,
-            target_len=target_len,
-        )
-        return condition_embeds.to(device=self.device, dtype=self.dream_embed_dtype)
+        audio = source_audio.to(device=self.device)
+        if valid_lengths is None:
+            embeds = self.condition_encoder(
+                audio,
+                sample_rate=sample_rate,
+                target_len=target_len,
+            )
+            embeds = embeds.to(device=self.device, dtype=self.dream_embed_dtype)
+            return embeds, None
 
+        if audio.dim() == 3:
+            mono = audio.mean(dim=1)
+        else:
+            mono = audio
+        batch_size = mono.shape[0]
+        lengths = valid_lengths.to(device=mono.device, dtype=torch.long)
+        pieces: list[torch.Tensor] = []
+        for index in range(batch_size):
+            sample_target = int(code_lengths[index]) if code_lengths is not None else target_len
+            piece = self.condition_encoder(
+                mono[index : index + 1, : int(lengths[index])],
+                sample_rate=sample_rate,
+                target_len=max(1, sample_target),
+            )
+            pieces.append(piece)
+        max_len = max(int(piece.shape[1]) for piece in pieces)
+        hidden = int(pieces[0].shape[-1])
+        embeds = pieces[0].new_zeros(batch_size, max_len, hidden)
+        mask = torch.zeros(batch_size, max_len, dtype=torch.bool, device=pieces[0].device)
+        for index, piece in enumerate(pieces):
+            length = int(piece.shape[1])
+            embeds[index, :length] = piece[0]
+            mask[index, :length] = True
+        embeds = embeds.to(device=self.device, dtype=self.dream_embed_dtype)
+        return embeds, mask.to(device=self.device)
     def encode_source_audio(self, source_audio: torch.Tensor, sample_rate: int) -> torch.Tensor:
         raise RuntimeError("encode_source_audio was replaced by encode_condition(source_audio, sample_rate, target_len)")
 
@@ -456,6 +498,8 @@ class DreamAudioEnhancer(nn.Module):
         mask_pattern: str = "mixed",
         span_mask_min: int = 5,
         span_mask_max: int = 50,
+        code_lengths: torch.LongTensor | None = None,
+        valid_lengths: torch.LongTensor | None = None,
     ) -> PackedBatch:
         """
         Args:
@@ -465,6 +509,8 @@ class DreamAudioEnhancer(nn.Module):
             prompts: optional text restoration instructions
             mask_ratio: masking ratio for clean target tokens
             mask_pattern: random, span, or mixed
+            code_lengths: optional [B] valid target code counts
+            valid_lengths: optional [B] valid waveform sample counts
 
         Returns:
             inputs_embeds / labels for masked-token prediction
@@ -472,17 +518,28 @@ class DreamAudioEnhancer(nn.Module):
         assert clean_codes.dim() == 2
 
         B, Lt = clean_codes.shape
+        if code_lengths is not None:
+            code_lengths = code_lengths.to(device=self.device, dtype=torch.long)
+            code_lengths = torch.clamp(code_lengths, min=1, max=Lt)
 
-        condition_embeds = self.encode_condition(
+        condition_embeds, condition_mask = self._encode_condition_with_mask(
             source_audio,
             sample_rate=source_sample_rate,
             target_len=Lt,
+            valid_lengths=valid_lengths,
+            code_lengths=code_lengths,
         )
         if condition_embeds.shape[0] != B:
             raise ValueError(
                 f"Batch mismatch between source_audio ({condition_embeds.shape[0]}) and clean_codes ({B})"
             )
         Ls = condition_embeds.shape[1]
+        if condition_mask is None:
+            condition_mask = torch.ones((B, Ls), dtype=torch.bool, device=self.device)
+        elif condition_mask.shape != (B, Ls):
+            raise ValueError(
+                f"condition_mask shape {tuple(condition_mask.shape)} != {(B, Ls)}"
+            )
 
         clean_codes = clean_codes.to(device=self.device, dtype=torch.long)
         tgt_lm = self.audio_codes_to_lm_ids(clean_codes)
@@ -504,7 +561,11 @@ class DreamAudioEnhancer(nn.Module):
             span_min=span_mask_min,
             span_max=span_mask_max,
             device=self.device,
+            lengths=code_lengths,
         )
+        if code_lengths is not None:
+            token_valid = torch.arange(Lt, device=self.device).unsqueeze(0) < code_lengths.unsqueeze(1)
+            target_mask = target_mask & token_valid
         corrupted_tgt = tgt_lm.to(self.device).clone()
         corrupted_tgt[target_mask] = self.mask_token_id
         target_embeds = self._embed_ids(corrupted_tgt)
@@ -552,13 +613,23 @@ class DreamAudioEnhancer(nn.Module):
         label_span[target_mask] = clean_codes[target_mask]
         target_mask_full[:, tgt_offset:tgt_offset + Lt] = target_mask
 
+        ones = torch.ones((B, 1), dtype=torch.bool, device=self.device)
+        if code_lengths is None:
+            target_attention = torch.ones((B, Lt), dtype=torch.bool, device=self.device)
+        else:
+            target_attention = torch.arange(Lt, device=self.device).unsqueeze(0) < code_lengths.unsqueeze(1)
         attention_mask = torch.cat(
             [
-                torch.ones((B, task.shape[1]), dtype=torch.bool, device=self.device),
-                torch.ones((B, text_start.shape[1]), dtype=torch.bool, device=self.device),
+                ones.expand(B, task.shape[1]),
+                ones.expand(B, text_start.shape[1]),
                 prompt_attention,
-                torch.ones((B, text_end.shape[1]), dtype=torch.bool, device=self.device),
-                torch.ones((B, cond_start.shape[1] + Ls + cond_end.shape[1] + tgt_start.shape[1] + Lt + tgt_end.shape[1]), dtype=torch.bool, device=self.device),
+                ones.expand(B, text_end.shape[1]),
+                ones.expand(B, cond_start.shape[1]),
+                condition_mask,
+                ones.expand(B, cond_end.shape[1]),
+                ones.expand(B, tgt_start.shape[1]),
+                target_attention,
+                ones.expand(B, tgt_end.shape[1]),
             ],
             dim=1,
         )
@@ -586,6 +657,8 @@ class DreamAudioEnhancer(nn.Module):
         mask_pattern: str = "mixed",
         span_mask_min: int = 5,
         span_mask_max: int = 50,
+        code_lengths: torch.LongTensor | None = None,
+        valid_lengths: torch.LongTensor | None = None,
         inputs_embeds: torch.Tensor | None = None,
         attention_mask: torch.BoolTensor | None = None,
         position_ids: torch.LongTensor | None = None,
@@ -609,6 +682,8 @@ class DreamAudioEnhancer(nn.Module):
             mask_pattern=mask_pattern,
             span_mask_min=span_mask_min,
             span_mask_max=span_mask_max,
+            code_lengths=code_lengths,
+            valid_lengths=valid_lengths,
         )
 
     def forward_loss(
@@ -621,6 +696,8 @@ class DreamAudioEnhancer(nn.Module):
         mask_pattern: str = "mixed",
         span_mask_min: int = 5,
         span_mask_max: int = 50,
+        code_lengths: torch.LongTensor | None = None,
+        valid_lengths: torch.LongTensor | None = None,
     ):
         packed = self.pack_training_batch(
             source_audio=source_audio,
@@ -631,6 +708,8 @@ class DreamAudioEnhancer(nn.Module):
             mask_pattern=mask_pattern,
             span_mask_min=span_mask_min,
             span_mask_max=span_mask_max,
+            code_lengths=code_lengths,
+            valid_lengths=valid_lengths,
         )
 
         audio_logits, _ = self.forward_audio_logits(

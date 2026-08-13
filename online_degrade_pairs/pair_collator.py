@@ -10,6 +10,17 @@ from .audio_sources import HeterogeneousCleanDataset, build_clean_source
 from .prompt_sampler import DegradationPromptSampler
 
 
+def _pad_waveforms(items: Sequence[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
+    """Right-pad [C, T_i] waveforms to batch-max T. Returns [B, C, T], valid_lengths [B]."""
+    lengths = torch.tensor([int(item.shape[-1]) for item in items], dtype=torch.long)
+    max_len = int(lengths.max().item()) if lengths.numel() else 0
+    channels = int(items[0].shape[0]) if items else 1
+    batch = items[0].new_zeros(len(items), channels, max_len)
+    for i, item in enumerate(items):
+        batch[i, :, : item.shape[-1]] = item
+    return batch, lengths
+
+
 class PairCollator:
     """Create clean/degraded pairs and optional text restoration prompts."""
 
@@ -18,10 +29,12 @@ class PairCollator:
         degrader: AudioDegrader,
         include_degrade_info: bool = True,
         prompt_sampler: DegradationPromptSampler | None = None,
+        variable_length: bool = False,
     ) -> None:
         self.degrader = degrader
         self.include_degrade_info = include_degrade_info
         self.prompt_sampler = prompt_sampler
+        self.variable_length = bool(variable_length)
 
     def __call__(self, samples: Sequence[dict[str, Any]]) -> dict[str, Any]:
         clean_items = []
@@ -44,11 +57,21 @@ class PairCollator:
                 prompt_items.append(prompt_sample["prompt"])
                 prompt_metadata_items.append(prompt_sample)
 
-        batch = {
-            "clean": torch.stack(clean_items, dim=0),
-            "degraded": torch.stack(degraded_items, dim=0),
-            "metadata": metadata_items,
-        }
+        if self.variable_length:
+            clean_batch, valid_lengths = _pad_waveforms(clean_items)
+            degraded_batch, _ = _pad_waveforms(degraded_items)
+            batch = {
+                "clean": clean_batch,
+                "degraded": degraded_batch,
+                "valid_lengths": valid_lengths,
+                "metadata": metadata_items,
+            }
+        else:
+            batch = {
+                "clean": torch.stack(clean_items, dim=0),
+                "degraded": torch.stack(degraded_items, dim=0),
+                "metadata": metadata_items,
+            }
 
         if self.include_degrade_info:
             batch["degrade_info"] = degrade_info_items
@@ -118,6 +141,7 @@ def create_pair_dataloader(
     audio_channels: int = 1,
     random_crop: bool = True,
     normalize: bool = True,
+    variable_length: bool = False,
     shuffle: bool = True,
     num_workers: int = 4,
     pin_memory: bool = True,
@@ -138,13 +162,18 @@ def create_pair_dataloader(
         prompt_professional_prob,
         prompt_scene_prob,
     )
-    collate_fn = PairCollator(degrader, prompt_sampler=prompt_sampler)
+    collate_fn = PairCollator(
+        degrader,
+        prompt_sampler=prompt_sampler,
+        variable_length=variable_length,
+    )
     common = dict(
         sample_rate=sample_rate,
         sample_size=sample_size,
         audio_channels=audio_channels,
         random_crop=random_crop,
         normalize=normalize,
+        variable_length=variable_length,
     )
 
     if clean_sources:
@@ -152,7 +181,6 @@ def create_pair_dataloader(
         if samples_per_epoch is None:
             samples_per_epoch = sum(len(source) for source in sources)
         dataset = HeterogeneousCleanDataset(sources, samples_per_epoch=samples_per_epoch)
-        # Mixture already randomizes content; keep shuffle for epoch reordering of draw tickets.
         return _make_dataloader(
             dataset,
             batch_size=batch_size,
@@ -174,6 +202,7 @@ def create_pair_dataloader(
         audio_channels=audio_channels,
         random_crop=random_crop,
         normalize=normalize,
+        variable_length=variable_length,
     )
     return _make_dataloader(
         dataset,

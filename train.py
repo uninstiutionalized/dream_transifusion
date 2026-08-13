@@ -47,7 +47,18 @@ def _build_parser() -> argparse.ArgumentParser:
     data.add_argument("--samples-per-epoch", type=int, default=None, help="Draw tickets per epoch for weighted clean mixture.")
     data.add_argument("--sample-rate", type=int, default=24000, help="Source/condition sample rate used by the dataloader, degrader, and Mel encoder (prefer matching codec_sample_rate).")
     data.add_argument("--codec-sample-rate", type=int, default=24000, help="WavTokenizer target sample rate for clean code extraction.")
-    data.add_argument("--seconds", type=float, default=4.0, help="Training crop duration in seconds.")
+    data.add_argument(
+        "--seconds",
+        type=float,
+        default=4.0,
+        help="Fixed crop seconds, or max utterance seconds when --variable-length is set (default max 30).",
+    )
+    data.add_argument(
+        "--variable-length",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Train on full utterances up to --seconds (default 30s when enabled via CLI); pad within batch.",
+    )
     data.add_argument("--audio-channels", type=int, default=1, choices=(1, 2))
     data.add_argument("--batch-size", type=int, default=2)
     data.add_argument("--num-workers", type=int, default=4)
@@ -325,6 +336,9 @@ def parse_args() -> argparse.Namespace:
         parser.set_defaults(**config_defaults)
 
     args = parser.parse_args()
+    if args.variable_length and "--variable-length" in sys.argv and "--seconds" not in sys.argv:
+        # CLI switch alone: use 30s max unless the user also passed --seconds.
+        args.seconds = 30.0
     if not args.clean_audio and not args.clean_sources:
         parser.error("missing required clean data: provide --clean-audio or clean_sources via --data-config/--config.")
     backend = str(getattr(args, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
@@ -592,6 +606,7 @@ def build_run_metadata(
             "sample_rate": args.sample_rate,
             "codec_sample_rate": args.codec_sample_rate,
             "seconds": args.seconds,
+            "variable_length": bool(getattr(args, "variable_length", False)),
             "sample_size": sample_size,
             "mixed_precision": args.mixed_precision,
             "dtype": args.dtype,
@@ -686,14 +701,36 @@ def compute_loss_and_metrics(
 
     clean_source_audio = make_wave_batch(batch["clean"], codec.device)
     degraded_source_audio = make_wave_batch(batch["degraded"], device)
+    source_valid_lengths = batch.get("valid_lengths")
+    if source_valid_lengths is not None:
+        source_valid_lengths = source_valid_lengths.to(device=codec.device, dtype=torch.long)
 
+    codec_valid_lengths = source_valid_lengths
     if source_sample_rate != codec.sample_rate:
         clean_codec_audio = AF.resample(clean_source_audio, source_sample_rate, codec.sample_rate)
+        if source_valid_lengths is not None:
+            codec_valid_lengths = torch.clamp(
+                (
+                    source_valid_lengths.float()
+                    * float(codec.sample_rate)
+                    / float(source_sample_rate)
+                ).round().long(),
+                min=1,
+                max=clean_codec_audio.shape[-1],
+            )
     else:
         clean_codec_audio = clean_source_audio
 
     with torch.no_grad():
-        clean_codes = codec.encode_wav(clean_codec_audio)
+        if codec_valid_lengths is None:
+            clean_codes = codec.encode_wav(clean_codec_audio)
+            code_lengths = None
+        else:
+            clean_codes, code_lengths = codec.encode_wav_with_lengths(
+                clean_codec_audio,
+                sample_rate=codec.sample_rate,
+                valid_lengths=codec_valid_lengths,
+            )
 
     if random.random() < mask_full_prob:
         mask_ratio = 1.0
@@ -716,6 +753,8 @@ def compute_loss_and_metrics(
         mask_pattern=mask_pattern,
         span_mask_min=span_mask_min,
         span_mask_max=span_mask_max,
+        code_lengths=None if code_lengths is None else code_lengths.to(device),
+        valid_lengths=None if source_valid_lengths is None else source_valid_lengths.to(device),
     )
     metrics = {
         "token_acc": float(diagnostics["token_acc"]),
@@ -727,6 +766,16 @@ def compute_loss_and_metrics(
         "prediction_entropy": float(diagnostics.get("prediction_entropy", float("nan"))),
         "sequence_length": float(diagnostics.get("sequence_length", float("nan"))),
     }
+    if source_valid_lengths is not None:
+        metrics["valid_wav_seconds_mean"] = (
+            float(source_valid_lengths.float().mean().cpu()) / float(max(1, source_sample_rate))
+        )
+        metrics["valid_wav_seconds_max"] = (
+            float(source_valid_lengths.float().max().cpu()) / float(max(1, source_sample_rate))
+        )
+    if code_lengths is not None:
+        metrics["code_length_mean"] = float(code_lengths.float().mean().cpu())
+        metrics["code_length_max"] = float(code_lengths.float().max().cpu())
     sample_losses = [float(value) for value in diagnostics.get("per_sample_loss", [])]
     if sample_losses:
         metrics["ce_full_mask" if mask_ratio >= 1.0 else "ce_partial_mask"] = sum(sample_losses) / len(sample_losses)
@@ -1168,6 +1217,7 @@ def main() -> None:
         audio_channels=args.audio_channels,
         random_crop=not args.no_random_crop,
         normalize=not args.no_normalize,
+        variable_length=bool(args.variable_length),
         shuffle=True,
         num_workers=args.num_workers,
         pin_memory=(not args.no_pin_memory) and device.type == "cuda",
@@ -1231,6 +1281,7 @@ def main() -> None:
             audio_channels=args.audio_channels,
             random_crop=False,
             normalize=not args.no_normalize,
+            variable_length=bool(args.variable_length),
             shuffle=False,
             num_workers=args.valid_num_workers,
             pin_memory=(not args.no_pin_memory) and device.type == "cuda",
@@ -1402,7 +1453,8 @@ def main() -> None:
         f"noise_files={len(degrader.noise_files)} | rir_files={len(degrader.rir_files)} | "
         f"skipped_rir_files={len(getattr(degrader, 'skipped_rir_files', []))} | "
         f"global_batch={args.batch_size * accelerator.num_processes * args.grad_accum_steps} | "
-        f"sample_size={sample_size} | source_sr={args.sample_rate} | codec_sr={args.codec_sample_rate} | "
+        f"sample_size={sample_size} | variable_length={bool(args.variable_length)} | "
+        f"seconds={args.seconds} | source_sr={args.sample_rate} | codec_sr={args.codec_sample_rate} | "
         f"condition={args.condition_mode}/{args.semantic_backbone}/{args.fusion_mode} | mask={args.mask_pattern} | "
         f"text_prompt={not args.no_text_prompt} | prompt_alt={args.prompt_alt_prob} | "
         f"prompt_professional={args.prompt_professional_prob} | prompt_scene={args.prompt_scene_prob} | "
