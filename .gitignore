@@ -23,6 +23,9 @@ env/
 *.onnx
 *.bin
 
+# DNSMOS ONNX weights are small and required by evaluation/.
+!evaluation/DNSMOS/*.onnx
+
 # Logs & outputs
 runs/
 tmp/
@@ -41,3 +44,4 @@ train.sh
 Dream-org/
 configs/manifests/
 configs/duration_index/
+evaluation/DNSMOS/*onnx
