@@ -19,6 +19,7 @@ from enhance_dream.inference import (
     restore_waveform_chunked,
     restore_waveform_chunks,
     restore_waveforms_varlen,
+    uses_native_varlen_restore,
     _entropy_confidence,
     _late_slow_ratio,
     _select_winner_positions,
@@ -503,3 +504,87 @@ def test_restore_waveform_chunks_accepts_winner_strategy():
     )
     assert out.shape == (1, 24000)
     assert n_tokens > 0
+
+
+def test_uses_native_varlen_restore_respects_train_cap():
+    sr = 24000
+    assert uses_native_varlen_restore(240000, sample_rate=sr, max_seconds=10.0, variable_length=True)
+    assert not uses_native_varlen_restore(240001, sample_rate=sr, max_seconds=10.0, variable_length=True)
+    assert not uses_native_varlen_restore(12000, sample_rate=sr, max_seconds=10.0, variable_length=False)
+
+
+def test_enhance_one_file_varlen_short_keeps_native_length(tmp_path):
+    import soundfile as sf
+
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    native = 12000
+    src = tmp_path / "short.wav"
+    out = tmp_path / "short_out.wav"
+    sf.write(str(src), torch.zeros(native).numpy(), 24000)
+    info = enhance_one_file(
+        str(src),
+        str(out),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        chunk_seconds=1.0,
+        overlap_seconds=0.0,
+        chunk_batch_size=1,
+        steps=1,
+        variable_length=True,
+    )
+    assert info["restore_mode"] == "variable_length"
+    assert info["num_chunks"] == 1
+    assert info["input_samples"] == native
+    assert decoder.calls[0]["condition"] == (1, native)
+    wav, sr = sf.read(str(out))
+    assert sr == 24000
+    assert len(wav) == native
+
+
+def test_enhance_one_file_varlen_long_chunks_to_cap(tmp_path):
+    import soundfile as sf
+
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    native = 48000  # 2.0 s, cap 1.0 s → 2 chunks, no overlap
+    src = tmp_path / "long.wav"
+    out = tmp_path / "long_out.wav"
+    sf.write(str(src), torch.zeros(native).numpy(), 24000)
+    info = enhance_one_file(
+        str(src),
+        str(out),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        chunk_seconds=1.0,
+        overlap_seconds=0.0,
+        chunk_batch_size=1,
+        steps=1,
+        variable_length=True,
+    )
+    assert info["restore_mode"] == "variable_length_chunked"
+    assert info["num_chunks"] == 2
+    assert info["chunk_seconds"] == 1.0
+    assert len(decoder.calls) == 2
+    assert all(call["condition"][-1] == 24000 for call in decoder.calls)
+    wav, sr = sf.read(str(out))
+    assert sr == 24000
+    assert len(wav) == native

@@ -1057,6 +1057,20 @@ def restore_waveforms_varlen(
     return parts, info
 
 
+def uses_native_varlen_restore(
+    num_samples: int,
+    *,
+    sample_rate: int,
+    max_seconds: float,
+    variable_length: bool,
+) -> bool:
+    """Whether a clip should be restored at native length (varlen, within train cap)."""
+    if not variable_length:
+        return False
+    cap = max(1, int(round(float(max_seconds) * int(sample_rate))))
+    return int(num_samples) <= cap
+
+
 @torch.no_grad()
 def enhance_one_file(
     degraded_path: str,
@@ -1083,7 +1097,9 @@ def enhance_one_file(
     ``variable_length=False`` (fixed-length training): overlapping
     ``chunk_seconds`` windows; clips shorter than the window are padded to it.
 
-    ``variable_length=True``: the whole file is restored at native length.
+    ``variable_length=True``: native length when the clip is at most
+    ``chunk_seconds`` (train max). Longer files use overlapping
+    ``chunk_seconds`` windows so restore never exceeds the training cap.
 
     Prefer ``audio_backend=...``; ``codec=`` remains for WavTokenizer legacy callers.
     Use ``decode_strategy="winner"`` to try main's late_slow + entropy + seg25 policy.
@@ -1108,7 +1124,13 @@ def enhance_one_file(
         cond_src = _resample_waveform(cond_src, cond_sr, source_sample_rate)
         cfm_wav = _to_mono_1d(cond_src).cpu()
 
-    if variable_length:
+    native_varlen = uses_native_varlen_restore(
+        int(wav_source.numel()),
+        sample_rate=source_sample_rate,
+        max_seconds=chunk_seconds,
+        variable_length=variable_length,
+    )
+    if native_varlen:
         parts, chunk_info = restore_waveforms_varlen(
             [wav_source],
             audio_backend=backend,
@@ -1122,6 +1144,7 @@ def enhance_one_file(
             winner_segments=winner_segments,
         )
         wav_out = parts[0]
+        restore_mode = "variable_length"
     else:
         wav_out, chunk_info = restore_waveform_chunked(
             wav_source,
@@ -1138,6 +1161,7 @@ def enhance_one_file(
             winner_segments=winner_segments,
             cfm_condition_wav=cfm_wav,
         )
+        restore_mode = "variable_length_chunked" if variable_length else "fixed_length"
     wav_np = wav_out.numpy()
     out_sr = int(backend.tokenizer.sample_rate)
     sf.write(output_path, wav_np, out_sr, subtype="PCM_16")
@@ -1163,5 +1187,5 @@ def enhance_one_file(
         "winner_segments": chunk_info.get("winner_segments"),
         "cfm_condition_path": cfm_condition_path,
         "cfm_condition_override": bool(cfm_condition_path),
-        "restore_mode": "variable_length" if variable_length else "fixed_length",
+        "restore_mode": restore_mode,
     }
