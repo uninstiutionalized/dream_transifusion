@@ -171,8 +171,54 @@ class WavTokenizerDecoderAdapter:
         valid_lengths: torch.Tensor | None = None,
         code_lengths: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        del condition_wav, condition_sample_rate, valid_lengths, code_lengths
-        return self._codec.decode_codes(codes)
+        del condition_wav, condition_sample_rate, valid_lengths
+        if codes.ndim == 1:
+            codes = codes.unsqueeze(0)
+        return _decode_codes_respecting_lengths(self._codec, codes, code_lengths=code_lengths)
+
+
+def _as_bt_waveform(wav: torch.Tensor) -> torch.Tensor:
+    if wav.ndim == 1:
+        return wav.unsqueeze(0)
+    if wav.ndim == 2:
+        return wav
+    if wav.ndim == 3:
+        if wav.shape[1] == 1:
+            return wav[:, 0, :]
+        return wav.mean(dim=1)
+    raise ValueError(f"Expected waveform [T], [B, T], or [B, 1, T]; got {tuple(wav.shape)}")
+
+
+def _pad_bt_waveforms(rows: list[torch.Tensor]) -> torch.Tensor:
+    batch = [_as_bt_waveform(row) for row in rows]
+    width = max(int(row.shape[-1]) for row in batch)
+    out = batch[0].new_zeros(len(batch), width)
+    for i, row in enumerate(batch):
+        out[i, : row.shape[-1]] = row[0, : row.shape[-1]]
+    return out
+
+
+def _decode_codes_respecting_lengths(
+    codec: Any,
+    codes: torch.LongTensor,
+    *,
+    code_lengths: torch.Tensor | None,
+) -> torch.Tensor:
+    """Decode valid code spans so padded codebook-0 frames cannot leak into tails."""
+    if code_lengths is None:
+        return _as_bt_waveform(codec.decode_codes(codes))
+
+    lengths = code_lengths.to(device=codes.device, dtype=torch.long).reshape(codes.shape[0])
+    lengths = torch.clamp(lengths, min=1, max=codes.shape[1])
+    if int(lengths.min()) == int(lengths.max()):
+        n = int(lengths[0])
+        return _as_bt_waveform(codec.decode_codes(codes[:, :n]))
+
+    rows = [
+        _as_bt_waveform(codec.decode_codes(codes[i : i + 1, : int(n)]))
+        for i, n in enumerate(lengths.tolist())
+    ]
+    return _pad_bt_waveforms(rows)
 
 
 def _require_attr(args: Any, name: str) -> Any:

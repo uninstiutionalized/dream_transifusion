@@ -31,6 +31,9 @@ DEFAULT_SWAY_SAMPLING_COEF = -1.0
 DEFAULT_SEED = 0
 DEFAULT_ODE_METHOD = "euler"
 S3_SENSE_CODEBOOK_SIZE = 4096
+# SenSE TextEmbedding does `text + 1` and uses embedding id 0 as filler.
+# Batch padding must be -1 so padded positions become filler, not S3 code 0.
+SENSE_CFM_TEXT_PAD_ID = -1
 
 _SENSE_BOOTSTRAPPED = False
 
@@ -110,6 +113,74 @@ def _as_mono_batch(wav: torch.Tensor) -> torch.Tensor:
     if wav.ndim == 3 and wav.shape[1] == 1:
         return wav[:, 0, :]
     raise ValueError(f"Expected waveform [T], [B, T], or [B, 1, T]; got {tuple(wav.shape)}")
+
+
+def _as_bt(wav: torch.Tensor) -> torch.Tensor:
+    """Normalize vocoder / codec output to ``[B, T]``."""
+    if wav.ndim == 1:
+        return wav.unsqueeze(0)
+    if wav.ndim == 2:
+        return wav
+    if wav.ndim == 3:
+        if wav.shape[1] == 1:
+            return wav[:, 0, :]
+        return wav.mean(dim=1)
+    raise ValueError(f"Expected waveform [T], [B, T], or [B, 1, T]; got {tuple(wav.shape)}")
+
+
+def _pad_time_rows(rows: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
+    """Right-pad ``[1, T_i]`` / ``[T_i]`` rows to ``[B, T_max]`` plus lengths."""
+    if not rows:
+        raise ValueError("rows must be non-empty")
+    batch = [_as_bt(row) for row in rows]
+    lengths = torch.tensor([int(row.shape[-1]) for row in batch], dtype=torch.long, device=batch[0].device)
+    width = int(lengths.max())
+    out = batch[0].new_zeros(len(batch), width)
+    for i, row in enumerate(batch):
+        out[i, : row.shape[-1]] = row[0, : row.shape[-1]]
+    return out, lengths
+
+
+def _scale_lengths(lengths: torch.Tensor, *, src_width: int, dst_width: int) -> torch.Tensor:
+    if src_width <= 0:
+        scaled = torch.ones_like(lengths, dtype=torch.long)
+    elif int(src_width) == int(dst_width):
+        scaled = lengths.long()
+    else:
+        scaled = (lengths.float() * float(dst_width) / float(src_width)).round().long()
+    return torch.clamp(scaled, min=1, max=max(1, int(dst_width)))
+
+
+def _masked_rms(wav: torch.Tensor, valid_lengths: torch.Tensor | None = None) -> torch.Tensor:
+    """Per-row RMS over the valid prefix. ``wav`` is ``[B, T]``."""
+    wav = wav.to(dtype=torch.float32)
+    if wav.ndim != 2:
+        raise ValueError(f"Expected wav [B, T] for RMS; got {tuple(wav.shape)}")
+    _, width = wav.shape
+    if valid_lengths is None:
+        return torch.sqrt(torch.mean(torch.square(wav), dim=-1).clamp_min(1e-12))
+    lengths = valid_lengths.to(device=wav.device, dtype=torch.long).reshape(wav.shape[0])
+    lengths = torch.clamp(lengths, min=1, max=width)
+    mask = torch.arange(width, device=wav.device).unsqueeze(0) < lengths.unsqueeze(1)
+    energy = torch.sum(wav.square() * mask, dim=-1)
+    counts = mask.sum(dim=-1).clamp_min(1).to(dtype=wav.dtype)
+    return torch.sqrt((energy / counts).clamp_min(1e-12))
+
+
+def _cfm_text_tokens(
+    codes: torch.Tensor,
+    code_lengths: torch.Tensor | None,
+    *,
+    pad_id: int = SENSE_CFM_TEXT_PAD_ID,
+) -> torch.Tensor:
+    """Keep valid S3 ids (including 0); convert padded positions to SenSE ``-1``."""
+    tokens = codes.to(dtype=torch.long)
+    if code_lengths is None:
+        return tokens
+    lengths = code_lengths.to(device=tokens.device, dtype=torch.long).reshape(tokens.shape[0])
+    lengths = torch.clamp(lengths, min=1, max=tokens.shape[1])
+    pad = torch.arange(tokens.shape[1], device=tokens.device).unsqueeze(0) >= lengths.unsqueeze(1)
+    return tokens.masked_fill(pad, int(pad_id))
 
 
 def _load_ema_checkpoint(model: torch.nn.Module, ckpt_path: str | Path, device: torch.device) -> None:
@@ -324,18 +395,36 @@ class SenseFlowDecoder:
         self,
         condition_wav: torch.Tensor,
         condition_sample_rate: int | None,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return ``(noisy_mel [B, N, D], target_rms [B])``."""
+        valid_lengths: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Return ``(noisy_mel [B, N, D], target_rms [B], wav_valid [B], mel_lens [B])``.
+
+        ``valid_lengths`` are sample counts at ``condition_sample_rate``. RMS and
+        mel durations use the resampled valid prefix, never batch padding.
+        """
         wav = _as_mono_batch(condition_wav).to(self.device, dtype=torch.float32)
         src_sr = int(condition_sample_rate or self.sample_rate)
+        src_width = int(wav.shape[-1])
+        if valid_lengths is None:
+            wav_valid = torch.full((wav.shape[0],), src_width, device=self.device, dtype=torch.long)
+        else:
+            wav_valid = valid_lengths.to(device=self.device, dtype=torch.long).reshape(wav.shape[0])
+            wav_valid = torch.clamp(wav_valid, min=1, max=src_width)
+
         resampler = self._get_resampler(src_sr)
         if resampler is not None:
             wav = resampler(wav)
+            wav_valid = _scale_lengths(wav_valid, src_width=src_width, dst_width=int(wav.shape[-1]))
 
-        target_rms = torch.sqrt(torch.mean(torch.square(wav), dim=-1).clamp_min(1e-12))
+        target_rms = _masked_rms(wav, wav_valid)
         # MelSpec expects [B, T] → [B, n_mel, frames]; CFM wants [B, frames, n_mel].
         noisy_mel = self.mel_spec(wav).permute(0, 2, 1).to(self.device)
-        return noisy_mel, target_rms
+        mel_lens = _scale_lengths(
+            wav_valid,
+            src_width=int(wav.shape[-1]),
+            dst_width=int(noisy_mel.shape[1]),
+        )
+        return noisy_mel, target_rms, wav_valid, mel_lens
 
     def _vocode(self, generated_mel: torch.Tensor) -> torch.Tensor:
         # generated: [B, frames, n_mel] → BigVGAN wants [B, n_mel, frames]
@@ -344,9 +433,71 @@ class SenseFlowDecoder:
             wave = self.vocoder.decode(mel)
         else:
             wave = self.vocoder(mel)
-        if wave.ndim == 3:
-            wave = wave.squeeze(1)
-        return wave
+        return _as_bt(wave)
+
+    def _cfm_sample(
+        self,
+        *,
+        cond: torch.Tensor,
+        text: torch.Tensor,
+        duration: torch.Tensor,
+    ) -> torch.Tensor:
+        generated, _ = self.fm_model.sample(
+            cond=cond,
+            cond_noisy=cond,
+            text=text,
+            duration=duration,
+            lens=torch.zeros(cond.shape[0], device=self.device, dtype=torch.long),
+            steps=self.nfe_step,
+            cfg_strength=self.cfg_strength,
+            sway_sampling_coef=self.sway_sampling_coef,
+            no_ref_audio=True,
+            no_noisy_audio=False,
+            no_token=False,
+            seed=self.seed,
+        )
+        return generated
+
+    def _sample_and_vocode(
+        self,
+        noisy_mel: torch.Tensor,
+        tokens: torch.Tensor,
+        mel_lens: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """CFM + vocode using each row's valid span.
+
+        Mixed-length batches are decoded per row so:
+
+        * SenSE ``sample()`` cannot expand short clips to the padded batch width
+          (historically it overwrote ``duration`` with ``noisy_cond_seq_len``);
+        * DiT conv / vocoder receptive fields never see padded frames.
+        Uniform-length paths stay fully batched.
+        """
+        batch, n_frames, _ = noisy_mel.shape
+        mel_lens = mel_lens.to(device=self.device, dtype=torch.long).reshape(batch)
+        mel_lens = torch.clamp(mel_lens, min=1, max=n_frames)
+        n_max = int(mel_lens.max())
+        if n_max < n_frames:
+            noisy_mel = noisy_mel[:, :n_max]
+
+        uniform = bool(int(mel_lens.min()) == int(mel_lens.max()))
+        if uniform:
+            generated = self._cfm_sample(cond=noisy_mel, text=tokens, duration=mel_lens)
+            frames = int(mel_lens[0])
+            wave = self._vocode(generated[:, :frames] if generated.shape[1] > frames else generated)
+            return wave, torch.full((batch,), int(wave.shape[-1]), device=wave.device, dtype=torch.long)
+
+        waves: list[torch.Tensor] = []
+        for i in range(batch):
+            n = int(mel_lens[i])
+            generated = self._cfm_sample(
+                cond=noisy_mel[i : i + 1, :n],
+                text=tokens[i : i + 1],
+                duration=mel_lens[i : i + 1],
+            )
+            gen_frames = min(int(generated.shape[1]), n)
+            waves.append(self._vocode(generated[:, :gen_frames]))
+        return _pad_time_rows(waves)
 
     @torch.inference_mode()
     def decode_to_wav(
@@ -368,57 +519,20 @@ class SenseFlowDecoder:
         if codes.ndim != 2:
             raise ValueError(f"Expected codes [B, L] or [L]; got {tuple(codes.shape)}")
 
-        noisy_mel, target_rms = self._prepare_condition(condition_wav, condition_sample_rate)
+        noisy_mel, target_rms, _wav_valid, mel_lens = self._prepare_condition(
+            condition_wav,
+            condition_sample_rate,
+            valid_lengths=valid_lengths,
+        )
         batch = codes.shape[0]
         if noisy_mel.shape[0] != batch:
             raise ValueError(
                 f"Batch mismatch: codes B={batch} vs condition_wav B={noisy_mel.shape[0]}"
             )
 
-        wav_for_mel = _as_mono_batch(condition_wav)
-        if valid_lengths is None:
-            mel_lens = torch.full(
-                (batch,),
-                noisy_mel.shape[1],
-                device=self.device,
-                dtype=torch.long,
-            )
-        else:
-            src_sr = int(condition_sample_rate or self.sample_rate)
-            cond_sr_samples = wav_for_mel.shape[-1]
-            if int(src_sr) != int(self.sample_rate):
-                # _prepare_condition already resampled; scale lengths onto the
-                # waveform actually fed to MelSpec (match noisy_mel frames).
-                ratio = float(noisy_mel.shape[1]) / float(max(cond_sr_samples, 1))
-            else:
-                ratio = float(noisy_mel.shape[1]) / float(max(cond_sr_samples, 1))
-            scaled = valid_lengths.to(device=self.device, dtype=torch.float32) * ratio
-            mel_lens = torch.clamp(scaled.round().long(), min=1, max=noisy_mel.shape[1])
-        ref_lens = torch.zeros(batch, device=self.device, dtype=torch.long)
-        tokens = codes.to(self.device, dtype=torch.long)
-        if code_lengths is not None:
-            pad = torch.arange(tokens.shape[1], device=tokens.device).unsqueeze(0) >= code_lengths.to(
-                device=tokens.device
-            ).unsqueeze(1)
-            tokens = tokens.masked_fill(pad, 0)
-
-        generated, _ = self.fm_model.sample(
-            cond=noisy_mel,
-            cond_noisy=noisy_mel,
-            text=tokens,
-            duration=mel_lens,
-            lens=ref_lens,
-            steps=self.nfe_step,
-            cfg_strength=self.cfg_strength,
-            sway_sampling_coef=self.sway_sampling_coef,
-            no_ref_audio=True,
-            no_noisy_audio=False,
-            no_token=False,
-            seed=self.seed,
-        )
-
-        wave = self._vocode(generated)
+        tokens = _cfm_text_tokens(codes.to(self.device, dtype=torch.long), code_lengths)
+        wave, wave_valid = self._sample_and_vocode(noisy_mel, tokens, mel_lens)
         if self.match_rms:
-            gen_rms = torch.sqrt(torch.mean(torch.square(wave), dim=-1).clamp_min(1e-12))
-            wave = wave / gen_rms.unsqueeze(-1) * target_rms.unsqueeze(-1)
+            gen_rms = _masked_rms(wave, wave_valid)
+            wave = wave / gen_rms.unsqueeze(-1) * target_rms.to(device=wave.device).unsqueeze(-1)
         return wave.cpu() if wave.device.type != "cpu" else wave

@@ -338,6 +338,23 @@ def test_varlen_batch_uses_padding_mask_lengths():
     assert decoder.calls[0]["valid_lengths"] == (short, long)
 
 
+def test_varlen_wavtokenizer_decodes_valid_code_spans():
+    codec = _StubCodec()
+    backend = resolve_audio_backend(codec=codec)
+    restore_waveforms_varlen(
+        [torch.zeros(12000), torch.zeros(24000)],
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        steps=1,
+    )
+    # hop=320 at 75 Hz → 38 vs 75 tokens. Must not decode the padded 2x75 rectangle.
+    assert codec.decode_calls
+    assert (2, 75) not in codec.decode_calls
+    assert (1, 38) in codec.decode_calls
+    assert (1, 75) in codec.decode_calls
+
+
 def test_restore_codes_does_not_fill_padding():
     model = _StubModel()
     cond = torch.zeros(2, 4, 8)

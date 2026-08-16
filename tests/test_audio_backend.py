@@ -46,6 +46,39 @@ def test_wavtokenizer_adapters_delegate_to_codec():
     assert codec.calls == [("encode", (2, 32)), ("decode", (2, 3))]
 
 
+def test_wavtokenizer_decode_variable_length_matches_single_tail():
+    hop = 4
+
+    class _LeakyCodec(_StubCodec):
+        def decode_codes(self, codes: torch.LongTensor) -> torch.Tensor:
+            self.calls.append(("decode", tuple(codes.shape), codes.detach().clone()))
+            # Non-causal leak: each frame mixes with the next code's embedding.
+            # Codebook 0 is a real embedding (value 1), not silence.
+            emb = codes.float() + 1.0
+            leaked = emb.clone()
+            leaked[:, :-1] = leaked[:, :-1] + 0.5 * emb[:, 1:]
+            return leaked.repeat_interleave(hop, dim=-1)
+
+    codec = _LeakyCodec()
+    decoder = WavTokenizerDecoderAdapter(codec)
+    short = torch.tensor([[7, 8, 9]], dtype=torch.long)
+    padded = torch.tensor([[7, 8, 9, 0, 0], [1, 2, 3, 4, 5]], dtype=torch.long)
+
+    single = decoder.decode_to_wav(short, code_lengths=torch.tensor([3]))
+    batched = decoder.decode_to_wav(padded, code_lengths=torch.tensor([3, 5]))
+
+    # Fixed-length / no lengths still decodes the rectangle in one call.
+    equal = decoder.decode_to_wav(padded)
+    assert any(call[0] == "decode" and call[1] == (2, 5) for call in codec.calls)
+
+    n = single.shape[-1]
+    tail = hop
+    assert torch.allclose(single[0, -tail:], batched[0, n - tail : n], atol=1e-6)
+    assert not torch.allclose(single[0, -tail:], equal[0, n - tail : n], atol=1e-5)
+    assert batched[0, n:].abs().max() == 0
+
+
+
 def test_audio_backend_metadata():
     codec = _StubCodec()
     backend = AudioBackend(
