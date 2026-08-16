@@ -6,7 +6,9 @@ degradation_config: configs/degradation/v2_stage1_balanced.yaml
 degradation_seed: 42
 
 max_steps: 50000
-save_every: 5000
+save_every: 10000
+
+lr: 5e-5
 
 wandb_tags:
   - train

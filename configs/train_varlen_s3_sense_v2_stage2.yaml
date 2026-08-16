@@ -7,10 +7,10 @@ degradation_config: configs/degradation/v2_stage2_hard.yaml
 degradation_seed: 42
 
 max_steps: 150000
-lr: 5.0e-6
+lr: 1.0e-5
 lr_schedule_start_step: 50000
 warmup_steps: 0
-save_every: 5000
+save_every: 10000
 
 wandb_tags:
   - train
