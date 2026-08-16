@@ -96,9 +96,20 @@ def _bootstrap_sense_inference_modules(sense_src: str | Path | None = None) -> P
     _load_module_from_file("sense.model.modules", model_dir / "modules.py")
     _load_module_from_file("sense.model.cfm", model_dir / "cfm.py")
     _load_module_from_file("sense.model.backbones.dit", model_dir / "backbones" / "dit.py")
+    # Vendored NVIDIA BigVGAN does ``from utils import ...`` then
+    # ``utils.py`` does ``from meldataset import MAX_WAV_VALUE``. The training
+    # dataset module is not shipped; inference only needs the constant.
+    if "meldataset" not in sys.modules:
+        meldataset = types.ModuleType("meldataset")
+        meldataset.MAX_WAV_VALUE = 32768.0
+        sys.modules["meldataset"] = meldataset
+    bigvgan_dir = model_dir / "vocoder" / "BigVGAN"
+    bigvgan_str = str(bigvgan_dir)
+    if bigvgan_str not in sys.path:
+        sys.path.insert(0, bigvgan_str)
     _load_module_from_file(
         "sense.model.vocoder.BigVGAN.bigvgan",
-        model_dir / "vocoder" / "BigVGAN" / "bigvgan.py",
+        bigvgan_dir / "bigvgan.py",
     )
 
     _SENSE_BOOTSTRAPPED = True
