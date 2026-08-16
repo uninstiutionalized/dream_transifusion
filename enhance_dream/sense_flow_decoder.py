@@ -17,8 +17,11 @@ from typing import Any
 import torch
 import torchaudio
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SENSE_SRC = _REPO_ROOT / "third_party" / "sense"
+# Checkpoint / ONNX tree only. CFM+DiT+BigVGAN Python lives in DEFAULT_SENSE_SRC.
 DEFAULT_SENSE_ROOT = Path("/hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE")
-DEFAULT_FM_CONFIG = DEFAULT_SENSE_ROOT / "ckpts" / "SenSE_Base" / "SenSE_CFM_Base.yaml"
+DEFAULT_FM_CONFIG = DEFAULT_SENSE_SRC / "configs" / "SenSE_CFM_Base.yaml"
 DEFAULT_FM_CKPT = DEFAULT_SENSE_ROOT / "ckpts" / "SenSE_Base" / "SenSE_CFM.safetensors"
 DEFAULT_VOCODER_DIR = (
     DEFAULT_SENSE_ROOT / "src" / "sense" / "checkpoints" / "bigvgan_v2_24khz_100band_256x"
@@ -38,14 +41,11 @@ SENSE_CFM_TEXT_PAD_ID = -1
 _SENSE_BOOTSTRAPPED = False
 
 
-def _ensure_sense_src_on_path(sense_root: str | Path) -> Path:
-    root = Path(sense_root).resolve()
-    src = root / "src"
-    if not src.is_dir():
-        raise FileNotFoundError(f"SenSE src directory not found: {src}")
-    src_str = str(src)
-    if src_str not in sys.path:
-        sys.path.insert(0, src_str)
+def _ensure_sense_src_on_path(sense_src: str | Path) -> Path:
+    root = Path(sense_src).resolve()
+    model_dir = root / "model"
+    if not model_dir.is_dir():
+        raise FileNotFoundError(f"Vendored SenSE model directory not found: {model_dir}")
     return root
 
 
@@ -76,14 +76,14 @@ def _load_module_from_file(namespace: str, file_path: Path) -> types.ModuleType:
     return mod
 
 
-def _bootstrap_sense_inference_modules(sense_root: str | Path) -> Path:
+def _bootstrap_sense_inference_modules(sense_src: str | Path | None = None) -> Path:
     """Load CFM / DiT / MelSpec / BigVGAN without ``sense.model.__init__`` trainers."""
     global _SENSE_BOOTSTRAPPED
-    root = _ensure_sense_src_on_path(sense_root)
+    root = _ensure_sense_src_on_path(sense_src or DEFAULT_SENSE_SRC)
     if _SENSE_BOOTSTRAPPED:
         return root
 
-    sense_dir = root / "src" / "sense"
+    sense_dir = root
     model_dir = sense_dir / "model"
     _stub_package("sense", sense_dir)
     _stub_package("sense.model", model_dir)
@@ -223,14 +223,17 @@ def load_sense_cfm(
     ckpt_path: str | Path,
     device: str | torch.device,
     ode_method: str = DEFAULT_ODE_METHOD,
-    sense_root: str | Path = DEFAULT_SENSE_ROOT,
+    sense_root: str | Path | None = None,
+    sense_src: str | Path | None = None,
 ) -> tuple[torch.nn.Module, Any]:
     """Build CFM from yaml + checkpoint. Returns ``(model, mel_spec_cfg)``.
 
-    Bootstraps SenSE CFM modules without executing ``sense.model.__init__``
-    (avoids trainer / LLM dependency cascade).
+    Bootstraps vendored SenSE CFM modules without executing ``sense.model.__init__``
+    (avoids trainer / LLM dependency cascade). ``sense_root`` is ignored (legacy
+    checkpoint-tree argument); source always loads from ``third_party/sense``.
     """
-    _bootstrap_sense_inference_modules(sense_root)
+    del sense_root
+    _bootstrap_sense_inference_modules(sense_src)
 
     from omegaconf import OmegaConf
     from sense.model.cfm import CFM
@@ -280,9 +283,11 @@ def load_bigvgan_vocoder(
     *,
     local_path: str | Path,
     device: str | torch.device,
-    sense_root: str | Path = DEFAULT_SENSE_ROOT,
+    sense_root: str | Path | None = None,
+    sense_src: str | Path | None = None,
 ) -> torch.nn.Module:
-    _bootstrap_sense_inference_modules(sense_root)
+    del sense_root
+    _bootstrap_sense_inference_modules(sense_src)
     path = Path(local_path)
     if not path.is_dir():
         raise FileNotFoundError(f"BigVGAN directory not found: {path}")
@@ -329,23 +334,22 @@ class SenseFlowDecoder:
         self.sway_sampling_coef = float(sway_sampling_coef)
         self.seed = seed
         self.match_rms = bool(match_rms)
+        self.sense_ckpt_root = Path(sense_root) if sense_root is not None else DEFAULT_SENSE_ROOT
         self._resamplers: dict[tuple[int, int], torchaudio.transforms.Resample] = {}
 
         if fm_model is None or vocoder is None or mel_spec is None:
-            sense_root = _bootstrap_sense_inference_modules(sense_root)
+            _bootstrap_sense_inference_modules()
             if fm_model is None or mel_spec_cfg is None:
                 fm_model, mel_spec_cfg = load_sense_cfm(
                     config_path=fm_config_path,
                     ckpt_path=fm_ckpt_path,
                     device=self.device,
                     ode_method=ode_method,
-                    sense_root=sense_root,
                 )
             if vocoder is None:
                 vocoder = load_bigvgan_vocoder(
                     local_path=vocoder_path,
                     device=self.device,
-                    sense_root=sense_root,
                 )
             if mel_spec is None:
                 from sense.model.modules import MelSpec

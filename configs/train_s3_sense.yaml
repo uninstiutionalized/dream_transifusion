@@ -17,13 +17,13 @@ audio_backend: s3_sense
 audio_token_rate: 50.0
 audio_codebook_size: 4096
 
-# S3Tokenizer v1 (ONNX) — local SenSE checkout defaults
+# S3Tokenizer v1 (ONNX) — local checkpoint tree (Python package is pip `s3tokenizer`)
 s3tokenizer_model_name: speech_tokenizer_v1
 s3tokenizer_download_root: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/src/S3Tokenizer/s3tokenizer/ckpts
 
-# SenSE CFM / BigVGAN paths (used when sense_load_decoder=true at inference)
+# SenSE weights only. CFM/DiT/BigVGAN source is vendored at third_party/sense.
+# Architecture yaml defaults to third_party/sense/configs/SenSE_CFM_Base.yaml.
 sense_root: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE
-sense_fm_config: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/ckpts/SenSE_Base/SenSE_CFM_Base.yaml
 sense_fm_ckpt: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/ckpts/SenSE_Base/SenSE_CFM.safetensors
 sense_vocoder_path: /hpc_stor03/sjtu_home/yiwei.guo/remote/code/SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x
 sense_nfe_step: 8

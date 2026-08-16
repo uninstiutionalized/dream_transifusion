@@ -7,7 +7,8 @@ import torch
 import pytest
 
 from enhance_dream.sense_flow_decoder import (
-    DEFAULT_SENSE_ROOT,
+    DEFAULT_FM_CONFIG,
+    DEFAULT_SENSE_SRC,
     SENSE_CFM_TEXT_PAD_ID,
     SenseFlowDecoder,
     _cfm_text_tokens,
@@ -307,6 +308,18 @@ def test_sense_flow_decoder_real_cuda_smoke():
     assert torch.isfinite(wav).all()
 
 
+def test_vendored_sense_source_layout():
+    assert (DEFAULT_SENSE_SRC / "model" / "cfm.py").is_file()
+    assert (DEFAULT_SENSE_SRC / "model" / "backbones" / "dit.py").is_file()
+    assert (DEFAULT_SENSE_SRC / "model" / "modules.py").is_file()
+    assert (DEFAULT_SENSE_SRC / "model" / "vocoder" / "BigVGAN" / "bigvgan.py").is_file()
+    assert DEFAULT_FM_CONFIG.is_file()
+    # Weights must not live in the vendored tree.
+    leftover = list(DEFAULT_SENSE_SRC.rglob("*.safetensors")) + list(DEFAULT_SENSE_SRC.rglob("*.pt"))
+    leftover += list(DEFAULT_SENSE_SRC.rglob("*.onnx"))
+    assert leftover == []
+
+
 def test_masked_rms_ignores_zero_padding():
     amp = 0.4
     short, long = 12000, 240000  # 0.5 s vs 10 s at 24 kHz
@@ -464,9 +477,9 @@ def test_resampled_valid_lengths_used_for_target_rms():
 
 
 def test_sense_cfm_sample_source_honors_duration_tensor():
-    src = DEFAULT_SENSE_ROOT / "src" / "sense" / "model" / "cfm.py"
+    src = DEFAULT_SENSE_SRC / "model" / "cfm.py"
     if not src.is_file():
-        pytest.skip(f"SenSE cfm.py not found at {src}")
+        pytest.skip(f"Vendored SenSE cfm.py not found at {src}")
     text = src.read_text()
     assert "inferred_duration = cond_seq_len + noisy_cond_seq_len" in text
     assert "\n        duration = cond_seq_len + noisy_cond_seq_len" not in text
