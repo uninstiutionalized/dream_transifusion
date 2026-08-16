@@ -125,14 +125,21 @@ class AudioDegrader:
         clean: torch.Tensor,
         return_info: bool = False,
         original_sample_rate: int | None = None,
+        sample_key: str | None = None,
     ):
-        return self.degrade(clean, return_info=return_info, original_sample_rate=original_sample_rate)
+        return self.degrade(
+            clean,
+            return_info=return_info,
+            original_sample_rate=original_sample_rate,
+            sample_key=sample_key,
+        )
 
     def degrade(
         self,
         clean: torch.Tensor,
         return_info: bool = False,
         original_sample_rate: int | None = None,
+        sample_key: str | None = None,
     ):
         if clean.ndim != 2:
             raise ValueError(f"Expected clean audio shaped [channels, samples], got {tuple(clean.shape)}")

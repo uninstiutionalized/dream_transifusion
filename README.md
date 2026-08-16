@@ -148,6 +148,8 @@ configs/ 下当前存在的配置：
 | train_native_audio_dlm_continue.yaml | extends native：大 batch 续训 |
 | train_5090_fast.yaml | 早期快速基线：Base-7B + wavlm-base-plus + gated_mlp 75 Hz，用于早期评测/RTF benchmark |
 | train_varlen_s3_sense_packet.yaml | S3 变长+分桶+packet loss+更宽 SNR；见 [VARIABLE_LENGTH.md](VARIABLE_LENGTH.md) |
+| train_varlen_s3_sense_v2_stage1.yaml | V2 场景化退化 Stage 1（balanced） |
+| train_varlen_s3_sense_v2_stage2.yaml | V2 Stage 2（50k→150k 续训，加入 8% hard tail）；见 [V2_DEGRADATION.md](V2_DEGRADATION.md) |
 | train_en75_mls25.yaml / train_s3_sense.yaml | 当前主实验：en75+mls25；WavTokenizer / S3；可加 `--variable-length` 开变长 |
 
 变长训练开关与注意点见 **[VARIABLE_LENGTH.md](VARIABLE_LENGTH.md)**（默认仍是固定秒数裁剪）。

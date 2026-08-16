@@ -1,0 +1,20 @@
+extends: train_varlen_s3_sense_packet.yaml
+
+# Pass --resume runs/train_s3_sense_v2_stage1_balanced/latest.pt (step 50k).
+run_name: train_s3_sense_v2_stage2_hard
+degradation_pipeline: v2
+degradation_config: configs/degradation/v2_stage2_hard.yaml
+degradation_seed: 42
+
+max_steps: 150000
+lr: 5.0e-6
+lr_schedule_start_step: 50000
+warmup_steps: 0
+save_every: 5000
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage2-hard-tail
+  - s3_sense
+  - varlen

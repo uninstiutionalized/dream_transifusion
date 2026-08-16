@@ -1,3 +1,4 @@
+import random
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -53,10 +54,20 @@ class PairCollator:
                 original_sr_int = int(original_sr) if original_sr is not None else None
             except (TypeError, ValueError):
                 original_sr_int = None
+            sample_key = "|".join(
+                str(value)
+                for value in (
+                    metadata.get("source_name", ""),
+                    metadata.get("path", ""),
+                    metadata.get("sample_offset", 0),
+                    metadata.get("valid_length", clean.shape[-1]),
+                )
+            )
             degraded, degrade_info = self.degrader(
                 clean,
                 return_info=True,
                 original_sample_rate=original_sr_int,
+                sample_key=sample_key,
             )
 
             clean_items.append(clean)
@@ -64,7 +75,15 @@ class PairCollator:
             metadata_items.append(metadata)
             degrade_info_items.append(degrade_info)
             if self.prompt_sampler is not None:
-                prompt_sample = self.prompt_sampler.sample(degrade_info, return_metadata=True)
+                if degrade_info.get("deterministic") and "plan_seed" in degrade_info:
+                    random_state = random.getstate()
+                    random.seed(int(degrade_info["plan_seed"]) ^ 0x5DEECE66D)
+                    try:
+                        prompt_sample = self.prompt_sampler.sample(degrade_info, return_metadata=True)
+                    finally:
+                        random.setstate(random_state)
+                else:
+                    prompt_sample = self.prompt_sampler.sample(degrade_info, return_metadata=True)
                 prompt_items.append(prompt_sample["prompt"])
                 prompt_metadata_items.append(prompt_sample)
 

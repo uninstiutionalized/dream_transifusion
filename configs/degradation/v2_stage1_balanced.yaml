@@ -1,0 +1,85 @@
+version: 2
+name: v2_stage1_balanced
+
+# Stage 1 emphasizes recoverable environmental and device degradations.
+scenarios:
+  identity:
+    probability: 0.12
+    difficulty_weights: {none: 1.0}
+    variants:
+      - {weight: 1.0, effects: []}
+
+  environmental:
+    probability: 0.53
+    difficulty_weights: {easy: 0.45, medium: 0.55}
+    variants:
+      - {weight: 0.40, effects: [noise]}
+      - {weight: 0.35, effects: [noise, reverb]}
+      - {weight: 0.15, effects: [noise, dynamic_eq]}
+      - {weight: 0.10, effects: [noise, reverb, dynamic_eq]}
+
+  device:
+    probability: 0.25
+    difficulty_weights: {easy: 0.50, medium: 0.50}
+    variants:
+      # Device is the primary distortion, not an acoustically clean-only scene.
+      # 50% of variants contain noise and 15% contain both noise and RIR.
+      - {weight: 0.12, effects: [microphone]}
+      - {weight: 0.10, effects: [dynamic_eq]}
+      - {weight: 0.10, effects: [lowpass]}
+      - {weight: 0.10, effects: [downsample]}
+      - {weight: 0.08, effects: [codec]}
+      - {weight: 0.10, effects: [noise, microphone]}
+      - {weight: 0.10, effects: [noise, lowpass]}
+      - {weight: 0.08, effects: [noise, downsample]}
+      - {weight: 0.07, effects: [noise, codec]}
+      - {weight: 0.08, effects: [noise, reverb, microphone]}
+      - {weight: 0.07, effects: [noise, reverb, lowpass]}
+
+  communication:
+    probability: 0.10
+    difficulty_weights: {easy: 0.60, medium: 0.40}
+    variants:
+      # Communication is the primary distortion. Half of Stage 1 variants also
+      # contain environmental noise, and 15% contain both noise and RIR.
+      - {weight: 0.20, effects: [codec]}
+      - {weight: 0.20, effects: [packet_loss]}
+      - {weight: 0.10, effects: [codec, packet_loss]}
+      - {weight: 0.12, effects: [noise, codec]}
+      - {weight: 0.13, effects: [noise, packet_loss]}
+      - {weight: 0.10, effects: [noise, codec, packet_loss]}
+      - {weight: 0.05, effects: [noise, reverb, codec]}
+      - {weight: 0.05, effects: [noise, reverb, packet_loss]}
+      - {weight: 0.05, effects: [noise, reverb, codec, packet_loss]}
+
+effect_parameters:
+  snr_db:
+    easy:
+      - {min: 10.0, max: 25.0, weight: 0.75}
+      - {min: 5.0, max: 10.0, weight: 0.25}
+    medium:
+      - {min: 5.0, max: 15.0, weight: 0.70}
+      - {min: 0.0, max: 5.0, weight: 0.30}
+    hard:
+      - {min: 0.0, max: 10.0, weight: 0.70}
+      - {min: -5.0, max: 0.0, weight: 0.30}
+  clip_bound:
+    easy: [0.55, 0.95]
+    medium: [0.30, 0.75]
+    hard: [0.12, 0.50]
+  lowpass_cutoffs:
+    easy: [8000, 10000, 12000]
+    medium: [4000, 8000, 10000]
+    hard: [2000, 4000, 8000]
+  downsample_rates:
+    easy: [16000, 24000]
+    medium: [8000, 12000, 16000]
+    hard: [4000, 8000, 12000]
+  codec_profiles:
+    easy: [mp3_24k, opus_16k, pcm_8bit_24k]
+    medium: [opus_16k, mulaw_16k, pcm_6bit_16k]
+    hard: [mulaw_8k, pcm_6bit_16k]
+  packet_loss:
+    easy: {min: 0.02, max: 0.05, max_burst: 2}
+    medium: {min: 0.05, max: 0.10, max_burst: 4}
+    hard: {min: 0.10, max: 0.25, max_burst: 10}

@@ -100,6 +100,9 @@ def _build_parser() -> argparse.ArgumentParser:
     data.add_argument("--valid-mask-ratios", type=float, nargs="*", default=None, help="Optional mask ratios evaluated in round-robin order; reports a separate metric group per ratio.")
 
     degrade = parser.add_argument_group("online degradation")
+    degrade.add_argument("--degradation-pipeline", choices=("v1", "v2"), default="v1")
+    degrade.add_argument("--degradation-config", default=None, help="V2 scene-policy YAML; required for degradation_pipeline=v2.")
+    degrade.add_argument("--degradation-seed", type=int, default=42, help="Stable seed used by frozen V2 validation plans.")
     degrade.add_argument("--noise-prob", type=float, default=0.9)
     degrade.add_argument("--reverb-prob", type=float, default=0.5)
     degrade.add_argument(
@@ -644,6 +647,9 @@ def build_run_metadata(
             "fusion_num_layers": args.fusion_num_layers,
             "fusion_num_heads": args.fusion_num_heads,
             "fusion_ffn_size": args.fusion_ffn_size,
+            "degradation_pipeline": getattr(args, "degradation_pipeline", "v1"),
+            "degradation_config": getattr(args, "degradation_config", None),
+            "degradation_seed": getattr(args, "degradation_seed", None),
         },
         "models": {
             "dream_path": args.dream_path,
@@ -841,6 +847,8 @@ def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
     clip_bounds = []
     packet_loss_rates = []
     effect_counts = []
+    v2_count = 0
+    scenario_counts: dict[str, int] = {}
     for info in infos:
         applied = set(info.get("applied", []))
         effect_counts.append(len(applied))
@@ -853,6 +861,10 @@ def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
             clip_bounds.append(float(info["clip_bound"]))
         if "packet_loss_rate" in info:
             packet_loss_rates.append(float(info["packet_loss_rate"]))
+        if info.get("pipeline_version") == "v2":
+            v2_count += 1
+            scenario = str(info.get("scenario", "unknown"))
+            scenario_counts[scenario] = scenario_counts.get(scenario, 0) + 1
     metrics["degrade/effects_per_sample"] = sum(effect_counts) / total
     if snrs:
         metrics["degrade/snr_db_mean"] = sum(snrs) / len(snrs)
@@ -860,6 +872,10 @@ def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
         metrics["degrade/clip_bound_mean"] = sum(clip_bounds) / len(clip_bounds)
     if packet_loss_rates:
         metrics["degrade/packet_loss_rate_mean"] = sum(packet_loss_rates) / len(packet_loss_rates)
+    if v2_count:
+        metrics["degrade/v2_frac"] = v2_count / total
+        for scenario, count in scenario_counts.items():
+            metrics[f"degrade/scenario_{scenario}_frac"] = count / total
     return metrics
 
 
@@ -1144,7 +1160,7 @@ def main() -> None:
     args = parse_args()
     from enhance_dream.audio_backend import build_audio_backend
     from enhance_dream.dream_audio_adapter import DreamAudioEnhancer
-    from online_degrade_pairs import AudioDegrader, create_pair_dataloader, build_weighted_file_pool
+    from online_degrade_pairs import build_degrader, create_pair_dataloader, build_weighted_file_pool
     from online_degrade_pairs.audio_file_dataset import scan_audio_files
 
     accelerator = Accelerator(
@@ -1193,41 +1209,17 @@ def main() -> None:
         rir_pool = build_weighted_file_pool(args.rir_sources, filter_rir_names=True)
         stage.log(f"rir pool | sources={rir_pool.num_sources} files={len(rir_pool):,}")
 
-    degrader = AudioDegrader(
-        sample_rate=args.sample_rate,
-        audio_channels=args.audio_channels,
-        noise_paths=None if noise_pool is not None else args.noise_audio,
-        rir_paths=None if rir_pool is not None else args.rir_audio,
-        noise_pool=noise_pool,
-        rir_pool=rir_pool,
-        noise_prob=args.noise_prob,
-        reverb_prob=args.reverb_prob,
-        reverb_loudness_match=args.reverb_loudness_match,
-        clip_prob=args.clip_prob,
-        lowpass_prob=args.lowpass_prob,
-        downsample_prob=args.downsample_prob,
-        dynamic_eq_prob=args.dynamic_eq_prob,
-        codec_prob=args.codec_prob,
-        packet_loss_prob=args.packet_loss_prob,
-        microphone_prob=args.microphone_prob,
-        snr_db_range=(args.snr_min, args.snr_max),
-        clip_range=(args.clip_min, args.clip_max),
-        lowpass_cutoffs=args.lowpass_cutoffs,
-        downsample_rates=args.downsample_rates,
-        codec_profiles=args.codec_profiles,
-        packet_loss_rate_range=(args.packet_loss_rate_min, args.packet_loss_rate_max),
-        packet_duration_ms=args.packet_duration_ms,
-        packet_max_burst=args.packet_max_burst,
-        packet_fade_ms=args.packet_fade_ms,
-        microphone_highpass_cutoffs=args.microphone_highpass_cutoffs,
-        microphone_lowpass_cutoffs=args.microphone_lowpass_cutoffs,
-        max_degradations=args.max_degradations,
-    )
+    degrader = build_degrader(args, noise_pool=noise_pool, rir_pool=rir_pool, deterministic=False)
     stage.log(
         f"degrader ready | noise_files={len(degrader.noise_files):,} "
         f"rir_files={len(degrader.rir_files):,} "
         f"skipped_rir_files={len(getattr(degrader, 'skipped_rir_files', [])):,}"
     )
+    if getattr(degrader, "unsupported_codec_profiles", None):
+        stage.log(
+            "V2 codec profiles disabled by local libsndfile capabilities | "
+            f"profiles={sorted(degrader.unsupported_codec_profiles)}"
+        )
     stage.log("building dataloader")
     dataloader = create_pair_dataloader(
         audio_paths=None if args.clean_sources else args.clean_audio,
@@ -1275,36 +1267,7 @@ def main() -> None:
     valid_dataloader = None
     if args.valid_clean_audio and args.valid_every > 0:
         stage.log("building validation dataloader")
-        valid_degrader = AudioDegrader(
-            sample_rate=args.sample_rate,
-            audio_channels=args.audio_channels,
-            noise_paths=None if noise_pool is not None else args.noise_audio,
-            rir_paths=None if rir_pool is not None else args.rir_audio,
-            noise_pool=noise_pool,
-            rir_pool=rir_pool,
-            noise_prob=args.noise_prob,
-            reverb_prob=args.reverb_prob,
-            reverb_loudness_match=args.reverb_loudness_match,
-            clip_prob=args.clip_prob,
-            lowpass_prob=args.lowpass_prob,
-            downsample_prob=args.downsample_prob,
-            dynamic_eq_prob=args.dynamic_eq_prob,
-            codec_prob=args.codec_prob,
-            packet_loss_prob=args.packet_loss_prob,
-            microphone_prob=args.microphone_prob,
-            snr_db_range=(args.snr_min, args.snr_max),
-            clip_range=(args.clip_min, args.clip_max),
-            lowpass_cutoffs=args.lowpass_cutoffs,
-            downsample_rates=args.downsample_rates,
-            codec_profiles=args.codec_profiles,
-            packet_loss_rate_range=(args.packet_loss_rate_min, args.packet_loss_rate_max),
-            packet_duration_ms=args.packet_duration_ms,
-            packet_max_burst=args.packet_max_burst,
-            packet_fade_ms=args.packet_fade_ms,
-            microphone_highpass_cutoffs=args.microphone_highpass_cutoffs,
-            microphone_lowpass_cutoffs=args.microphone_lowpass_cutoffs,
-            max_degradations=args.max_degradations,
-        )
+        valid_degrader = build_degrader(args, noise_pool=noise_pool, rir_pool=rir_pool, deterministic=True)
         valid_dataloader = create_pair_dataloader(
             audio_paths=args.valid_clean_audio,
             sample_rate=args.sample_rate,
