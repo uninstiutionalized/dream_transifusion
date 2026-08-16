@@ -6,6 +6,139 @@ full-training YAML files unless they are proven to fail at runtime.
 
 ## Confirmed
 
+### Variable-length inference can create an almost full-window crossfade near the training-length cap
+
+- Files: `enhance_dream/inference.py`, `scripts/infer_batch.py`
+- Area: long-form variable-length inference / chunk placement and stitching
+- Status: open
+- Training/inference setting: a variable-length model whose maximum training
+  duration is `seconds` (for example, 10 seconds), with a configured overlap
+  shorter than the window (for example, 1 second).
+
+The new capped inference path correctly prevents any individual Dream restore
+window from exceeding the training maximum. However, long variable-length
+inputs currently reuse `_chunk_starts()`, whose final window is forcibly
+end-aligned:
+
+```python
+starts = list(range(0, num_samples - chunk_samples + 1, hop_samples))
+last = num_samples - chunk_samples
+if not starts or starts[-1] != last:
+    starts.append(last)
+```
+
+This is reasonable for a fixed-length model that requires every restore window
+to have exactly the training length, but it is wrong for the variable-length
+path because that model can restore a shorter final window natively.
+
+For example, with:
+
+```text
+maximum/window = 10.0 seconds
+configured overlap = 1.0 second
+hop = 9.0 seconds
+input duration = 10.1 seconds
+```
+
+the current code produces:
+
+```text
+starts = [0.0, 0.1]
+window 1 = [0.0, 10.0]
+window 2 = [0.1, 10.1]
+actual overlap = 9.9 seconds
+```
+
+`_stitch_chunks_with_crossfade()` infers the overlap from the start positions,
+so it really crossfades the two independently restored outputs over 9.9
+seconds, even though the manifest still reports `overlap_seconds=1.0`.
+
+#### Impact
+
+- A 10.1-second file performs two 10-second Dream restores instead of a
+  10-second restore followed by a 1.1-second restore.
+- The reported overlap does not describe the overlap actually used.
+- Almost the whole utterance may be a linear mixture of two Dream outputs that
+  saw different window contexts. Because Dream restoration is context-sensitive,
+  this can blur transients/phonemes, change timbre or loudness, and introduce
+  inconsistent details.
+- The behavior is worst for inputs only slightly longer than the training cap,
+  so ordinary exact-multiple tests do not expose it.
+
+#### Expected variable-length behavior
+
+Variable-length long-form inference should keep the hop fixed and allow the
+last window to be shorter than the maximum:
+
+```text
+starts = [0.0, 9.0]
+window 1 = [0.0, 10.0]  (10.0 seconds valid)
+window 2 = [9.0, 10.1]  (1.1 seconds valid)
+actual overlap = 1.0 second
+```
+
+A suitable start-generation rule is:
+
+```python
+starts = [0]
+while starts[-1] + chunk_samples < num_samples:
+    starts.append(starts[-1] + hop_samples)
+```
+
+For `chunk=100` and `overlap=10` (`hop=90`), this should give:
+
+```text
+total=101 -> starts=[0, 90],      valid_lengths=[100, 11]
+total=190 -> starts=[0, 90],      valid_lengths=[100, 100]
+total=191 -> starts=[0, 90, 180], valid_lengths=[100, 100, 11]
+```
+
+The fixed-length training path may retain the existing end-aligned behavior.
+Use a separate helper such as `_varlen_chunk_starts()`, or add an explicit
+variable-length chunk mode rather than silently changing fixed-length restore.
+
+#### Required implementation detail
+
+If the final short chunk is zero-padded to `chunk_samples` so chunks can be
+stacked, its real sample count must be passed through `valid_lengths`:
+
+```python
+batch_valid_lengths = torch.tensor(
+    valid_lengths[batch_start:batch_end],
+    dtype=torch.long,
+)
+
+restored_batch, num_tokens = _restore_chunk_batch_with_oom_fallback(
+    batch,
+    ...,
+    valid_lengths=batch_valid_lengths,
+)
+```
+
+This is necessary so that tokenizer/code lengths, condition masks, Dream target
+lengths, SenSE CFM durations, and decoder durations all describe the real short
+window. Padding the final chunk to 10 seconds without `valid_lengths` would
+incorrectly turn it back into fixed-length inference.
+
+#### Regression tests
+
+Add tests covering at least:
+
+- `total=101, chunk=100, overlap=10`: starts `[0, 90]`, valid lengths
+  `[100, 11]`, and actual overlap `10`.
+- `total=190, chunk=100, overlap=10`: starts `[0, 90]` and two full windows.
+- `total=191, chunk=100, overlap=10`: starts `[0, 90, 180]` and final valid
+  length `11`.
+- Every valid window length is at most the training maximum, the windows cover
+  the complete source without gaps, and adjacent windows use the configured
+  overlap.
+- The final short window's code length and CFM/decoder duration come from its
+  valid length, not its padded tensor width.
+
+The existing `2.0 s input / 1.0 s cap / 0 overlap` test is an exact multiple
+and therefore cannot detect this boundary case. Include an integration case
+equivalent to `10.1 s input / 10.0 s cap / 1.0 s overlap`.
+
 ### `infer_demo.py` fills too few tokens per denoising step
 
 - File: `enhance_dream/infer_demo.py`
