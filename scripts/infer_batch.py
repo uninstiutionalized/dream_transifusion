@@ -7,7 +7,11 @@ runs iterative masked-token restoration over a directory of noisy files.
 
 Supports ``audio_backend`` from the run config:
 - ``wavtokenizer`` (default): WavTokenizer decode
-- ``s3_sense``: S3 target length + frozen SenSE CFM / BigVGAN (needs noisy condition)
+- ``s3_sense``: S3 target length + frozen SenSE CFM / BigVGAN (needs a condition wav)
+
+The SenSE CFM condition defaults to the same noisy file the dLLM sees. For an
+oracle-clean upper-bound ablation, pass ``--cfm-condition-dir`` with paired
+clean files matched by stem. Dream still encodes noisy audio.
 
 Example (single big GPU, e.g. A800 80GB):
   python scripts/infer_batch.py \\
@@ -41,13 +45,19 @@ import time
 from pathlib import Path
 from typing import Any
 
+import soundfile as sf
 import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from online_degrade_pairs.audio_file_dataset import DEFAULT_AUDIO_EXTS, scan_audio_files
+from online_degrade_pairs.audio_file_dataset import (
+    DEFAULT_AUDIO_EXTS,
+    convert_channels,
+    load_audio,
+    scan_audio_files,
+)
 
 from enhance_dream.audio_backend import (
     assert_compatible_audio_backend,
@@ -59,6 +69,9 @@ from enhance_dream.inference import (
     DEFAULT_WINNER_SEGMENTS,
     enhance_one_file,
     normalize_decode_strategy,
+    restore_waveforms_varlen,
+    _resample_waveform,
+    _to_mono_1d,
 )
 from train import (
     build_enhancer,
@@ -85,6 +98,39 @@ _PATH_KEYS = (
 )
 
 
+def index_audio_by_stem(directory: Path) -> dict[str, Path]:
+    """Map filename stems to audio paths. Duplicate stems are an error."""
+    files = scan_audio_files(directory, exts=DEFAULT_AUDIO_EXTS)
+    index: dict[str, Path] = {}
+    collisions: list[str] = []
+    for path in files:
+        stem = path.stem
+        if stem in index:
+            collisions.append(stem)
+        else:
+            index[stem] = path
+    if collisions:
+        dup = ", ".join(sorted(set(collisions))[:10])
+        raise ValueError(f"Duplicate stems in {directory}: {dup}")
+    return index
+
+
+def lookup_stem_audio(index: dict[str, Path], noisy_path: Path) -> Path:
+    found = index.get(noisy_path.stem)
+    if found is None:
+        raise FileNotFoundError(
+            f"No CFM condition file matching stem {noisy_path.stem!r} (noisy={noisy_path})"
+        )
+    return found
+
+
+def _load_mono_at_rate(path: str | Path, sample_rate: int) -> torch.Tensor:
+    wav, in_sr = load_audio(path)
+    wav = convert_channels(wav, 1)
+    wav = _resample_waveform(wav, in_sr, sample_rate)
+    return _to_mono_1d(wav).cpu()
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
@@ -100,6 +146,17 @@ def _parse_args() -> argparse.Namespace:
         help="Optional checkpoint path. Defaults to <run-dir>/latest.pt.",
     )
     parser.add_argument("--input-dir", type=Path, required=True, help="Directory of degraded/noisy audio files.")
+    parser.add_argument(
+        "--cfm-condition-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Optional paired CFM condition directory (s3_sense only). Matched to "
+            "--input-dir by filename stem. Dream still sees noisy audio; SenSE CFM "
+            "uses these waveforms instead (e.g. oracle-clean upper bound). "
+            "Default: the same noisy wav as condition."
+        ),
+    )
     parser.add_argument("--output-dir", type=Path, required=True, help="Directory for restored WAV files + manifest.")
     parser.add_argument("--steps", type=int, default=32, help="Number of iterative remasking steps.")
     parser.add_argument(
@@ -128,7 +185,7 @@ def _parse_args() -> argparse.Namespace:
         "--chunk-seconds",
         type=float,
         default=None,
-        help="Fixed restore chunk length in seconds. Defaults to run config ``seconds`` (training crop).",
+        help="Fixed restore chunk length in seconds (fixed-length training only). Defaults to run config ``seconds``. Ignored when the run was trained with variable_length.",
     )
     parser.add_argument(
         "--overlap-seconds",
@@ -141,8 +198,18 @@ def _parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help=(
-            "Restore this many equal-length chunks together. Defaults to 4 for wavtokenizer, "
-            "1 for s3_sense (CFM is heavier). OOM falls back by splitting."
+            "Restore this many equal-length chunks together (fixed-length runs). "
+            "Defaults to 4 for wavtokenizer, 1 for s3_sense. OOM falls back by splitting."
+        ),
+    )
+    parser.add_argument(
+        "--file-batch-size",
+        type=int,
+        default=None,
+        help=(
+            "Pack this many files into one varlen forward (padding mask). "
+            "Ignored for fixed-length runs. Defaults to 4 for variable-length "
+            "s3_sense, else 1. OOM splits the batch."
         ),
     )
     parser.add_argument("--limit", type=int, default=0, help="If >0, only process the first N files (sorted by name).")
@@ -334,6 +401,7 @@ def main() -> None:
         sense_seed=cli.sense_seed,
     )
     source_sample_rate = int(args_ns.sample_rate)
+    variable_length = bool(getattr(args_ns, "variable_length", False))
     chunk_seconds = float(cli.chunk_seconds if cli.chunk_seconds is not None else getattr(args_ns, "seconds", 3.0))
     overlap_seconds = float(cli.overlap_seconds)
     decode_strategy = normalize_decode_strategy(cli.decode_strategy)
@@ -342,14 +410,43 @@ def main() -> None:
         chunk_batch_size = int(cli.chunk_batch_size)
     else:
         chunk_batch_size = 1 if backend_name == "s3_sense" else 4
+    if cli.file_batch_size is not None:
+        file_batch_size = max(1, int(cli.file_batch_size))
+    elif variable_length:
+        file_batch_size = 4 if backend_name == "s3_sense" else 4
+    else:
+        file_batch_size = 1
+    restore_mode = "variable_length" if variable_length else "fixed_length"
     print(
         f"model ready in {time.time() - t0:.1f}s | resolved_ckpt={resolved_ckpt} step={ckpt_step} "
         f"arch={args_ns.model_arch} backend={audio_backend.name} "
         f"sample_rate={source_sample_rate} token_rate={audio_backend.token_rate} "
-        f"chunk_seconds={chunk_seconds} overlap_seconds={overlap_seconds} "
-        f"chunk_batch_size={chunk_batch_size} decode_strategy={decode_strategy}",
+        f"restore_mode={restore_mode} "
+        f"chunk_seconds={chunk_seconds if not variable_length else 'native'} "
+        f"overlap_seconds={overlap_seconds if not variable_length else 0} "
+        f"chunk_batch_size={chunk_batch_size} file_batch_size={file_batch_size} "
+        f"decode_strategy={decode_strategy}",
         flush=True,
     )
+
+    cfm_index: dict[str, Path] | None = None
+    cfm_condition_dir: Path | None = None
+    if cli.cfm_condition_dir is not None:
+        cfm_condition_dir = cli.cfm_condition_dir.expanduser().resolve()
+        if not cfm_condition_dir.is_dir():
+            raise FileNotFoundError(f"--cfm-condition-dir is not a directory: {cfm_condition_dir}")
+        if audio_backend.name != "s3_sense":
+            print(
+                f"warning: --cfm-condition-dir ignored for backend={audio_backend.name}",
+                flush=True,
+            )
+            cfm_condition_dir = None
+        else:
+            cfm_index = index_audio_by_stem(cfm_condition_dir)
+            print(
+                f"cfm_condition_dir={cfm_condition_dir} paired_files={len(cfm_index)}",
+                flush=True,
+            )
 
     manifest_path = output_dir / "manifest.jsonl"
     meta_path = output_dir / "inference_meta.json"
@@ -359,15 +456,19 @@ def main() -> None:
         "checkpoint": str(resolved_ckpt),
         "checkpoint_step": ckpt_step,
         "input_dir": str(input_dir),
+        "cfm_condition_dir": None if cfm_condition_dir is None else str(cfm_condition_dir),
         "output_dir": str(output_dir),
         "steps": cli.steps,
         "temperature": cli.temperature,
         "decode_strategy": decode_strategy,
         "winner_segments": winner_segments if decode_strategy == "winner" else None,
         "prompt": cli.prompt,
-        "chunk_seconds": chunk_seconds,
-        "overlap_seconds": overlap_seconds,
+        "chunk_seconds": None if variable_length else chunk_seconds,
+        "overlap_seconds": 0.0 if variable_length else overlap_seconds,
         "chunk_batch_size": chunk_batch_size,
+        "file_batch_size": file_batch_size,
+        "restore_mode": restore_mode,
+        "variable_length": variable_length,
         "source_sample_rate": source_sample_rate,
         "codec_sample_rate": int(getattr(args_ns, "codec_sample_rate", source_sample_rate)),
         "audio_backend": audio_backend.name,
@@ -386,13 +487,116 @@ def main() -> None:
     failed: list[dict[str, str]] = []
     rows: list[dict[str, Any]] = []
 
+    def _record_ok(idx: int, in_path: Path, out_path: Path, info: dict[str, Any], elapsed: float) -> None:
+        nonlocal done
+        duration_s = info["output_samples"] / float(info["output_sample_rate"])
+        rtf = elapsed / max(duration_s, 1e-8)
+        rows.append(
+            {
+                **info,
+                "index": idx,
+                "elapsed_sec": round(elapsed, 3),
+                "audio_duration_sec": round(duration_s, 3),
+                "rtf": round(rtf, 4),
+            }
+        )
+        done += 1
+        print(
+            f"[{idx}/{len(files)}] ok {in_path.name} -> {out_path.name} "
+            f"| backend={info.get('audio_backend')} mode={info.get('restore_mode')} "
+            f"chunks={info['num_chunks']} batch={info['chunk_batch_size']} "
+            f"tokens={info['num_tokens']} time={elapsed:.1f}s rtf={rtf:.2f}",
+            flush=True,
+        )
+
+    def _flush_varlen_batch(batch_items: list[dict[str, Any]]) -> None:
+        if not batch_items:
+            return
+        t_batch = time.time()
+        wavs = [_load_mono_at_rate(item["in_path"], source_sample_rate) for item in batch_items]
+        cfm_wavs = None
+        if any(item["cfm_path"] is not None for item in batch_items):
+            cfm_wavs = [
+                _load_mono_at_rate(item["cfm_path"], source_sample_rate) for item in batch_items
+            ]
+        parts, batch_info = restore_waveforms_varlen(
+            wavs,
+            audio_backend=audio_backend,
+            model=model,
+            source_sample_rate=source_sample_rate,
+            cfm_wavs=cfm_wavs,
+            steps=cli.steps,
+            temperature=cli.temperature,
+            prompt=cli.prompt,
+            decode_strategy=decode_strategy,
+            winner_segments=winner_segments,
+        )
+        out_sr = int(audio_backend.tokenizer.sample_rate)
+        elapsed_each = (time.time() - t_batch) / max(len(batch_items), 1)
+        for item, wav_in, wav_out in zip(batch_items, wavs, parts):
+            wav_np = wav_out.numpy()
+            sf.write(str(item["out_path"]), wav_np, out_sr, subtype="PCM_16")
+            info = {
+                "input_path": str(item["in_path"]),
+                "output_path": str(item["out_path"]),
+                "num_tokens": batch_info["num_tokens"],
+                "num_chunks": 1,
+                "chunk_seconds": None,
+                "overlap_seconds": 0.0,
+                "hop_seconds": None,
+                "chunk_batch_size": batch_info["file_batch_size"],
+                "input_samples": int(wav_in.numel()),
+                "output_samples": int(wav_np.shape[-1]),
+                "output_sample_rate": out_sr,
+                "audio_backend": audio_backend.name,
+                "token_rate": float(audio_backend.token_rate),
+                "steps": int(cli.steps),
+                "temperature": float(cli.temperature),
+                "prompt": cli.prompt,
+                "decode_strategy": decode_strategy,
+                "winner_segments": winner_segments if decode_strategy == "winner" else None,
+                "cfm_condition_path": item["cfm_path"],
+                "cfm_condition_override": bool(item["cfm_path"]),
+                "restore_mode": "variable_length",
+            }
+            _record_ok(item["idx"], item["in_path"], item["out_path"], info, elapsed_each)
+
     with torch.inference_mode():
+        pending: list[dict[str, Any]] = []
         for idx, in_path in enumerate(files, start=1):
             out_name = in_path.stem + cli.output_ext
             out_path = output_dir / out_name
             if out_path.exists() and cli.skip_existing and not cli.overwrite:
                 skipped += 1
                 print(f"[{idx}/{len(files)}] skip existing {out_path.name}", flush=True)
+                continue
+
+            cfm_path = None if cfm_index is None else str(lookup_stem_audio(cfm_index, in_path))
+            if variable_length:
+                pending.append(
+                    {
+                        "idx": idx,
+                        "in_path": in_path,
+                        "out_path": out_path,
+                        "cfm_path": cfm_path,
+                    }
+                )
+                if len(pending) >= file_batch_size:
+                    try:
+                        _flush_varlen_batch(pending)
+                    except Exception as exc:  # noqa: BLE001
+                        if len(pending) == 1:
+                            failed.append({"input_path": str(pending[0]["in_path"]), "error": repr(exc)})
+                            print(f"[{pending[0]['idx']}/{len(files)}] FAIL {pending[0]['in_path'].name}: {exc!r}", flush=True)
+                        else:
+                            print(f"batch FAIL ({len(pending)} files): {exc!r}; retrying one-by-one", flush=True)
+                            for item in pending:
+                                try:
+                                    _flush_varlen_batch([item])
+                                except Exception as inner:  # noqa: BLE001
+                                    failed.append({"input_path": str(item["in_path"]), "error": repr(inner)})
+                                    print(f"[{item['idx']}/{len(files)}] FAIL {item['in_path'].name}: {inner!r}", flush=True)
+                    pending = []
                 continue
 
             try:
@@ -411,29 +615,25 @@ def main() -> None:
                     prompt=cli.prompt,
                     decode_strategy=decode_strategy,
                     winner_segments=winner_segments,
+                    cfm_condition_path=cfm_path,
+                    variable_length=False,
                 )
-                elapsed = time.time() - t_file
-                duration_s = info["output_samples"] / float(info["output_sample_rate"])
-                rtf = elapsed / max(duration_s, 1e-8)
-                row = {
-                    **info,
-                    "index": idx,
-                    "elapsed_sec": round(elapsed, 3),
-                    "audio_duration_sec": round(duration_s, 3),
-                    "rtf": round(rtf, 4),
-                }
-                rows.append(row)
-                done += 1
-                print(
-                    f"[{idx}/{len(files)}] ok {in_path.name} -> {out_path.name} "
-                    f"| backend={info.get('audio_backend')} chunks={info['num_chunks']} "
-                    f"batch={info['chunk_batch_size']} overlap={info['overlap_seconds']}s "
-                    f"tokens={info['num_tokens']} time={elapsed:.1f}s rtf={rtf:.2f}",
-                    flush=True,
-                )
+                _record_ok(idx, in_path, out_path, info, time.time() - t_file)
             except Exception as exc:  # noqa: BLE001 - keep batch going; record failure
                 failed.append({"input_path": str(in_path), "error": repr(exc)})
                 print(f"[{idx}/{len(files)}] FAIL {in_path.name}: {exc!r}", flush=True)
+
+        if pending:
+            try:
+                _flush_varlen_batch(pending)
+            except Exception as exc:  # noqa: BLE001
+                print(f"batch FAIL ({len(pending)} files): {exc!r}; retrying one-by-one", flush=True)
+                for item in pending:
+                    try:
+                        _flush_varlen_batch([item])
+                    except Exception as inner:  # noqa: BLE001
+                        failed.append({"input_path": str(item["in_path"]), "error": repr(inner)})
+                        print(f"[{item['idx']}/{len(files)}] FAIL {item['in_path'].name}: {inner!r}", flush=True)
 
     with manifest_path.open("w", encoding="utf-8") as f:
         for row in rows:

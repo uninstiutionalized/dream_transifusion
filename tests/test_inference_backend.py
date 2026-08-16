@@ -16,7 +16,9 @@ from enhance_dream.inference import (
     normalize_decode_strategy,
     resolve_audio_backend,
     restore_codes,
+    restore_waveform_chunked,
     restore_waveform_chunks,
+    restore_waveforms_varlen,
     _entropy_confidence,
     _late_slow_ratio,
     _select_winner_positions,
@@ -35,6 +37,15 @@ class _StubCodec:
         frames = max(1, int(wav.shape[-1] / 24000 * 75))
         return torch.zeros(wav.shape[0], frames, dtype=torch.long)
 
+    def encode_wav_with_lengths(self, wav, *, sample_rate=None, valid_lengths=None):
+        del sample_rate
+        codes = self.encode_wav(wav)
+        if valid_lengths is None:
+            return codes, torch.full((codes.shape[0],), codes.shape[1], dtype=torch.long)
+        hop = int(round(24000 / 75))
+        code_lens = (valid_lengths.long() + hop - 1) // hop
+        return codes, torch.clamp(code_lens, min=1, max=codes.shape[1])
+
     def decode_codes(self, codes: torch.LongTensor) -> torch.Tensor:
         self.decode_calls.append(tuple(codes.shape))
         return torch.zeros(codes.shape[0], 24000)
@@ -51,6 +62,18 @@ class _StubS3Tokenizer:
         frames = max(1, int(wav.shape[-1] / 24000 * 50))
         return torch.zeros(wav.shape[0], frames, dtype=torch.long)
 
+    def encode_wav_with_lengths(self, wav, *, sample_rate=None, valid_lengths=None):
+        del sample_rate
+        if valid_lengths is None:
+            codes = self.encode_wav(wav)
+            return codes, torch.full((codes.shape[0],), codes.shape[1], dtype=torch.long)
+        lengths = []
+        for i in range(wav.shape[0]):
+            n = int(valid_lengths[i])
+            lengths.append(max(1, int(n / 24000 * self.token_rate)))
+        L = max(lengths)
+        return torch.zeros(wav.shape[0], L, dtype=torch.long), torch.tensor(lengths, dtype=torch.long)
+
 
 class _StubSenseDecoder:
     backend_name = "s3_sense"
@@ -60,16 +83,21 @@ class _StubSenseDecoder:
     def __init__(self):
         self.calls = []
 
-    def decode_to_wav(self, codes, *, condition_wav=None, condition_sample_rate=None):
+    def decode_to_wav(
+        self, codes, *, condition_wav=None, condition_sample_rate=None, valid_lengths=None, code_lengths=None
+    ):
+        if condition_wav is None:
+            raise ValueError("condition_wav required")
         self.calls.append(
             {
                 "codes": tuple(codes.shape),
-                "condition": None if condition_wav is None else tuple(condition_wav.shape),
+                "condition": tuple(condition_wav.shape),
+                "condition_sum": float(condition_wav.sum()),
                 "sr": condition_sample_rate,
+                "valid_lengths": None if valid_lengths is None else tuple(int(x) for x in valid_lengths),
+                "code_lengths": None if code_lengths is None else tuple(int(x) for x in code_lengths),
             }
         )
-        if condition_wav is None:
-            raise ValueError("condition_wav required")
         return torch.zeros(codes.shape[0], condition_wav.shape[-1])
 
 
@@ -81,9 +109,24 @@ class _StubModel:
     def eval(self):
         return self
 
-    def encode_condition(self, wav, sample_rate, target_len):
-        del sample_rate
+    def encode_condition(self, wav, sample_rate, target_len, valid_lengths=None, code_lengths=None):
+        del sample_rate, valid_lengths, code_lengths
         return torch.zeros(wav.shape[0], target_len, 8)
+
+    def _encode_condition_with_mask(
+        self, wav, sample_rate, target_len, valid_lengths=None, code_lengths=None
+    ):
+        embeds = self.encode_condition(
+            wav, sample_rate, target_len, valid_lengths=valid_lengths, code_lengths=code_lengths
+        )
+        if valid_lengths is None and code_lengths is None:
+            return embeds, None
+        ls = embeds.shape[1]
+        if code_lengths is not None:
+            mask = torch.arange(ls).unsqueeze(0) < code_lengths.unsqueeze(1)
+        else:
+            mask = torch.ones(embeds.shape[0], ls, dtype=torch.bool)
+        return embeds, mask
 
     def generation_inputs(self, condition_embeds, target):
         b, l = target.shape
@@ -159,6 +202,154 @@ def test_restore_s3_sense_passes_noisy_condition():
     assert n_tokens > 0
     assert decoder.calls[0]["condition"] == (1, 24000)
     assert decoder.calls[0]["sr"] == 24000
+    assert decoder.calls[0]["condition_sum"] == 0.0
+
+
+def test_restore_s3_sense_uses_cfm_condition_override():
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    noisy = torch.zeros(1, 24000)
+    clean = torch.ones(1, 24000)
+    restore_waveform_chunks(
+        noisy,
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        steps=1,
+        cfm_condition_wav=clean,
+    )
+    assert decoder.calls[0]["condition"] == (1, 24000)
+    assert decoder.calls[0]["condition_sum"] == 24000.0
+
+
+def test_restore_chunked_uses_cfm_condition_override():
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    noisy = torch.zeros(48000)
+    clean = torch.ones(48000)
+    restore_waveform_chunked(
+        noisy,
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        chunk_seconds=1.0,
+        overlap_seconds=0.0,
+        chunk_batch_size=1,
+        steps=1,
+        cfm_condition_wav=clean,
+    )
+    assert len(decoder.calls) == 2
+    assert all(call["condition_sum"] == 24000.0 for call in decoder.calls)
+
+
+def test_fixed_length_chunked_pads_short_clip():
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    native = 12000  # 0.5 s; fixed window is 1.0 s
+    wav_out, info = restore_waveform_chunked(
+        torch.zeros(native),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        chunk_seconds=1.0,
+        overlap_seconds=0.0,
+        chunk_batch_size=1,
+        steps=1,
+    )
+    assert wav_out.numel() == native
+    assert info["num_chunks"] == 1
+    assert info["restore_mode"] == "fixed_length"
+    assert decoder.calls[0]["condition"] == (1, 24000)
+
+
+def test_varlen_keeps_native_length():
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    native = 12000
+    parts, info = restore_waveforms_varlen(
+        [torch.zeros(native)],
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        steps=1,
+    )
+    assert parts[0].numel() == native
+    assert info["restore_mode"] == "variable_length"
+    assert decoder.calls[0]["condition"] == (1, native)
+    assert decoder.calls[0]["valid_lengths"] == (native,)
+
+
+def test_varlen_batch_uses_padding_mask_lengths():
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    short, long = 12000, 24000
+    parts, info = restore_waveforms_varlen(
+        [torch.zeros(short), torch.ones(long)],
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        steps=1,
+        cfm_wavs=[torch.zeros(short), torch.ones(long)],
+    )
+    assert parts[0].numel() == short
+    assert parts[1].numel() == long
+    assert info["file_batch_size"] == 2
+    assert decoder.calls[0]["condition"] == (2, long)
+    assert decoder.calls[0]["valid_lengths"] == (short, long)
+
+
+def test_restore_codes_does_not_fill_padding():
+    model = _StubModel()
+    cond = torch.zeros(2, 4, 8)
+    out = restore_codes(
+        model,
+        cond,
+        4,
+        steps=4,
+        code_lengths=torch.tensor([2, 4]),
+    )
+    assert out.shape == (2, 4)
+    assert torch.equal(out[0, 2:], torch.zeros(2, dtype=out.dtype))
 
 
 def test_unloaded_decoder_rejected_at_decode():

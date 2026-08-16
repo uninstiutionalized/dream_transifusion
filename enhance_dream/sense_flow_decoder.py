@@ -355,6 +355,8 @@ class SenseFlowDecoder:
         *,
         condition_wav: torch.Tensor | None = None,
         condition_sample_rate: int | None = None,
+        valid_lengths: torch.Tensor | None = None,
+        code_lengths: torch.Tensor | None = None,
     ) -> torch.Tensor:
         if condition_wav is None:
             raise ValueError(
@@ -373,15 +375,32 @@ class SenseFlowDecoder:
                 f"Batch mismatch: codes B={batch} vs condition_wav B={noisy_mel.shape[0]}"
             )
 
-        mel_lens = torch.full(
-            (batch,),
-            noisy_mel.shape[1],
-            device=self.device,
-            dtype=torch.long,
-        )
-        # no_ref_audio=True: reference lens are unused but kept for Oracle parity.
+        wav_for_mel = _as_mono_batch(condition_wav)
+        if valid_lengths is None:
+            mel_lens = torch.full(
+                (batch,),
+                noisy_mel.shape[1],
+                device=self.device,
+                dtype=torch.long,
+            )
+        else:
+            src_sr = int(condition_sample_rate or self.sample_rate)
+            cond_sr_samples = wav_for_mel.shape[-1]
+            if int(src_sr) != int(self.sample_rate):
+                # _prepare_condition already resampled; scale lengths onto the
+                # waveform actually fed to MelSpec (match noisy_mel frames).
+                ratio = float(noisy_mel.shape[1]) / float(max(cond_sr_samples, 1))
+            else:
+                ratio = float(noisy_mel.shape[1]) / float(max(cond_sr_samples, 1))
+            scaled = valid_lengths.to(device=self.device, dtype=torch.float32) * ratio
+            mel_lens = torch.clamp(scaled.round().long(), min=1, max=noisy_mel.shape[1])
         ref_lens = torch.zeros(batch, device=self.device, dtype=torch.long)
         tokens = codes.to(self.device, dtype=torch.long)
+        if code_lengths is not None:
+            pad = torch.arange(tokens.shape[1], device=tokens.device).unsqueeze(0) >= code_lengths.to(
+                device=tokens.device
+            ).unsqueeze(1)
+            tokens = tokens.masked_fill(pad, 0)
 
         generated, _ = self.fm_model.sample(
             cond=noisy_mel,

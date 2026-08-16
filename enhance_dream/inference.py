@@ -72,6 +72,37 @@ def _to_mono_batch(wav: torch.Tensor) -> torch.Tensor:
     raise ValueError(f"Unexpected wav rank {wav.dim()} with shape {tuple(wav.shape)}")
 
 
+def _pad_mono_waveforms(
+    wavs: list[torch.Tensor],
+    *,
+    max_samples: int | None = None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Right-pad 1-D waveforms to a common length. Returns ``([B, T], lengths)``."""
+    if not wavs:
+        raise ValueError("wavs must be non-empty")
+    lengths = torch.tensor([int(_to_mono_1d(w).numel()) for w in wavs], dtype=torch.long)
+    width = int(max_samples if max_samples is not None else lengths.max())
+    batch = wavs[0].new_zeros(len(wavs), width)
+    for i, wav in enumerate(wavs):
+        row = _to_mono_1d(wav).to(dtype=torch.float32)
+        batch[i, : row.numel()] = row[:width]
+    return batch, lengths
+
+
+def _scale_sample_lengths(
+    lengths: torch.Tensor,
+    *,
+    source_sample_rate: int,
+    target_sample_rate: int,
+    max_samples: int,
+) -> torch.Tensor:
+    if int(source_sample_rate) == int(target_sample_rate):
+        scaled = lengths.long()
+    else:
+        scaled = (lengths.float() * float(target_sample_rate) / float(source_sample_rate)).round().long()
+    return torch.clamp(scaled, min=1, max=max_samples)
+
+
 def resolve_audio_backend(
     *,
     audio_backend: AudioBackend | None = None,
@@ -126,14 +157,17 @@ def _build_dream_prefix_suffix(
     model: DreamAudioEnhancer,
     condition_embeds: torch.Tensor,
     prompt: str,
-) -> tuple[torch.Tensor, torch.Tensor, int]:
+) -> tuple[torch.Tensor, torch.Tensor, int, int]:
     batch_size = condition_embeds.shape[0]
     prompts = [prompt] * batch_size
+    prompt_embeds = model._prompt_embeds(prompts, batch_size, model.device)[0]
+    # task + text_start + prompt + text_end + cond_start
+    cond_offset = 2 + int(prompt_embeds.shape[1]) + 2
     prefix = torch.cat(
         [
             model._special_embeds(TASK_RESTORE, batch_size, model.device),
             model._special_embeds(TEXT_START, batch_size, model.device),
-            model._prompt_embeds(prompts, batch_size, model.device)[0],
+            prompt_embeds,
             model._special_embeds(TEXT_END, batch_size, model.device),
             model._special_embeds(COND_START, batch_size, model.device),
             condition_embeds,
@@ -143,7 +177,38 @@ def _build_dream_prefix_suffix(
         dim=1,
     )
     suffix = model._special_embeds(TGT_END, batch_size, model.device)
-    return prefix, suffix, int(prefix.shape[1])
+    return prefix, suffix, int(prefix.shape[1]), cond_offset
+
+
+def _apply_padding_to_attention(
+    attention_mask: torch.Tensor,
+    *,
+    offset: int,
+    target_len: int,
+    cond_offset: int,
+    cond_len: int,
+    code_lengths: torch.Tensor | None,
+    condition_mask: torch.Tensor | None,
+) -> torch.Tensor:
+    """Mask padded condition frames and padded target tokens (training-style)."""
+    if condition_mask is not None:
+        attention_mask = attention_mask.clone()
+        attention_mask[:, cond_offset : cond_offset + cond_len] = condition_mask.to(
+            device=attention_mask.device, dtype=torch.bool
+        )
+    if code_lengths is not None:
+        attention_mask = attention_mask.clone() if condition_mask is None else attention_mask
+        valid = torch.arange(target_len, device=attention_mask.device).unsqueeze(0) < code_lengths.to(
+            device=attention_mask.device
+        ).unsqueeze(1)
+        attention_mask[:, offset : offset + target_len] = valid
+    return attention_mask
+
+
+def _position_ids_from_attention(attention_mask: torch.Tensor) -> torch.Tensor:
+    position_ids = attention_mask.long().cumsum(dim=-1) - 1
+    position_ids.masked_fill_(~attention_mask, 1)
+    return position_ids
 
 
 def _pack_generation_inputs(
@@ -153,28 +218,66 @@ def _pack_generation_inputs(
     prompt: str,
     prefix: torch.Tensor | None = None,
     suffix: torch.Tensor | None = None,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, int, torch.Tensor, torch.Tensor]:
+    cond_offset: int | None = None,
+    code_lengths: torch.Tensor | None = None,
+    condition_mask: torch.Tensor | None = None,
+) -> tuple[
+    torch.Tensor,
+    torch.Tensor,
+    torch.Tensor,
+    int,
+    torch.Tensor | None,
+    torch.Tensor | None,
+    int,
+]:
     if getattr(model, "is_audio_only", False):
         inputs_embeds, attention_mask, position_ids, offset = model.generation_inputs(
             condition_embeds,
             target,
         )
-        return inputs_embeds, attention_mask, position_ids, int(offset), prefix, suffix
+        offset = int(offset)
+        # Native layout is bos + cond_start + condition + ... when the model packs
+        # a full sequence; stubs may use offset=0 with target-only tensors.
+        native_cond_offset = 2 if offset > 0 else 0
+        attention_mask = _apply_padding_to_attention(
+            attention_mask,
+            offset=offset,
+            target_len=int(target.shape[1]),
+            cond_offset=native_cond_offset,
+            cond_len=int(condition_embeds.shape[1]),
+            code_lengths=code_lengths,
+            condition_mask=condition_mask if offset > 0 else None,
+        )
+        if code_lengths is not None or (condition_mask is not None and offset > 0):
+            position_ids = _position_ids_from_attention(attention_mask)
+        return inputs_embeds, attention_mask, position_ids, offset, prefix, suffix, native_cond_offset
 
-    if prefix is None or suffix is None:
-        prefix, suffix, offset = _build_dream_prefix_suffix(model, condition_embeds, prompt)
+    if prefix is None or suffix is None or cond_offset is None:
+        prefix, suffix, offset, cond_offset = _build_dream_prefix_suffix(model, condition_embeds, prompt)
     else:
         offset = int(prefix.shape[1])
 
     batch_size = target.shape[0]
     inputs_embeds = torch.cat([prefix, model._embed_ids(target), suffix], dim=1)
     attention_mask = torch.ones(inputs_embeds.shape[:2], dtype=torch.bool, device=model.device)
-    position_ids = (
-        torch.arange(inputs_embeds.shape[1], device=model.device)
-        .unsqueeze(0)
-        .expand(batch_size, -1)
+    attention_mask = _apply_padding_to_attention(
+        attention_mask,
+        offset=offset,
+        target_len=int(target.shape[1]),
+        cond_offset=int(cond_offset),
+        cond_len=int(condition_embeds.shape[1]),
+        code_lengths=code_lengths,
+        condition_mask=condition_mask,
     )
-    return inputs_embeds, attention_mask, position_ids, offset, prefix, suffix
+    if code_lengths is None and condition_mask is None:
+        position_ids = (
+            torch.arange(inputs_embeds.shape[1], device=model.device)
+            .unsqueeze(0)
+            .expand(batch_size, -1)
+        )
+    else:
+        position_ids = _position_ids_from_attention(attention_mask)
+    return inputs_embeds, attention_mask, position_ids, offset, prefix, suffix, int(cond_offset)
 
 
 def normalize_decode_strategy(strategy: str | None) -> DecodeStrategy:
@@ -254,12 +357,17 @@ def restore_codes(
     prompt: str = "Restore the speech and make it sound clean and natural.",
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
+    code_lengths: torch.Tensor | None = None,
+    condition_mask: torch.Tensor | None = None,
 ) -> torch.LongTensor:
     """
-    Iterative masked-token restoration for a batch of equal-length targets.
+    Iterative masked-token restoration for a batch of targets.
 
     ``condition_embeds`` is ``[B, Ls, H]``. Sequence layout matches training
     ``pack_training_batch`` for Dream; native audio DLM uses ``generation_inputs``.
+
+    When ``code_lengths`` / ``condition_mask`` are set, padded target tokens and
+    padded condition frames are excluded from attention (same as varlen train).
 
     ``decode_strategy``:
       - ``legacy``: linear schedule + max-prob confidence (current default).
@@ -278,24 +386,39 @@ def restore_codes(
     batch_size = int(condition_embeds.shape[0])
     L = int(target_num_tokens)
     steps = max(1, int(steps))
+    if code_lengths is not None:
+        code_lengths = code_lengths.to(device=model.device, dtype=torch.long).view(batch_size)
+        code_lengths = torch.clamp(code_lengths, min=1, max=L)
     target = torch.full(
         (batch_size, L),
         model.mask_token_id,
         dtype=torch.long,
         device=model.device,
     )
+    if code_lengths is not None:
+        pad = torch.arange(L, device=model.device).unsqueeze(0) >= code_lengths.unsqueeze(1)
+        dummy = torch.zeros((1, 1), dtype=torch.long, device=model.device)
+        pad_lm_id = int(model.audio_codes_to_lm_ids(dummy).reshape(-1)[0])
+        target = target.masked_fill(pad, pad_lm_id)
     prefix = None
     suffix = None
+    cond_offset = None
     committed_counts = [0] * batch_size
+    pack_kwargs = {
+        "code_lengths": code_lengths,
+        "condition_mask": condition_mask,
+    }
 
     for step_idx in range(steps):
-        inputs_embeds, attention_mask, position_ids, offset, prefix, suffix = _pack_generation_inputs(
+        inputs_embeds, attention_mask, position_ids, offset, prefix, suffix, cond_offset = _pack_generation_inputs(
             model,
             condition_embeds,
             target,
             prompt,
             prefix=prefix,
             suffix=suffix,
+            cond_offset=cond_offset,
+            **pack_kwargs,
         )
         audio_logits, _ = model.forward_audio_logits(
             inputs_embeds=inputs_embeds,
@@ -317,28 +440,23 @@ def restore_codes(
 
         pred_lm_ids = model.audio_codes_to_lm_ids(pred_codes)
 
-        if strategy == "winner":
-            num_to_fill = _winner_step_commits(L, steps, step_idx)
-        else:
-            previous_total = int(L * step_idx / steps)
-            next_total = int(L * (step_idx + 1) / steps)
-            num_to_fill = max(1, next_total - previous_total)
-
         any_masked = False
         for batch_index in range(batch_size):
-            masked_indices = target[batch_index].eq(model.mask_token_id).nonzero(as_tuple=False).view(-1)
+            row_L = L if code_lengths is None else int(code_lengths[batch_index])
+            masked_indices = target[batch_index, :row_L].eq(model.mask_token_id).nonzero(as_tuple=False).view(-1)
             if masked_indices.numel() == 0:
                 continue
             any_masked = True
 
             if strategy == "winner":
+                num_to_fill = _winner_step_commits(row_L, steps, step_idx)
                 if num_to_fill <= 0:
                     continue
                 scores = _entropy_confidence(probs[batch_index, masked_indices], vocab_size)
                 order = masked_indices[torch.argsort(scores, descending=True)].tolist()
                 chosen_list = _select_winner_positions(
                     order,
-                    num_tokens=L,
+                    num_tokens=row_L,
                     committed_count=committed_counts[batch_index],
                     target_commits=num_to_fill,
                     segments=winner_segments,
@@ -349,6 +467,9 @@ def restore_codes(
                 target[batch_index, chosen] = pred_lm_ids[batch_index, chosen]
                 committed_counts[batch_index] += int(chosen.numel())
             else:
+                previous_total = int(row_L * step_idx / steps)
+                next_total = int(row_L * (step_idx + 1) / steps)
+                num_to_fill = max(1, next_total - previous_total)
                 confidence = probs[batch_index].max(dim=-1).values
                 chosen = masked_indices[
                     torch.topk(
@@ -360,14 +481,17 @@ def restore_codes(
         if not any_masked:
             break
 
-    if target.eq(model.mask_token_id).any():
-        inputs_embeds, attention_mask, position_ids, offset, prefix, suffix = _pack_generation_inputs(
+    leftover = target.eq(model.mask_token_id)
+    if leftover.any():
+        inputs_embeds, attention_mask, position_ids, offset, prefix, suffix, cond_offset = _pack_generation_inputs(
             model,
             condition_embeds,
             target,
             prompt,
             prefix=prefix,
             suffix=suffix,
+            cond_offset=cond_offset,
+            **pack_kwargs,
         )
         audio_logits, _ = model.forward_audio_logits(
             inputs_embeds=inputs_embeds,
@@ -376,8 +500,7 @@ def restore_codes(
         )
         audio_logits = _align_logits(model, audio_logits)[:, offset : offset + L, :]
         pred_lm_ids = model.audio_codes_to_lm_ids(audio_logits.argmax(dim=-1))
-        mask = target.eq(model.mask_token_id)
-        target[mask] = pred_lm_ids[mask]
+        target[leftover] = pred_lm_ids[leftover]
 
     return model.lm_ids_to_audio_codes(target)
 
@@ -395,14 +518,22 @@ def restore_waveform_chunks(
     prompt: str = "Restore the speech and make it sound clean and natural.",
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
+    cfm_condition_wav: torch.Tensor | None = None,
+    valid_lengths: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, int]:
     """
-    Restore a batch of equal-length mono waveforms.
+    Restore a batch of mono waveforms.
 
     Args:
         wav_batch: ``[B, T]`` (or ``[T]``) at ``source_sample_rate``.
         audio_backend: preferred encode/decode backend.
         codec: legacy ``WavTokenizerCodec`` alias (wrapped automatically).
+        cfm_condition_wav: optional CFM condition at ``source_sample_rate``.
+            When set, Dream still conditions on ``wav_batch``; SenSE CFM uses this
+            waveform instead. Same shape as ``wav_batch`` (pad/crop last dim if needed).
+        valid_lengths: optional ``[B]`` unpadded sample counts. When set, right-padded
+            frames are ignored via a padding mask (varlen train / batched inference).
+            When omitted, the full ``T`` is treated as valid (fixed-length pad-to-window).
 
     Returns:
         ``(restored_batch, num_tokens)`` where ``restored_batch`` is ``[B, T_out]``
@@ -422,13 +553,69 @@ def restore_waveform_chunks(
         wav_batch, source_sample_rate, backend_sr, device=torch.device(tokenizer.device)
     )
 
-    # Equal-length padded chunks share a token length; encode one row for L.
-    L = int(tokenizer.encode_wav(wav_for_tokens[:1]).shape[1])
-    condition_embeds = model.encode_condition(
-        wav_batch,
-        sample_rate=source_sample_rate,
-        target_len=L,
-    )
+    token_valid = None
+    if valid_lengths is not None:
+        token_valid = valid_lengths.to(device=wav_batch.device, dtype=torch.long).view(wav_batch.shape[0])
+        token_valid = torch.clamp(token_valid, min=1, max=wav_batch.shape[-1])
+
+    condition_mask = None
+    code_lengths = None
+    if token_valid is None:
+        L = int(tokenizer.encode_wav(wav_for_tokens[:1]).shape[1])
+        condition_embeds = model.encode_condition(
+            wav_batch,
+            sample_rate=source_sample_rate,
+            target_len=L,
+        )
+    else:
+        backend_valid = _scale_sample_lengths(
+            token_valid,
+            source_sample_rate=source_sample_rate,
+            target_sample_rate=backend_sr,
+            max_samples=wav_for_tokens.shape[-1],
+        )
+        encode_with_lengths = getattr(tokenizer, "encode_wav_with_lengths", None)
+        if callable(encode_with_lengths):
+            _, code_lengths = encode_with_lengths(
+                wav_for_tokens,
+                sample_rate=backend_sr,
+                valid_lengths=backend_valid.to(device=wav_for_tokens.device),
+            )
+            L = int(code_lengths.max())
+        else:
+            row_lens: list[int] = []
+            for i in range(wav_for_tokens.shape[0]):
+                n = int(backend_valid[i])
+                row_lens.append(int(tokenizer.encode_wav(wav_for_tokens[i : i + 1, :n]).shape[1]))
+            L = max(row_lens)
+            code_lengths = torch.tensor(row_lens, dtype=torch.long)
+        code_lengths = code_lengths.to(device=model.device, dtype=torch.long)
+        encode_masked = getattr(model, "_encode_condition_with_mask", None)
+        if callable(encode_masked):
+            condition_embeds, condition_mask = encode_masked(
+                wav_batch,
+                sample_rate=source_sample_rate,
+                target_len=L,
+                valid_lengths=token_valid,
+                code_lengths=code_lengths,
+            )
+        else:
+            try:
+                condition_embeds = model.encode_condition(
+                    wav_batch,
+                    sample_rate=source_sample_rate,
+                    target_len=L,
+                    valid_lengths=token_valid,
+                    code_lengths=code_lengths,
+                )
+            except TypeError:
+                condition_embeds = model.encode_condition(
+                    wav_batch,
+                    sample_rate=source_sample_rate,
+                    target_len=L,
+                )
+            condition_mask = torch.arange(L, device=model.device).unsqueeze(0) < code_lengths.unsqueeze(1)
+
     pred_codes = restore_codes(
         model,
         condition_embeds,
@@ -438,11 +625,43 @@ def restore_waveform_chunks(
         prompt=prompt,
         decode_strategy=decode_strategy,
         winner_segments=winner_segments,
+        code_lengths=code_lengths,
+        condition_mask=condition_mask,
     )
+    if code_lengths is not None:
+        pad_codes = torch.arange(L, device=pred_codes.device).unsqueeze(0) >= code_lengths.to(
+            device=pred_codes.device
+        ).unsqueeze(1)
+        pred_codes = pred_codes.masked_fill(pad_codes, 0)
+    decode_cond = wav_for_tokens
+    if cfm_condition_wav is not None:
+        cond_batch = _to_mono_batch(cfm_condition_wav).to(device=wav_for_tokens.device, dtype=torch.float32)
+        if cond_batch.shape[0] != wav_batch.shape[0]:
+            raise ValueError(
+                f"cfm_condition_wav batch {cond_batch.shape[0]} != wav_batch {wav_batch.shape[0]}"
+            )
+        decode_cond = _resample_mono_batch(
+            cond_batch, source_sample_rate, backend_sr, device=torch.device(tokenizer.device)
+        )
+        if decode_cond.shape[-1] != wav_for_tokens.shape[-1]:
+            fitted = [
+                _fit_restored_length(decode_cond[i], wav_for_tokens.shape[-1])
+                for i in range(decode_cond.shape[0])
+            ]
+            decode_cond = torch.stack(fitted, dim=0)
     enhanced = decoder.decode_to_wav(
         pred_codes,
-        condition_wav=wav_for_tokens,
+        condition_wav=decode_cond,
         condition_sample_rate=backend_sr,
+        valid_lengths=None
+        if token_valid is None
+        else _scale_sample_lengths(
+            token_valid,
+            source_sample_rate=source_sample_rate,
+            target_sample_rate=backend_sr,
+            max_samples=decode_cond.shape[-1],
+        ),
+        code_lengths=code_lengths,
     )
     if enhanced.dim() == 1:
         enhanced = enhanced.unsqueeze(0)
@@ -469,6 +688,7 @@ def restore_waveform_chunk(
     prompt: str = "Restore the speech and make it sound clean and natural.",
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
+    cfm_condition_wav: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, int]:
     """Restore one fixed-length waveform chunk. Thin wrapper over the batched path."""
     restored_batch, num_tokens = restore_waveform_chunks(
@@ -482,6 +702,9 @@ def restore_waveform_chunk(
         prompt=prompt,
         decode_strategy=decode_strategy,
         winner_segments=winner_segments,
+        cfm_condition_wav=(
+            None if cfm_condition_wav is None else _to_mono_1d(cfm_condition_wav).unsqueeze(0)
+        ),
     )
     return restored_batch[0], num_tokens
 
@@ -562,6 +785,8 @@ def _restore_chunk_batch_with_oom_fallback(
     prompt: str,
     decode_strategy: str,
     winner_segments: int,
+    cfm_condition_wav: torch.Tensor | None = None,
+    valid_lengths: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, int]:
     """Try full batch restore; on CUDA OOM, split in half until singles succeed."""
     try:
@@ -576,6 +801,8 @@ def _restore_chunk_batch_with_oom_fallback(
             prompt=prompt,
             decode_strategy=decode_strategy,
             winner_segments=winner_segments,
+            cfm_condition_wav=cfm_condition_wav,
+            valid_lengths=valid_lengths,
         )
     except torch.cuda.OutOfMemoryError:
         if wav_batch.shape[0] <= 1:
@@ -583,6 +810,10 @@ def _restore_chunk_batch_with_oom_fallback(
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         mid = wav_batch.shape[0] // 2
+        cond_left = None if cfm_condition_wav is None else cfm_condition_wav[:mid]
+        cond_right = None if cfm_condition_wav is None else cfm_condition_wav[mid:]
+        len_left = None if valid_lengths is None else valid_lengths[:mid]
+        len_right = None if valid_lengths is None else valid_lengths[mid:]
         left, left_tokens = _restore_chunk_batch_with_oom_fallback(
             wav_batch[:mid],
             audio_backend=audio_backend,
@@ -594,6 +825,8 @@ def _restore_chunk_batch_with_oom_fallback(
             prompt=prompt,
             decode_strategy=decode_strategy,
             winner_segments=winner_segments,
+            cfm_condition_wav=cond_left,
+            valid_lengths=len_left,
         )
         right, right_tokens = _restore_chunk_batch_with_oom_fallback(
             wav_batch[mid:],
@@ -606,6 +839,8 @@ def _restore_chunk_batch_with_oom_fallback(
             prompt=prompt,
             decode_strategy=decode_strategy,
             winner_segments=winner_segments,
+            cfm_condition_wav=cond_right,
+            valid_lengths=len_right,
         )
         return torch.cat([left, right], dim=0), max(left_tokens, right_tokens)
 
@@ -626,13 +861,17 @@ def restore_waveform_chunked(
     prompt: str = "Restore the speech and make it sound clean and natural.",
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
+    cfm_condition_wav: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict]:
     """
-    Restore a variable-length waveform with fixed training-sized chunks.
+    Restore a long waveform with overlapping fixed-length windows.
 
-    Default: 3.0 s windows with 1.0 s overlap (hop = 2.0 s). Equal-length padded
-    chunks are restored in mini-batches (``chunk_batch_size``) for throughput;
-    overlapping regions are linearly crossfaded when stitching.
+    Default: 3.0 s windows with 1.0 s overlap (hop = 2.0 s). Used for
+    **fixed-length** training runs: short files are padded to ``chunk_seconds``
+    (no mask — matching that training recipe). Equal-length windows can be
+    restored in mini-batches; overlaps are linearly crossfaded.
+
+    Variable-length runs should call ``restore_waveforms_varlen`` instead.
     """
     strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
@@ -679,12 +918,23 @@ def restore_waveform_chunked(
         valid_lengths.append(valid)
 
     wav_all = torch.stack(padded_chunks, dim=0)
+    cond_all: torch.Tensor | None = None
+    if cfm_condition_wav is not None:
+        cond_src = _fit_restored_length(_to_mono_1d(cfm_condition_wav).to(dtype=torch.float32), total)
+        padded_cond: list[torch.Tensor] = []
+        for start, valid in zip(starts, valid_lengths):
+            chunk = cond_src[start : start + valid]
+            if valid < chunk_samples:
+                chunk = F.pad(chunk, (0, chunk_samples - valid))
+            padded_cond.append(chunk)
+        cond_all = torch.stack(padded_cond, dim=0)
     restored_all = torch.empty(0)
     token_counts: list[int] = []
     effective_batch = max(1, int(chunk_batch_size))
 
     for batch_start in range(0, wav_all.shape[0], effective_batch):
         batch = wav_all[batch_start : batch_start + effective_batch]
+        cond_batch = None if cond_all is None else cond_all[batch_start : batch_start + effective_batch]
         restored_batch, num_tokens = _restore_chunk_batch_with_oom_fallback(
             batch,
             audio_backend=backend,
@@ -696,6 +946,7 @@ def restore_waveform_chunked(
             prompt=prompt,
             decode_strategy=strategy,
             winner_segments=winner_segments,
+            cfm_condition_wav=cond_batch,
         )
         if restored_all.numel() == 0:
             restored_all = restored_batch
@@ -723,8 +974,87 @@ def restore_waveform_chunked(
         "token_rate": float(backend.token_rate),
         "decode_strategy": strategy,
         "winner_segments": int(winner_segments) if strategy == "winner" else None,
+        "cfm_condition_override": bool(cfm_condition_wav is not None),
+        "restore_mode": "fixed_length",
     }
     return wav_out, info
+
+
+@torch.no_grad()
+def restore_waveforms_varlen(
+    wavs: list[torch.Tensor],
+    *,
+    model: DreamAudioEnhancer,
+    source_sample_rate: int,
+    audio_backend: AudioBackend | None = None,
+    codec: Any | None = None,
+    cfm_wavs: list[torch.Tensor] | None = None,
+    steps: int = 32,
+    temperature: float = 0.0,
+    prompt: str = "Restore the speech and make it sound clean and natural.",
+    decode_strategy: str = "legacy",
+    winner_segments: int = DEFAULT_WINNER_SEGMENTS,
+) -> tuple[list[torch.Tensor], dict]:
+    """
+    Restore one or more utterances at native length (variable-length training).
+
+    Waveforms are right-padded to the batch max only so they can share a
+    forward; ``valid_lengths`` / attention masks ignore that pad.
+    """
+    if not wavs:
+        raise ValueError("restore_waveforms_varlen requires at least one waveform")
+    strategy = normalize_decode_strategy(decode_strategy)
+    backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
+    wav_batch, lengths = _pad_mono_waveforms([_to_mono_1d(w).to(dtype=torch.float32) for w in wavs])
+    cfm_batch = None
+    if cfm_wavs is not None:
+        if len(cfm_wavs) != len(wavs):
+            raise ValueError(f"cfm_wavs has {len(cfm_wavs)} items, expected {len(wavs)}")
+        aligned = [
+            _fit_restored_length(_to_mono_1d(cfm_wavs[i]).to(dtype=torch.float32), int(lengths[i]))
+            for i in range(len(wavs))
+        ]
+        cfm_batch, _ = _pad_mono_waveforms(aligned, max_samples=int(wav_batch.shape[-1]))
+
+    restored, num_tokens = _restore_chunk_batch_with_oom_fallback(
+        wav_batch,
+        audio_backend=backend,
+        codec=None,
+        model=model,
+        source_sample_rate=source_sample_rate,
+        steps=steps,
+        temperature=temperature,
+        prompt=prompt,
+        decode_strategy=strategy,
+        winner_segments=winner_segments,
+        cfm_condition_wav=cfm_batch,
+        valid_lengths=lengths,
+    )
+    backend_sr = int(backend.tokenizer.sample_rate)
+    out_lengths = _scale_sample_lengths(
+        lengths,
+        source_sample_rate=source_sample_rate,
+        target_sample_rate=backend_sr,
+        max_samples=restored.shape[-1],
+    )
+    parts = [_fit_restored_length(restored[i], int(out_lengths[i])) for i in range(len(wavs))]
+    info = {
+        "restore_mode": "variable_length",
+        "chunk_seconds": None,
+        "overlap_seconds": 0.0,
+        "hop_seconds": None,
+        "chunk_batch_size": len(wavs),
+        "num_chunks": 1,
+        "num_tokens": int(num_tokens),
+        "input_samples": int(lengths.sum()),
+        "audio_backend": backend.name,
+        "token_rate": float(backend.token_rate),
+        "decode_strategy": strategy,
+        "winner_segments": int(winner_segments) if strategy == "winner" else None,
+        "cfm_condition_override": bool(cfm_wavs is not None),
+        "file_batch_size": len(wavs),
+    }
+    return parts, info
 
 
 @torch.no_grad()
@@ -744,17 +1074,21 @@ def enhance_one_file(
     prompt: str = "Restore the speech and make it sound clean and natural.",
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
+    cfm_condition_path: str | None = None,
+    variable_length: bool = False,
 ) -> dict:
     """
-    Restore one degraded audio file with fixed ``chunk_seconds`` windows.
+    Restore one degraded audio file.
 
-    ``source_sample_rate`` / ``chunk_seconds`` should match training
-    ``sample_rate`` / ``seconds`` (24 kHz / 3.0 s in current configs).
-    Default ``overlap_seconds=1.0`` yields a 2.0 s hop with linear crossfade.
-    Equal-length chunks are restored with ``chunk_batch_size`` for throughput.
+    ``variable_length=False`` (fixed-length training): overlapping
+    ``chunk_seconds`` windows; clips shorter than the window are padded to it.
+
+    ``variable_length=True``: the whole file is restored at native length.
 
     Prefer ``audio_backend=...``; ``codec=`` remains for WavTokenizer legacy callers.
     Use ``decode_strategy="winner"`` to try main's late_slow + entropy + seg25 policy.
+    ``cfm_condition_path`` is an optional SenSE CFM condition (oracle-clean upper bound);
+    Dream still conditions on the degraded file.
     """
     if model is None:
         raise ValueError("enhance_one_file requires model=...")
@@ -767,20 +1101,43 @@ def enhance_one_file(
     wav_source = _resample_waveform(wav_source, in_sr, source_sample_rate)
     wav_source = _to_mono_1d(wav_source).cpu()
 
-    wav_out, chunk_info = restore_waveform_chunked(
-        wav_source,
-        audio_backend=backend,
-        model=model,
-        source_sample_rate=source_sample_rate,
-        chunk_seconds=chunk_seconds,
-        overlap_seconds=overlap_seconds,
-        chunk_batch_size=chunk_batch_size,
-        steps=steps,
-        temperature=temperature,
-        prompt=prompt,
-        decode_strategy=strategy,
-        winner_segments=winner_segments,
-    )
+    cfm_wav = None
+    if cfm_condition_path:
+        cond_src, cond_sr = load_audio(cfm_condition_path)
+        cond_src = convert_channels(cond_src, 1)
+        cond_src = _resample_waveform(cond_src, cond_sr, source_sample_rate)
+        cfm_wav = _to_mono_1d(cond_src).cpu()
+
+    if variable_length:
+        parts, chunk_info = restore_waveforms_varlen(
+            [wav_source],
+            audio_backend=backend,
+            model=model,
+            source_sample_rate=source_sample_rate,
+            cfm_wavs=None if cfm_wav is None else [cfm_wav],
+            steps=steps,
+            temperature=temperature,
+            prompt=prompt,
+            decode_strategy=strategy,
+            winner_segments=winner_segments,
+        )
+        wav_out = parts[0]
+    else:
+        wav_out, chunk_info = restore_waveform_chunked(
+            wav_source,
+            audio_backend=backend,
+            model=model,
+            source_sample_rate=source_sample_rate,
+            chunk_seconds=chunk_seconds,
+            overlap_seconds=overlap_seconds,
+            chunk_batch_size=chunk_batch_size,
+            steps=steps,
+            temperature=temperature,
+            prompt=prompt,
+            decode_strategy=strategy,
+            winner_segments=winner_segments,
+            cfm_condition_wav=cfm_wav,
+        )
     wav_np = wav_out.numpy()
     out_sr = int(backend.tokenizer.sample_rate)
     sf.write(output_path, wav_np, out_sr, subtype="PCM_16")
@@ -804,4 +1161,7 @@ def enhance_one_file(
         "prompt": prompt,
         "decode_strategy": strategy,
         "winner_segments": chunk_info.get("winner_segments"),
+        "cfm_condition_path": cfm_condition_path,
+        "cfm_condition_override": bool(cfm_condition_path),
+        "restore_mode": "variable_length" if variable_length else "fixed_length",
     }

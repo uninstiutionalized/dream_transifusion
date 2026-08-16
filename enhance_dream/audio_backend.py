@@ -72,11 +72,14 @@ class WaveformDecoder(Protocol):
         *,
         condition_wav: torch.Tensor | None = None,
         condition_sample_rate: int | None = None,
+        valid_lengths: torch.Tensor | None = None,
+        code_lengths: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Decode codes to waveform ``[B, T]``.
 
         Symmetric codecs (WavTokenizer) ignore ``condition_wav``.
         Conditional decoders (SenSE CFM) require noisy condition audio.
+        ``valid_lengths`` / ``code_lengths`` ignore right-padding in a mixed batch.
         """
 
 
@@ -165,8 +168,10 @@ class WavTokenizerDecoderAdapter:
         *,
         condition_wav: torch.Tensor | None = None,
         condition_sample_rate: int | None = None,
+        valid_lengths: torch.Tensor | None = None,
+        code_lengths: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        del condition_wav, condition_sample_rate
+        del condition_wav, condition_sample_rate, valid_lengths, code_lengths
         return self._codec.decode_codes(codes)
 
 
@@ -220,8 +225,10 @@ class UnloadedWaveformDecoder:
         *,
         condition_wav: torch.Tensor | None = None,
         condition_sample_rate: int | None = None,
+        valid_lengths: torch.Tensor | None = None,
+        code_lengths: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        del codes, condition_wav, condition_sample_rate
+        del codes, condition_wav, condition_sample_rate, valid_lengths, code_lengths
         raise RuntimeError(
             f"Waveform decoder for backend={self.backend_name!r} was not loaded. "
             "Rebuild with sense_load_decoder=True (inference) to decode audio."
