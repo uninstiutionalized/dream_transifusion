@@ -10,7 +10,7 @@ full-training YAML files unless they are proven to fail at runtime.
 
 - Files: `enhance_dream/inference.py`, `scripts/infer_batch.py`
 - Area: long-form variable-length inference / chunk placement and stitching
-- Status: open
+- Status: fixed. Variable-length chunked restore uses `_varlen_chunk_starts()` (fixed hop, last window may be short) and passes `valid_lengths` into Dream/CFM. Fixed-length restore still end-aligns via `_chunk_starts()`.
 - Training/inference setting: a variable-length model whose maximum training
   duration is `seconds` (for example, 10 seconds), with a configured overlap
   shorter than the window (for example, 1 second).

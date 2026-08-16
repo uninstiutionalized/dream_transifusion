@@ -710,7 +710,11 @@ def restore_waveform_chunk(
 
 
 def _chunk_starts(num_samples: int, chunk_samples: int, hop_samples: int) -> list[int]:
-    """Sliding-window starts; final window is end-aligned when the utterance is long enough."""
+    """Sliding-window starts; final window is end-aligned when the utterance is long enough.
+
+    Used by the **fixed-length** restore path, where every Dream window must have
+    exactly ``chunk_samples`` of audio (pad the tail if needed).
+    """
     if num_samples <= 0:
         return [0]
     if num_samples <= chunk_samples:
@@ -722,6 +726,26 @@ def _chunk_starts(num_samples: int, chunk_samples: int, hop_samples: int) -> lis
     last = num_samples - chunk_samples
     if not starts or starts[-1] != last:
         starts.append(last)
+    return starts
+
+
+def _varlen_chunk_starts(num_samples: int, chunk_samples: int, hop_samples: int) -> list[int]:
+    """Sliding-window starts for variable-length restore; last window may be short.
+
+    Hop is held fixed. The final start is *not* end-aligned to ``num_samples -
+    chunk_samples``, so a 10.1 s clip with a 10 s cap / 1 s overlap becomes
+    ``[0.0, 9.0]`` rather than ``[0.0, 0.1]``.
+    """
+    if num_samples <= 0:
+        return [0]
+    if chunk_samples <= 0:
+        raise ValueError(f"chunk_samples must be positive, got {chunk_samples}")
+    if hop_samples <= 0:
+        raise ValueError(f"hop_samples must be positive, got {hop_samples}")
+
+    starts = [0]
+    while starts[-1] + chunk_samples < num_samples:
+        starts.append(starts[-1] + hop_samples)
     return starts
 
 
@@ -862,16 +886,23 @@ def restore_waveform_chunked(
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
     cfm_condition_wav: torch.Tensor | None = None,
+    variable_length: bool = False,
 ) -> tuple[torch.Tensor, dict]:
     """
-    Restore a long waveform with overlapping fixed-length windows.
+    Restore a long waveform with overlapping windows.
 
-    Default: 3.0 s windows with 1.0 s overlap (hop = 2.0 s). Used for
-    **fixed-length** training runs: short files are padded to ``chunk_seconds``
-    (no mask — matching that training recipe). Equal-length windows can be
-    restored in mini-batches; overlaps are linearly crossfaded.
+    Default: 3.0 s windows with 1.0 s overlap (hop = 2.0 s).
 
-    Variable-length runs should call ``restore_waveforms_varlen`` instead.
+    ``variable_length=False`` (fixed-length training): every restore window is
+    padded/end-aligned to ``chunk_seconds`` with no mask. Short files are
+    padded to the window. The last window is forced to the file end so it is
+    also exactly ``chunk_seconds`` long.
+
+    ``variable_length=True``: hop stays fixed and the last window may be
+    shorter than ``chunk_seconds``. That short tail is still padded to the
+    window width so tensors can stack, but ``valid_lengths`` is passed so
+    tokenizer / Dream / CFM see the real duration. Adjacent windows keep the
+    configured overlap (no near-full-window crossfade just past the cap).
     """
     strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
@@ -904,7 +935,11 @@ def restore_waveform_chunked(
         )
 
     total = int(wav_source.numel())
-    starts = _chunk_starts(total, chunk_samples, hop_samples)
+    starts = (
+        _varlen_chunk_starts(total, chunk_samples, hop_samples)
+        if variable_length
+        else _chunk_starts(total, chunk_samples, hop_samples)
+    )
 
     padded_chunks: list[torch.Tensor] = []
     valid_lengths: list[int] = []
@@ -935,6 +970,12 @@ def restore_waveform_chunked(
     for batch_start in range(0, wav_all.shape[0], effective_batch):
         batch = wav_all[batch_start : batch_start + effective_batch]
         cond_batch = None if cond_all is None else cond_all[batch_start : batch_start + effective_batch]
+        batch_valid = None
+        if variable_length:
+            batch_valid = torch.tensor(
+                valid_lengths[batch_start : batch_start + batch.shape[0]],
+                dtype=torch.long,
+            )
         restored_batch, num_tokens = _restore_chunk_batch_with_oom_fallback(
             batch,
             audio_backend=backend,
@@ -947,6 +988,7 @@ def restore_waveform_chunked(
             decode_strategy=strategy,
             winner_segments=winner_segments,
             cfm_condition_wav=cond_batch,
+            valid_lengths=batch_valid,
         )
         if restored_all.numel() == 0:
             restored_all = restored_batch
@@ -975,7 +1017,7 @@ def restore_waveform_chunked(
         "decode_strategy": strategy,
         "winner_segments": int(winner_segments) if strategy == "winner" else None,
         "cfm_condition_override": bool(cfm_condition_wav is not None),
-        "restore_mode": "fixed_length",
+        "restore_mode": "variable_length_chunked" if variable_length else "fixed_length",
     }
     return wav_out, info
 
@@ -1099,7 +1141,8 @@ def enhance_one_file(
 
     ``variable_length=True``: native length when the clip is at most
     ``chunk_seconds`` (train max). Longer files use overlapping
-    ``chunk_seconds`` windows so restore never exceeds the training cap.
+    ``chunk_seconds`` windows so restore never exceeds the training cap; the
+    last window may be shorter than the cap and keeps the configured overlap.
 
     Prefer ``audio_backend=...``; ``codec=`` remains for WavTokenizer legacy callers.
     Use ``decode_strategy="winner"`` to try main's late_slow + entropy + seg25 policy.
@@ -1160,6 +1203,7 @@ def enhance_one_file(
             decode_strategy=strategy,
             winner_segments=winner_segments,
             cfm_condition_wav=cfm_wav,
+            variable_length=variable_length,
         )
         restore_mode = "variable_length_chunked" if variable_length else "fixed_length"
     wav_np = wav_out.numpy()

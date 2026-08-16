@@ -20,6 +20,8 @@ from enhance_dream.inference import (
     restore_waveform_chunks,
     restore_waveforms_varlen,
     uses_native_varlen_restore,
+    _chunk_starts,
+    _varlen_chunk_starts,
     _entropy_confidence,
     _late_slow_ratio,
     _select_winner_positions,
@@ -588,3 +590,118 @@ def test_enhance_one_file_varlen_long_chunks_to_cap(tmp_path):
     wav, sr = sf.read(str(out))
     assert sr == 24000
     assert len(wav) == native
+
+
+def _valid_lengths_for_starts(starts, num_samples, chunk_samples):
+    return [min(start + chunk_samples, num_samples) - start for start in starts]
+
+
+def test_varlen_chunk_starts_keeps_configured_overlap():
+    # BUGS.md cases: chunk=100, overlap=10, hop=90.
+    chunk, hop = 100, 90
+    starts = _varlen_chunk_starts(101, chunk, hop)
+    assert starts == [0, 90]
+    assert _valid_lengths_for_starts(starts, 101, chunk) == [100, 11]
+    assert min(starts[0] + chunk, 101) - starts[1] == 10
+
+    starts = _varlen_chunk_starts(190, chunk, hop)
+    assert starts == [0, 90]
+    assert _valid_lengths_for_starts(starts, 190, chunk) == [100, 100]
+
+    starts = _varlen_chunk_starts(191, chunk, hop)
+    assert starts == [0, 90, 180]
+    assert _valid_lengths_for_starts(starts, 191, chunk) == [100, 100, 11]
+    assert max(_valid_lengths_for_starts(starts, 191, chunk)) <= chunk
+    assert starts[-1] + _valid_lengths_for_starts(starts, 191, chunk)[-1] == 191
+
+
+def test_fixed_chunk_starts_still_end_aligns():
+    assert _chunk_starts(101, 100, 90) == [0, 1]
+    assert _chunk_starts(190, 100, 90) == [0, 90]
+    assert _chunk_starts(191, 100, 90) == [0, 90, 91]
+
+
+def test_enhance_one_file_varlen_long_keeps_hop_near_cap(tmp_path):
+    import soundfile as sf
+
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    sr = 24000
+    cap_s, overlap_s, dur_s = 10.0, 1.0, 10.1
+    native = int(round(dur_s * sr))
+    cap = int(round(cap_s * sr))
+    overlap = int(round(overlap_s * sr))
+    hop = cap - overlap
+    src = tmp_path / "just_over_cap.wav"
+    out = tmp_path / "just_over_cap_out.wav"
+    sf.write(str(src), torch.zeros(native).numpy(), sr)
+    info = enhance_one_file(
+        str(src),
+        str(out),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=sr,
+        chunk_seconds=cap_s,
+        overlap_seconds=overlap_s,
+        chunk_batch_size=1,
+        steps=1,
+        variable_length=True,
+    )
+    starts = _varlen_chunk_starts(native, cap, hop)
+    valids = _valid_lengths_for_starts(starts, native, cap)
+    assert starts == [0, hop]
+    assert valids == [cap, native - hop]
+    assert native - hop == int(round(1.1 * sr))
+    assert min(starts[0] + cap, native) - starts[1] == overlap
+    assert all(v <= cap for v in valids)
+
+    assert info["restore_mode"] == "variable_length_chunked"
+    assert info["num_chunks"] == 2
+    assert info["overlap_seconds"] == overlap_s
+    assert len(decoder.calls) == 2
+    assert decoder.calls[0]["valid_lengths"] == (cap,)
+    assert decoder.calls[1]["valid_lengths"] == (native - hop,)
+    assert decoder.calls[0]["code_lengths"] == (int(cap_s * 50),)
+    assert decoder.calls[1]["code_lengths"] == (int(round((native - hop) / sr * 50)),)
+    wav, out_sr = sf.read(str(out))
+    assert out_sr == sr
+    assert len(wav) == native
+
+
+def test_fixed_length_chunked_still_end_aligns_near_cap():
+    tokenizer = _StubS3Tokenizer()
+    decoder = _StubSenseDecoder()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    native = 24240  # 1.01 s; cap 1.0 s / overlap 0.1 s → end-aligned last window
+    restore_waveform_chunked(
+        torch.zeros(native),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=24000,
+        chunk_seconds=1.0,
+        overlap_seconds=0.1,
+        chunk_batch_size=1,
+        steps=1,
+        variable_length=False,
+    )
+    assert len(decoder.calls) == 2
+    assert decoder.calls[0]["valid_lengths"] is None
+    assert decoder.calls[1]["valid_lengths"] is None
+    assert decoder.calls[0]["condition"][-1] == 24000
+    assert decoder.calls[1]["condition"][-1] == 24000
+
