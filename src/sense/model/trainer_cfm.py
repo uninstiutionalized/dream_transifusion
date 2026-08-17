@@ -54,6 +54,8 @@ class Trainer_CFM:
         is_local_vocoder: bool = False,  # use local path vocoder
         local_vocoder_path: str = "",  # local vocoder path
         model_cfg_dict: dict = dict(),  # training config
+        auto_resume: bool = True,
+        batch_processor=None,
     ):
         ddp_kwargs = DistributedDataParallelKwargs(find_unused_parameters=True)
 
@@ -101,6 +103,8 @@ class Trainer_CFM:
             self.writer = SummaryWriter(log_dir=f"runs/{wandb_run_name}")
 
         self.model = model
+        self.auto_resume = bool(auto_resume)
+        self.batch_processor = batch_processor
 
         if self.is_main:
             self.ema_model = EMA(model, include_online_model=False, **ema_kwargs)
@@ -182,6 +186,8 @@ class Trainer_CFM:
                         print(f"Removed old checkpoint: {oldest_checkpoint}")
 
     def load_checkpoint(self):
+        if not self.auto_resume:
+            return 0
         if (
             not exists(self.checkpoint_path)
             or not os.path.exists(self.checkpoint_path)
@@ -261,7 +267,7 @@ class Trainer_CFM:
         gc.collect()
         return update
 
-    def train(self, train_dataset: Dataset, num_workers=16, resumable_with_seed: int = None):
+    def train(self, train_dataset: Dataset | DataLoader, num_workers=16, resumable_with_seed: int = None):
         if self.log_samples:
             from sense.infer.utils_infer import cfg_strength, load_vocoder, nfe_step, sway_sampling_coef
 
@@ -280,7 +286,9 @@ class Trainer_CFM:
         else:
             generator = None
 
-        if self.batch_size_type == "sample":
+        if isinstance(train_dataset, DataLoader):
+            train_dataloader = train_dataset
+        elif self.batch_size_type == "sample":
             train_dataloader = DataLoader(
                 train_dataset,
                 collate_fn=collate_fn,
@@ -363,12 +371,16 @@ class Trainer_CFM:
 
             for batch in current_dataloader:
                 with self.accelerator.accumulate(self.model):
-                    # text_inputs = batch["text"]
-                    mel_spec = batch["mel"].permute(0, 2, 1)
-                    noisy_mel_spec = batch["noisy_mel"].permute(0, 2, 1)
-                    mel_lengths = batch["mel_lengths"]
-                    text_inputs = batch["audio_tokens"]
-                    audio_token_lengths = batch["audio_token_lengths"]
+                    if self.batch_processor is None:
+                        mel_spec = batch["mel"].permute(0, 2, 1)
+                        noisy_mel_spec = batch["noisy_mel"].permute(0, 2, 1)
+                        mel_lengths = batch["mel_lengths"]
+                        text_inputs = batch["audio_tokens"]
+                        audio_token_lengths = batch["audio_token_lengths"]
+                    else:
+                        mel_spec, noisy_mel_spec, mel_lengths, text_inputs, audio_token_lengths = self.batch_processor(
+                            batch, self.accelerator.unwrap_model(self.model), self.accelerator.device
+                        )
 
                     # TODO. add duration predictor training
                     if self.duration_predictor is not None and self.accelerator.is_local_main_process:

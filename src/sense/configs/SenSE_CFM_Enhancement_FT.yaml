@@ -1,0 +1,63 @@
+hydra:
+  run:
+    dir: hydra/${run_name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+run_name: SenSE_CFM_Base_clean24k_enhancement_ft
+seed: 666
+
+data:
+  data_config: src/sense/configs/data/cfm_clean24k.yaml
+  degradation_config: src/sense/configs/degradation/v2_unified.yaml
+  sample_rate: 24000
+  min_original_sample_rate: 24000
+  seconds: 6.0
+  variable_length: false
+  samples_per_epoch: 100000
+  batch_size_per_gpu: 8
+  num_workers: 8
+
+optim:
+  epochs: 10
+  learning_rate: 1.0e-5
+  num_warmup_updates: 1000
+  grad_accumulation_steps: 1
+  max_grad_norm: 1.0
+  bnb_optimizer: false
+
+model:
+  backbone: DiT
+  conditioning:
+    clean_mask_ratio: [1.0, 1.0]
+    noisy_mask_ratio: [0.0, 0.0]
+    audio_drop_prob: 0.0
+    cond_drop_prob: 0.0
+  s3:
+    model_name: speech_tokenizer_v1
+    download_root: src/S3Tokenizer/s3tokenizer/ckpts
+  arch:
+    dim: 1024
+    depth: 22
+    heads: 16
+    ff_mult: 2
+    text_dim: 512
+    text_mask_padding: true
+    qk_norm: null
+    conv_layers: 4
+    pe_attn_head: null
+    checkpoint_activations: false
+  mel_spec:
+    target_sample_rate: 24000
+    n_mel_channels: 100
+    hop_length: 256
+    win_length: 1024
+    n_fft: 1024
+    mel_spec_type: bigvgan
+
+ckpts:
+  init_checkpoint: ckpts/SenSE_Base/SenSE_CFM.safetensors
+  save_dir: ckpts/SenSE_CFM_Base_clean24k_enhancement_ft
+  resume: false
+  logger: null
+  save_per_updates: 10000
+  last_per_updates: 1000
+  keep_last_n_checkpoints: 5

@@ -6,7 +6,7 @@ from importlib.resources import files
 import hydra
 from omegaconf import OmegaConf
 
-from sense.model import CFM, Trainer_cfm
+from sense.model import CFM, Trainer_CFM
 from sense.model.dataset import load_dataset
 from sense.model.utils import get_tokenizer
 
@@ -62,7 +62,7 @@ def main(model_cfg):
     )
 
     # init trainer
-    trainer = Trainer(
+    trainer = Trainer_CFM(
         model,
         epochs=model_cfg.optim.epochs,
         learning_rate=model_cfg.optim.learning_rate,

@@ -1,0 +1,93 @@
+version: 2
+name: v2_unified
+
+# Single-stage policy combining Dream-GSR V2 Stage 1 coverage with Stage 2's
+# hard and compound degradations. Approximately 18% of all samples use hard
+# difficulty while 10% remain identity examples.
+scenarios:
+  identity:
+    probability: 0.10
+    difficulty_weights: {none: 1.0}
+    variants: [{weight: 1.0, effects: []}]
+
+  environmental:
+    probability: 0.45
+    difficulty_weights: {easy: 0.30, medium: 0.55, hard: 0.15}
+    variants:
+      - {weight: 0.375, effects: [noise]}
+      - {weight: 0.350, effects: [noise, reverb]}
+      - {weight: 0.150, effects: [noise, dynamic_eq]}
+      - {weight: 0.125, effects: [noise, reverb, dynamic_eq]}
+
+  device:
+    probability: 0.25
+    difficulty_weights: {easy: 0.30, medium: 0.55, hard: 0.15}
+    variants:
+      - {weight: 0.100, effects: [microphone]}
+      - {weight: 0.075, effects: [dynamic_eq]}
+      - {weight: 0.080, effects: [lowpass]}
+      - {weight: 0.080, effects: [downsample]}
+      - {weight: 0.065, effects: [codec]}
+      - {weight: 0.100, effects: [noise, microphone]}
+      - {weight: 0.100, effects: [noise, lowpass]}
+      - {weight: 0.090, effects: [noise, downsample]}
+      - {weight: 0.085, effects: [noise, codec]}
+      - {weight: 0.090, effects: [noise, reverb, microphone]}
+      - {weight: 0.085, effects: [noise, reverb, lowpass]}
+      - {weight: 0.050, effects: [noise, reverb, codec]}
+
+  communication:
+    probability: 0.16
+    difficulty_weights: {easy: 0.30, medium: 0.50, hard: 0.20}
+    variants:
+      - {weight: 0.160, effects: [codec]}
+      - {weight: 0.160, effects: [packet_loss]}
+      - {weight: 0.080, effects: [codec, packet_loss]}
+      - {weight: 0.135, effects: [noise, codec]}
+      - {weight: 0.140, effects: [noise, packet_loss]}
+      - {weight: 0.125, effects: [noise, codec, packet_loss]}
+      - {weight: 0.040, effects: [noise, reverb, codec]}
+      - {weight: 0.050, effects: [noise, reverb, packet_loss]}
+      - {weight: 0.110, effects: [noise, reverb, codec, packet_loss]}
+
+  hard_compound:
+    probability: 0.04
+    difficulty_weights: {hard: 1.0}
+    variants:
+      - {weight: 0.25, effects: [noise, reverb, packet_loss]}
+      - {weight: 0.20, effects: [noise, codec, packet_loss]}
+      - {weight: 0.20, effects: [noise, microphone, packet_loss]}
+      - {weight: 0.20, effects: [noise, reverb, lowpass]}
+      - {weight: 0.15, effects: [noise, clip, packet_loss]}
+
+effect_parameters:
+  snr_db:
+    easy:
+      - {min: 10.0, max: 25.0, weight: 0.75}
+      - {min: 5.0, max: 10.0, weight: 0.25}
+    medium:
+      - {min: 5.0, max: 15.0, weight: 0.70}
+      - {min: 0.0, max: 5.0, weight: 0.30}
+    hard:
+      - {min: 0.0, max: 10.0, weight: 0.70}
+      - {min: -5.0, max: 0.0, weight: 0.30}
+  clip_bound:
+    easy: [0.55, 0.95]
+    medium: [0.30, 0.75]
+    hard: [0.12, 0.50]
+  lowpass_cutoffs:
+    easy: [8000, 10000, 12000]
+    medium: [4000, 8000, 10000]
+    hard: [2000, 4000, 8000]
+  downsample_rates:
+    easy: [16000, 24000]
+    medium: [8000, 12000, 16000]
+    hard: [4000, 8000, 12000]
+  codec_profiles:
+    easy: [mp3_24k, opus_16k, pcm_8bit_24k]
+    medium: [opus_16k, mulaw_16k, pcm_6bit_16k]
+    hard: [mulaw_8k, pcm_6bit_16k]
+  packet_loss:
+    easy: {min: 0.02, max: 0.05, max_burst: 2}
+    medium: {min: 0.05, max: 0.10, max_burst: 4}
+    hard: {min: 0.10, max: 0.25, max_burst: 10}

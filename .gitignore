@@ -3,6 +3,10 @@
 evaluation/
 runs/
 data/
+!src/sense/data/
+!src/sense/data/**
+!src/sense/configs/data/
+!src/sense/configs/data/**
 ckpts/
 wandb/
 results/

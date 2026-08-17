@@ -47,13 +47,19 @@ class CFM(nn.Module):
         mel_spec_module: nn.Module | None = None,
         mel_spec_kwargs: dict = dict(),
         frac_lengths_mask: tuple[float, float] = (0.7, 1.0),
-        frac_lengths_mask_noisy: tuple[float, float] = (0.5, 1.0),   # (0.5, 1.0)
+        frac_lengths_mask_noisy: tuple[float, float] = (0.5, 1.0),
         vocab_char_map: dict[str:int] | None = None,
     ):
         super().__init__()
 
-        self.frac_lengths_mask = frac_lengths_mask
-        self.frac_lengths_mask_noisy = frac_lengths_mask_noisy
+        self.frac_lengths_mask = tuple(float(value) for value in frac_lengths_mask)
+        self.frac_lengths_mask_noisy = tuple(float(value) for value in frac_lengths_mask_noisy)
+        for name, bounds in (
+            ("frac_lengths_mask", self.frac_lengths_mask),
+            ("frac_lengths_mask_noisy", self.frac_lengths_mask_noisy),
+        ):
+            if len(bounds) != 2 or not 0 <= bounds[0] <= bounds[1] <= 1:
+                raise ValueError(f"{name} must be an ordered pair in [0, 1], got {bounds}")
 
         # mel spec
         self.mel_spec = default(mel_spec_module, MelSpec(**mel_spec_kwargs))
@@ -263,6 +269,14 @@ class CFM(nn.Module):
         frac_lengths_noisy = torch.zeros((batch,), device=self.device).float().uniform_(*self.frac_lengths_mask_noisy)
         rand_span_mask_noisy = mask_from_frac_lengths(lens, frac_lengths_noisy)
 
+        # ``mask_from_frac_lengths`` uses max(lens) as width, while waveform/mel
+        # batches may be padded beyond every row's valid length.
+        if rand_span_mask.shape[-1] < seq_len:
+            rand_span_mask = F.pad(rand_span_mask, (0, seq_len - rand_span_mask.shape[-1]), value=False)
+            rand_span_mask_noisy = F.pad(
+                rand_span_mask_noisy, (0, seq_len - rand_span_mask_noisy.shape[-1]), value=False
+            )
+
         if exists(mask):
             rand_span_mask &= mask
             rand_span_mask_noisy &= mask
@@ -286,6 +300,9 @@ class CFM(nn.Module):
         cond = torch.where(rand_span_mask[..., None], torch.zeros_like(x1), x1)
 
         cond_noisy = torch.where(rand_span_mask_noisy[..., None], torch.zeros_like(noisy_inp), noisy_inp)
+        if exists(mask):
+            cond = torch.where(mask[..., None], cond, torch.zeros_like(cond))
+            cond_noisy = torch.where(mask[..., None], cond_noisy, torch.zeros_like(cond_noisy))
 
         # transformer and cfg training with a drop rate
         drop_audio_cond = random() < self.audio_drop_prob  # p_drop in voicebox paper
@@ -302,7 +319,15 @@ class CFM(nn.Module):
         # if want rigorously mask out padding, record in collate_fn in dataset.py, and pass in here
         # adding mask will use more memory, thus also need to adjust batchsampler with scaled down threshold for long sequences
         pred = self.transformer(
-            x=φ, cond=cond, cond_noisy=cond_noisy, text=text, time=time, drop_audio_cond=drop_audio_cond, drop_noisy_audio_cond=drop_noisy_audio_cond, drop_text=drop_text
+            x=φ,
+            cond=cond,
+            cond_noisy=cond_noisy,
+            text=text,
+            time=time,
+            mask=mask,
+            drop_audio_cond=drop_audio_cond,
+            drop_noisy_audio_cond=drop_noisy_audio_cond,
+            drop_text=drop_text,
         )
 
         # flow matching loss
