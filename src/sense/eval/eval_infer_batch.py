@@ -57,6 +57,7 @@ def main():
     parser.add_argument("--no_ref_audio", action="store_true", help="To denoise without reference audio, default to False")
     parser.add_argument("--no_noisy_audio", action="store_true", help="To use TTS(token to speech) mode, default to False")
     parser.add_argument("--no_token", action="store_true", help="To ignore the token prompt, default to False")
+    parser.add_argument("--output_dir", default=None, type=str, help="Override default results/... output directory")
 
     args = parser.parse_args()
 
@@ -132,14 +133,17 @@ def main():
 
     # path to save genereted wavs
 
-    output_dir = (
-        f"{rel_path}/"
-        f"results/{exp_name}/{testset}/"
-        f"seed{seed}_{ode_method}_nfe{nfe_step}_{fm_mel_spec_type}"
-        f"{f'_ss{sway_sampling_coef}' if sway_sampling_coef else ''}"
-        f"_cfg{cfg_strength}_speed{speed}"
-        f"{'_no-ref-audio' if no_ref_audio else ''}"
-    )
+    if args.output_dir:
+        output_dir = args.output_dir
+    else:
+        output_dir = (
+            f"{rel_path}/"
+            f"results/{exp_name}/{testset}/"
+            f"seed{seed}_{ode_method}_nfe{nfe_step}_{fm_mel_spec_type}"
+            f"{f'_ss{sway_sampling_coef}' if sway_sampling_coef else ''}"
+            f"_cfg{cfg_strength}_speed{speed}"
+            f"{'_no-ref-audio' if no_ref_audio else ''}"
+        )
 
     # -------------------------------------------------#
 
