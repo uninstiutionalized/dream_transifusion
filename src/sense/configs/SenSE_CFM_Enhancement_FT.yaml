@@ -10,10 +10,10 @@ data:
   degradation_config: src/sense/configs/degradation/v2_unified.yaml
   sample_rate: 24000
   min_original_sample_rate: 24000
-  seconds: 6.0
-  variable_length: false
+  seconds: 10.0
+  variable_length: true
   samples_per_epoch: 100000
-  batch_size_per_gpu: 8
+  batch_size_per_gpu: 32
   num_workers: 8
 
 optim:
@@ -27,7 +27,7 @@ optim:
 model:
   backbone: DiT
   conditioning:
-    clean_mask_ratio: [1.0, 1.0]
+    clean_mask_ratio: [1.0, 1.0]  # Never see 
     noisy_mask_ratio: [0.0, 0.0]
     audio_drop_prob: 0.0
     cond_drop_prob: 0.0
@@ -60,4 +60,4 @@ ckpts:
   logger: null
   save_per_updates: 10000
   last_per_updates: 1000
-  keep_last_n_checkpoints: 5
+  keep_last_n_checkpoints: -1

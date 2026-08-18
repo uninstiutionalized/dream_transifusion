@@ -207,7 +207,11 @@ def load_checkpoint(model, ckpt_path, device: str, dtype=None, use_ema=True):
 
         checkpoint = load_file(ckpt_path, device=device)
     else:
-        checkpoint = torch.load(ckpt_path, map_location=device, weights_only=True)
+        try:
+            checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+        except Exception as exc:
+            print(f"[load_checkpoint] weights_only=True failed ({exc}); retrying weights_only=False on CPU", flush=True)
+            checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=False)
 
     if use_ema:
         if ckpt_type == "safetensors":
