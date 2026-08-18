@@ -5,12 +5,14 @@ from importlib.resources import files
 from pathlib import Path
 
 import hydra
+from hydra.core.hydra_config import HydraConfig
 from omegaconf import OmegaConf
 
 from sense.data import create_online_dataloader
 from sense.model import CFM, Trainer_CFM
 from sense.model.checkpoint import load_pretrained_cfm
 from sense.model.enhancement_batch import EnhancementBatchProcessor
+from sense.train.console_logging import enable_console_file_logging
 
 
 os.chdir(str(files("sense").joinpath("../..")))
@@ -18,6 +20,8 @@ os.chdir(str(files("sense").joinpath("../..")))
 
 @hydra.main(version_base="1.3", config_path=str(files("sense").joinpath("configs")), config_name="SenSE_CFM_Enhancement_FT")
 def main(cfg):
+    log_path = enable_console_file_logging(HydraConfig.get().runtime.output_dir)
+    print(f"Console output is being logged to {log_path}", flush=True)
     if int(cfg.data.sample_rate) != 24_000:
         raise ValueError("The SenSE BigVGAN CFM enhancement path requires sample_rate=24000")
     if int(cfg.data.min_original_sample_rate) < 24_000:

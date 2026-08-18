@@ -1,4 +1,7 @@
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import soundfile as sf
 import torch
@@ -148,3 +151,28 @@ def test_unified_degradation_policy_is_normalized_and_contains_hard_cases():
     for name in ("environmental", "device", "communication"):
         assert config["scenarios"][name]["difficulty_weights"]["hard"] > 0
         assert abs(sum(item["weight"] for item in config["scenarios"][name]["variants"]) - 1.0) < 1e-8
+
+
+def test_console_logging_captures_stdout_and_stderr_per_rank(tmp_path):
+    env = os.environ.copy()
+    env["RANK"] = "1"
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys; "
+                "from sense.train.console_logging import enable_console_file_logging; "
+                f"enable_console_file_logging({str(tmp_path)!r}); "
+                "print('stdout message'); "
+                "print('stderr message', file=sys.stderr)"
+            ),
+        ],
+        check=True,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    log = (tmp_path / "console_rank_1.log").read_text(encoding="utf-8")
+    assert "stdout message" in log
+    assert "stderr message" in log
