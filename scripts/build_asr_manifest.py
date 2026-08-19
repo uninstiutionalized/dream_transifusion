@@ -28,6 +28,10 @@ def main() -> None:
     parser.add_argument("--min-seconds", type=float, default=0.1)
     parser.add_argument("--max-seconds", type=float, default=10.0)
     parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
+    parser.add_argument("--audio-manifest", type=Path, default=None,
+                        help="Pre-built filelist JSON (configs/manifests/*.json) to skip filesystem scanning.")
+    parser.add_argument("--duration-index", type=Path, default=None,
+                        help="Pre-scanned duration index JSON to skip reading audio headers.")
     args = parser.parse_args()
 
     if args.min_seconds < 0 or args.max_seconds <= args.min_seconds:
@@ -46,6 +50,8 @@ def main() -> None:
         min_seconds=args.min_seconds,
         max_seconds=args.max_seconds,
         workers=args.workers,
+        audio_manifest=args.audio_manifest,
+        duration_index=args.duration_index,
     )
     print(json.dumps(stats, ensure_ascii=False, indent=2))
 

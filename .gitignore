@@ -44,4 +44,5 @@ train.sh
 Dream-org/
 configs/manifests/
 configs/duration_index/
+configs/asr_manifests/
 evaluation/DNSMOS/*onnx

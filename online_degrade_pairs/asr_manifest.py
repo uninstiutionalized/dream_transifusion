@@ -9,6 +9,7 @@ written transcript.
 from __future__ import annotations
 
 import csv
+import itertools
 import json
 import re
 import unicodedata
@@ -151,19 +152,32 @@ def iter_libritts_r(
     splits: Sequence[str],
     language: str,
     source: str,
-    _: Path | None = None,
+    split_file: Path | None = None,
 ) -> Iterator[TranscriptCandidate]:
-    for split in splits:
-        split_root = root / split
-        for audio_path in sorted(split_root.rglob("*.wav")):
-            normalized = audio_path.with_suffix(".normalized.txt")
-            original = audio_path.with_suffix(".original.txt")
-            transcript_path = normalized if normalized.is_file() else original
-            if not transcript_path.is_file():
-                yield TranscriptCandidate(audio_path, "", language, source, split, audio_path.stem, root, True)
-                continue
-            text = transcript_path.read_text(encoding="utf-8-sig").strip()
-            yield TranscriptCandidate(audio_path, text, language, source, split, audio_path.stem, root, True)
+    if split_file is not None and split_file.suffix == ".json":
+        # Fast path: use pre-built filelist manifest instead of rglob
+        payload = json.load(split_file.open("r", encoding="utf-8"))
+        manifest_root = Path(str(payload["root"]))
+        audio_paths: Iterable[Path] = (manifest_root / rel for rel in payload["files"])
+    else:
+        audio_paths = itertools.chain.from_iterable(
+            sorted((root / split).rglob("*.wav")) for split in splits
+        )
+    for audio_path in audio_paths:
+        # Determine split from path
+        try:
+            rel = audio_path.relative_to(root)
+            split = rel.parts[0]
+        except (ValueError, IndexError):
+            split = splits[0] if splits else "train"
+        original = audio_path.with_suffix(".original.txt")
+        normalized = audio_path.with_suffix(".normalized.txt")
+        transcript_path = original if original.is_file() else normalized
+        if not transcript_path.is_file():
+            yield TranscriptCandidate(audio_path, "", language, source, split, audio_path.stem, root, True)
+            continue
+        text = transcript_path.read_text(encoding="utf-8-sig").strip()
+        yield TranscriptCandidate(audio_path, text, language, source, split, audio_path.stem, root, True)
 
 
 def iter_vctk(
@@ -260,7 +274,7 @@ def iter_aishell3(
                 continue
             audio_path = audio_by_id.get(utterance_id, root / "wav" / filename)
             yield TranscriptCandidate(
-                audio_path, _aishell_text(payload), language, source, split, utterance_id, root, True
+                audio_path, _aishell_text(payload), language, source, split, utterance_id, root, False
             )
 
 
@@ -300,12 +314,11 @@ def iter_expresso(
             yield TranscriptCandidate(audio_path, text, language, source, split, utterance_id, root, True)
 
 
-def _gigaspeech_written_text(text: str) -> str:
+def _gigaspeech_clean_text(text: str) -> str:
+    # Convert special punctuation tokens to actual punctuation characters
     for token, punctuation in _GIGASPEECH_PUNCTUATION.items():
         text = text.replace(token, punctuation)
-    # The remaining angle-bracket tags describe non-lexical events such as
-    # silence, noise, music, or other non-speech content. They are not ASR
-    # targets in the first multitask experiment.
+    # Remove non-lexical event tags (<SIL>, <NOISE>, <MUSIC>, etc.)
     text = _MARKUP_RE.sub(" ", text)
     text = re.sub(r"\s+([,.?!])", r"\1", text)
     text = re.sub(r"([,.?!])(?=[^\s,.?!])", r"\1 ", text)
@@ -342,16 +355,22 @@ def iter_gigaspeech(
                     utterance_id = str(row.get("sid") or "").strip()
                     if not utterance_id:
                         continue
-                    text = _gigaspeech_written_text(str(row.get("text_tn") or ""))
-                    supplied_path = str(
-                        row.get("audio_path") or row.get("wav_path") or row.get("path") or ""
-                    ).strip()
-                    if supplied_path:
-                        audio_path = Path(supplied_path).expanduser()
-                        if not audio_path.is_absolute():
-                            audio_path = root / audio_path
+                    text = _gigaspeech_clean_text(str(row.get("text_tn") or ""))
+                    # Prefer pre-segmented wav in the chunk directory; fall back
+                    # to an explicit path column only when the chunk wav is absent.
+                    chunk_wav = chunk_audio_root / f"{utterance_id}.wav"
+                    if chunk_wav.is_file():
+                        audio_path = chunk_wav
                     else:
-                        audio_path = chunk_audio_root / f"{utterance_id}.wav"
+                        supplied_path = str(
+                            row.get("audio_path") or row.get("wav_path") or row.get("path") or ""
+                        ).strip()
+                        if supplied_path:
+                            audio_path = Path(supplied_path).expanduser()
+                            if not audio_path.is_absolute():
+                                audio_path = root / audio_path
+                        else:
+                            audio_path = chunk_wav
                     yield TranscriptCandidate(
                         audio_path,
                         text,
@@ -360,7 +379,7 @@ def iter_gigaspeech(
                         split,
                         utterance_id,
                         root,
-                        True,
+                        False,  # all-caps text lacks casing info; not natural written form
                     )
 
 
@@ -508,6 +527,77 @@ def _entry_from_candidate(candidate: TranscriptCandidate, duration: float) -> AS
     )
 
 
+def _load_audio_manifest(manifest_path: Path) -> dict[str, Path]:
+    """Load an existing filelist manifest and return a stem→absolute_path index."""
+    with manifest_path.open("r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+    root = Path(str(payload["root"]))
+    index: dict[str, Path] = {}
+    for rel in payload["files"]:
+        path = root / rel
+        stem = Path(rel).stem
+        # Strip _mic1 suffix for VCTK compatibility
+        clean_stem = stem[: -len("_mic1")] if stem.endswith("_mic1") else stem
+        index.setdefault(clean_stem, path)
+        if clean_stem != stem:
+            index.setdefault(stem, path)
+    return index
+
+
+def _load_duration_index(duration_index_path: Path) -> dict[str, float]:
+    """Load a pre-scanned duration index JSON and return a stem→seconds mapping.
+
+    The raw index uses relative paths as keys (e.g. ``p225/p225_001_mic1.flac``).
+    We build an additional stem-based lookup for fast matching.
+    """
+    with duration_index_path.open("r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+    raw = payload.get("durations") or {}
+    index: dict[str, float] = {}
+    for rel_path, dur in raw.items():
+        index[rel_path] = dur
+        stem = Path(rel_path).stem
+        index.setdefault(stem, dur)
+        # Also strip _mic1/_mic2 suffix for VCTK
+        if stem.endswith("_mic1") or stem.endswith("_mic2"):
+            index.setdefault(stem[:-5], dur)
+    return index
+
+
+def _probe_with_index(
+    candidate: TranscriptCandidate,
+    audio_index: dict[str, Path],
+    duration_map: dict[str, float] | None,
+) -> tuple[TranscriptCandidate, float | None, str | None]:
+    """Resolve audio path and duration from pre-built indices without touching disk."""
+    stem = candidate.path.stem
+    # Strip _mic1 for VCTK
+    clean_stem = stem[: -len("_mic1")] if stem.endswith("_mic1") else stem
+    resolved_path = audio_index.get(clean_stem) or audio_index.get(stem)
+    if resolved_path is None:
+        return candidate, None, "missing_audio"
+    # Replace the candidate path with the one from the manifest
+    patched = TranscriptCandidate(
+        resolved_path,
+        candidate.raw_text,
+        candidate.language,
+        candidate.source,
+        candidate.split,
+        candidate.utterance_id,
+        candidate.root,
+        candidate.written_available,
+    )
+    # Look up duration from pre-scanned index
+    if duration_map is not None:
+        # Keys in duration_map may be relative paths or utterance ids
+        rel_key = _relative_path(resolved_path, candidate.root)
+        dur = duration_map.get(rel_key) or duration_map.get(clean_stem) or duration_map.get(stem)
+        if dur is not None:
+            return patched, float(dur), None
+    # Fallback: probe from disk
+    return _probe_duration(patched)
+
+
 def build_asr_manifest(
     *,
     dataset: str,
@@ -520,8 +610,17 @@ def build_asr_manifest(
     max_seconds: float = 10.0,
     min_seconds: float = 0.1,
     workers: int = 1,
+    audio_manifest: Path | None = None,
+    duration_index: Path | None = None,
 ) -> dict[str, object]:
-    """Build one atomic JSONL manifest and a sibling ``.stats.json`` report."""
+    """Build one atomic JSONL manifest and a sibling ``.stats.json`` report.
+
+    When *audio_manifest* is provided (a ``configs/manifests/*.json`` file),
+    audio paths are resolved from that pre-built index instead of probing the
+    filesystem.  When *duration_index* is also provided (a
+    ``configs/duration_index/*.durations.json`` file), durations are looked up
+    without reading audio headers at all.
+    """
     root = root.expanduser().resolve()
     source = source or dataset
     candidates = iter_transcripts(
@@ -538,15 +637,33 @@ def build_asr_manifest(
     counts: Counter[str] = Counter()
     hours = 0.0
 
-    if int(workers) > 1:
-        # Duration probing is dominated by small header reads. Threads avoid
-        # copying hundreds of thousands of transcript records into worker
-        # processes and also work on systems without named semaphores.
-        pool = ThreadPoolExecutor(max_workers=int(workers))
-        results = pool.map(_probe_duration, candidates, chunksize=128)
+    # Pre-built indices mode: no filesystem scan, no audio header reads
+    audio_idx: dict[str, Path] | None = None
+    duration_map: dict[str, float] | None = None
+    if audio_manifest is not None:
+        audio_idx = _load_audio_manifest(audio_manifest.expanduser())
+    if duration_index is not None:
+        duration_map = _load_duration_index(duration_index.expanduser())
+
+    if audio_idx is not None:
+        # Fast path: resolve everything from indices
+        def _resolve(c: TranscriptCandidate) -> tuple[TranscriptCandidate, float | None, str | None]:
+            return _probe_with_index(c, audio_idx, duration_map)  # type: ignore[arg-type]
+
+        if int(workers) > 1:
+            pool = ThreadPoolExecutor(max_workers=int(workers))
+            results = pool.map(_resolve, candidates, chunksize=256)
+        else:
+            pool = None
+            results = map(_resolve, candidates)
     else:
-        pool = None
-        results = map(_probe_duration, candidates)
+        # Original path: probe audio from disk
+        if int(workers) > 1:
+            pool = ThreadPoolExecutor(max_workers=int(workers))
+            results = pool.map(_probe_duration, candidates, chunksize=128)
+        else:
+            pool = None
+            results = map(_probe_duration, candidates)
 
     try:
         with tmp_path.open("w", encoding="utf-8") as handle:
@@ -591,6 +708,8 @@ def build_asr_manifest(
         "max_seconds": float(max_seconds),
         "duration_hours_kept": round(hours, 6),
         "counts": dict(sorted(counts.items())),
+        "audio_manifest": None if audio_manifest is None else str(audio_manifest),
+        "duration_index": None if duration_index is None else str(duration_index),
     }
     stats_path = out_path.with_suffix(".stats.json")
     stats_tmp = stats_path.with_suffix(stats_path.suffix + ".tmp")
