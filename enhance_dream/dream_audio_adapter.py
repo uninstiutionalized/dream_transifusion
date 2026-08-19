@@ -173,6 +173,10 @@ class DreamAudioEnhancer(nn.Module):
             dream_path,
             trust_remote_code=trust_remote_code,
         )
+        # Preserve the pretrained text vocabulary boundary before adding any
+        # Dream-GSR audio/special tokens. ASR labels and logits stay strictly
+        # inside this original vocabulary.
+        self.text_vocab_size = len(self.tokenizer)
 
         self.model = AutoModel.from_pretrained(
             dream_path,
@@ -393,7 +397,22 @@ class DreamAudioEnhancer(nn.Module):
         )
         return self.audio_output_head(hidden_states)
 
-    def forward_audio_logits(
+    def text_logits_from_hidden(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        output_head = self.model.get_output_embeddings()
+        if output_head is None:
+            raise RuntimeError("Dream model does not expose a text output head for ASR training")
+        weight = getattr(output_head, "weight", None)
+        if weight is not None:
+            hidden_states = hidden_states.to(device=weight.device, dtype=weight.dtype)
+        logits = output_head(hidden_states)
+        if logits.shape[-1] < self.text_vocab_size:
+            raise RuntimeError(
+                f"Dream text output vocabulary {logits.shape[-1]} is smaller than "
+                f"the original tokenizer vocabulary {self.text_vocab_size}"
+            )
+        return logits[..., : self.text_vocab_size]
+
+    def forward_hidden_states(
         self,
         inputs_embeds: torch.Tensor,
         attention_mask: torch.BoolTensor,
@@ -415,8 +434,33 @@ class DreamAudioEnhancer(nn.Module):
             output_hidden_states=True,
             return_dict=True,
         )
-        hidden_states = self._last_hidden_state(out)
+        return self._last_hidden_state(out), out
+
+    def forward_audio_logits(
+        self,
+        inputs_embeds: torch.Tensor,
+        attention_mask: torch.BoolTensor,
+        position_ids: torch.LongTensor,
+    ) -> tuple[torch.Tensor, object]:
+        hidden_states, out = self.forward_hidden_states(
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+        )
         return self.audio_logits_from_hidden(hidden_states), out
+
+    def forward_text_logits(
+        self,
+        inputs_embeds: torch.Tensor,
+        attention_mask: torch.BoolTensor,
+        position_ids: torch.LongTensor,
+    ) -> tuple[torch.Tensor, object]:
+        hidden_states, out = self.forward_hidden_states(
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+        )
+        return self.text_logits_from_hidden(hidden_states), out
 
     def encode_condition(
         self,
@@ -646,6 +690,169 @@ class DreamAudioEnhancer(nn.Module):
             target_mask=target_mask_full,
         )
 
+    def _asr_condition_lengths(
+        self,
+        source_audio: torch.Tensor,
+        source_sample_rate: int,
+        valid_lengths: torch.LongTensor | None,
+    ) -> torch.LongTensor:
+        if valid_lengths is None:
+            lengths = torch.full(
+                (source_audio.shape[0],),
+                int(source_audio.shape[-1]),
+                dtype=torch.long,
+                device=self.device,
+            )
+        else:
+            lengths = valid_lengths.to(device=self.device, dtype=torch.long)
+        rate_hz = float(getattr(self.condition_encoder, "condition_rate_hz", 50.0))
+        condition_lengths = torch.ceil(lengths.float() * rate_hz / float(source_sample_rate)).long()
+        return torch.clamp(condition_lengths, min=1)
+
+    def pack_asr_training_batch(
+        self,
+        source_audio: torch.Tensor,
+        transcripts: list[str] | tuple[str, ...],
+        source_sample_rate: int,
+        prompts: list[str] | tuple[str, ...] | None = None,
+        mask_ratio: float = 1.0,
+        mask_pattern: str = "random",
+        span_mask_min: int = 1,
+        span_mask_max: int = 10,
+        valid_lengths: torch.LongTensor | None = None,
+    ) -> PackedBatch:
+        """Pack audio-conditioned masked transcript prediction without a task token."""
+        if source_audio.dim() not in {2, 3}:
+            raise ValueError(
+                f"Expected ASR source_audio [B,T] or [B,C,T], got {tuple(source_audio.shape)}"
+            )
+        batch_size = int(source_audio.shape[0])
+        if len(transcripts) != batch_size:
+            raise ValueError(f"Expected {batch_size} ASR transcripts, got {len(transcripts)}")
+        if not 0.0 < float(mask_ratio) <= 1.0:
+            raise ValueError("ASR mask_ratio must be in (0, 1]")
+
+        encoded = self.tokenizer(
+            list(transcripts),
+            add_special_tokens=False,
+            padding=True,
+            return_tensors="pt",
+        )
+        target_ids = encoded["input_ids"].to(device=self.device, dtype=torch.long)
+        target_attention = encoded["attention_mask"].to(device=self.device, dtype=torch.bool)
+        target_lengths = target_attention.sum(dim=1).long()
+        if (target_lengths <= 0).any():
+            empty = (target_lengths <= 0).nonzero(as_tuple=False).view(-1).cpu().tolist()
+            raise ValueError(f"Empty ASR transcript after tokenization at batch indices {empty}")
+        valid_target_ids = target_ids[target_attention]
+        if valid_target_ids.min() < 0 or valid_target_ids.max() >= self.text_vocab_size:
+            bad = valid_target_ids[
+                (valid_target_ids < 0) | (valid_target_ids >= self.text_vocab_size)
+            ][:10].detach().cpu().tolist()
+            raise ValueError(
+                f"ASR transcript produced ids outside original text vocabulary "
+                f"[0, {self.text_vocab_size}): {bad}"
+            )
+
+        condition_lengths = self._asr_condition_lengths(
+            source_audio,
+            source_sample_rate=source_sample_rate,
+            valid_lengths=valid_lengths,
+        )
+        condition_embeds, condition_mask = self._encode_condition_with_mask(
+            source_audio,
+            sample_rate=source_sample_rate,
+            target_len=int(condition_lengths.max().item()),
+            valid_lengths=valid_lengths,
+            code_lengths=condition_lengths,
+        )
+        condition_len = int(condition_embeds.shape[1])
+        if condition_mask is None:
+            condition_mask = torch.ones(
+                (batch_size, condition_len), dtype=torch.bool, device=self.device
+            )
+
+        text_start = self._special_embeds(TEXT_START, batch_size, self.device)
+        prompt_embeds, prompt_attention = self._prompt_embeds(prompts, batch_size, self.device)
+        text_end = self._special_embeds(TEXT_END, batch_size, self.device)
+        cond_start = self._special_embeds(COND_START, batch_size, self.device)
+        cond_end = self._special_embeds(COND_END, batch_size, self.device)
+        target_start = self._special_embeds(TEXT_START, batch_size, self.device)
+        target_end = self._special_embeds(TEXT_END, batch_size, self.device)
+
+        target_mask = sample_token_mask(
+            batch_size=batch_size,
+            length=target_ids.shape[1],
+            mask_ratio=float(mask_ratio),
+            pattern=mask_pattern,
+            span_min=span_mask_min,
+            span_max=span_mask_max,
+            device=self.device,
+            lengths=target_lengths,
+        )
+        target_mask &= target_attention
+        corrupted_target = target_ids.clone()
+        corrupted_target[target_mask] = self.mask_token_id
+        target_embeds = self._embed_ids(corrupted_target)
+
+        inputs_embeds = torch.cat(
+            [
+                text_start,
+                prompt_embeds,
+                text_end,
+                cond_start,
+                condition_embeds,
+                cond_end,
+                target_start,
+                target_embeds,
+                target_end,
+            ],
+            dim=1,
+        )
+        labels = torch.full(
+            (batch_size, inputs_embeds.shape[1]),
+            -100,
+            dtype=torch.long,
+            device=self.device,
+        )
+        target_mask_full = torch.zeros_like(labels, dtype=torch.bool)
+        target_offset = (
+            text_start.shape[1]
+            + prompt_embeds.shape[1]
+            + text_end.shape[1]
+            + cond_start.shape[1]
+            + condition_len
+            + cond_end.shape[1]
+            + target_start.shape[1]
+        )
+        label_span = labels[:, target_offset : target_offset + target_ids.shape[1]]
+        label_span[target_mask] = target_ids[target_mask]
+        target_mask_full[:, target_offset : target_offset + target_ids.shape[1]] = target_mask
+
+        ones = torch.ones((batch_size, 1), dtype=torch.bool, device=self.device)
+        attention_mask = torch.cat(
+            [
+                ones.expand(batch_size, text_start.shape[1]),
+                prompt_attention,
+                ones.expand(batch_size, text_end.shape[1]),
+                ones.expand(batch_size, cond_start.shape[1]),
+                condition_mask,
+                ones.expand(batch_size, cond_end.shape[1]),
+                ones.expand(batch_size, target_start.shape[1]),
+                target_attention,
+                ones.expand(batch_size, target_end.shape[1]),
+            ],
+            dim=1,
+        )
+        position_ids = attention_mask.long().cumsum(dim=-1) - 1
+        position_ids.masked_fill_(~attention_mask, 1)
+        return PackedBatch(
+            inputs_embeds=inputs_embeds,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+            labels=labels,
+            target_mask=target_mask_full,
+        )
 
     def forward(
         self,
@@ -662,6 +869,9 @@ class DreamAudioEnhancer(nn.Module):
         inputs_embeds: torch.Tensor | None = None,
         attention_mask: torch.BoolTensor | None = None,
         position_ids: torch.LongTensor | None = None,
+        task: str = "se",
+        transcripts: list[str] | tuple[str, ...] | None = None,
+        asr_mask_ratio: float = 1.0,
     ):
         if inputs_embeds is not None:
             if attention_mask is None or position_ids is None:
@@ -671,6 +881,21 @@ class DreamAudioEnhancer(nn.Module):
                 attention_mask=attention_mask,
                 position_ids=position_ids,
             )
+        if task == "asr":
+            if source_audio is None or transcripts is None or source_sample_rate is None:
+                raise ValueError(
+                    "source_audio, transcripts, and source_sample_rate are required for ASR loss"
+                )
+            return self.forward_asr_loss(
+                source_audio=source_audio,
+                transcripts=transcripts,
+                source_sample_rate=source_sample_rate,
+                prompts=prompts,
+                mask_ratio=asr_mask_ratio,
+                valid_lengths=valid_lengths,
+            )
+        if task != "se":
+            raise ValueError(f"Unknown training task: {task!r}")
         if source_audio is None or clean_codes is None or source_sample_rate is None:
             raise ValueError("source_audio, clean_codes, and source_sample_rate are required for forward_loss")
         return self.forward_loss(
@@ -761,6 +986,81 @@ class DreamAudioEnhancer(nn.Module):
             "prediction_mode_fraction": float(prediction_mode_fraction.cpu()),
             "masked_tokens": float(masked_labels.numel()),
             "nonfinite_logits": float(nonfinite_count),
+            "per_sample_loss": per_sample_loss.detach().float().cpu().tolist(),
+        }
+        return loss, diagnostics
+
+    def forward_asr_loss(
+        self,
+        source_audio: torch.Tensor,
+        transcripts: list[str] | tuple[str, ...],
+        source_sample_rate: int,
+        prompts: list[str] | tuple[str, ...] | None = None,
+        mask_ratio: float = 1.0,
+        mask_pattern: str = "random",
+        span_mask_min: int = 1,
+        span_mask_max: int = 10,
+        valid_lengths: torch.LongTensor | None = None,
+    ):
+        packed = self.pack_asr_training_batch(
+            source_audio=source_audio,
+            transcripts=transcripts,
+            source_sample_rate=source_sample_rate,
+            prompts=prompts,
+            mask_ratio=mask_ratio,
+            mask_pattern=mask_pattern,
+            span_mask_min=span_mask_min,
+            span_mask_max=span_mask_max,
+            valid_lengths=valid_lengths,
+        )
+        text_logits, _ = self.forward_text_logits(
+            inputs_embeds=torch.nan_to_num(
+                packed.inputs_embeds, nan=0.0, posinf=1.0, neginf=-1.0
+            ),
+            attention_mask=packed.attention_mask,
+            position_ids=packed.position_ids,
+        )
+        nonfinite_count = int((~torch.isfinite(text_logits)).sum().detach().cpu())
+        text_logits = torch.nan_to_num(text_logits, nan=0.0, posinf=50.0, neginf=-50.0)
+        aligned_logits = shift_logits_for_next_token(text_logits)
+
+        per_sample_loss = torch.stack(
+            [
+                torch.nn.functional.cross_entropy(
+                    sample_logits[sample_mask].float(),
+                    sample_labels[sample_mask],
+                )
+                for sample_logits, sample_labels, sample_mask in zip(
+                    aligned_logits, packed.labels, packed.target_mask
+                )
+            ]
+        )
+        loss = per_sample_loss.mean()
+        # ASR does not consume audio-token embeddings or the audio head. Keep
+        # their reducer graph present for future all-ASR local DDP batches.
+        loss = loss + self.audio_input_embeddings.weight.sum() * 0.0
+        loss = loss + self.audio_output_head.weight.sum() * 0.0
+
+        with torch.no_grad():
+            masked_logits = aligned_logits[packed.target_mask].float()
+            masked_labels = packed.labels[packed.target_mask]
+            predictions = masked_logits.argmax(dim=-1)
+            token_acc = predictions.eq(masked_labels).float().mean()
+            top5_acc = (
+                masked_logits.topk(min(5, masked_logits.shape[-1]), dim=-1).indices
+                .eq(masked_labels.unsqueeze(-1))
+                .any(dim=-1)
+                .float()
+                .mean()
+            )
+
+        diagnostics = {
+            "task": "asr",
+            "token_acc": float(token_acc.cpu()),
+            "top5_acc": float(top5_acc.cpu()),
+            "masked_tokens": float(masked_labels.numel()),
+            "nonfinite_logits": float(nonfinite_count),
+            "text_vocab_size": float(self.text_vocab_size),
             "per_sample_loss": per_sample_loss.detach().float().cpu().tolist(),
         }
         return loss, diagnostics
