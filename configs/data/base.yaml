@@ -9,7 +9,7 @@
 #   rir_sources    -> AudioDegrader RIR pool
 #
 # Weights are duration hours. Manifests: configs/manifests/*.json
-# LibriTTS-R uses hf_parquet (no filelist manifest).
+# LibriTTS-R uses standard wav tree + filelist manifest.
 
 samples_per_epoch: 1000000
 
@@ -62,14 +62,10 @@ clean_sources:
 
   # --- English / multilingual read & expressive ---
   - name: libritts_r
-    type: hf_parquet
-    paths:
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.clean.100/*.parquet
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.clean.360/*.parquet
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.other.500/*.parquet
+    type: filelist
+    filelist: configs/manifests/libritts_r.json
     weight: 552.5824
     language: en
-    duration_hours_source: scanned_train_parquet
 
   - name: dns_read_speech
     type: filelist

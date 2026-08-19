@@ -239,6 +239,12 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--seed", type=int, default=None, help="Optional RNG seed. Defaults to run config seed.")
     parser.add_argument(
+        "--sense-fm-ckpt",
+        type=Path,
+        default=None,
+        help="Override SenSE CFM checkpoint path (s3_sense only). Defaults to run config sense_fm_ckpt.",
+    )
+    parser.add_argument(
         "--sense-nfe-step",
         type=int,
         default=None,
@@ -376,6 +382,8 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     args_ns = _namespace_from_run_config(config_path)
+    if cli.sense_fm_ckpt is not None:
+        args_ns.sense_fm_ckpt = str(cli.sense_fm_ckpt.expanduser().resolve())
     # Ensure dtype helper sees a string (config.json stores "bfloat16").
     _ = torch_dtype(args_ns.dtype)
 
@@ -404,9 +412,11 @@ def main() -> None:
         raise FileNotFoundError(f"No audio files found under {input_dir}")
 
     backend_name = str(getattr(args_ns, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
+    cfm_ckpt = getattr(args_ns, "sense_fm_ckpt", None)
     print(
         f"loading model from run={run_dir} checkpoint={checkpoint_path} "
-        f"device={device} backend={backend_name} files={len(files)}",
+        f"device={device} backend={backend_name} files={len(files)}"
+        + (f" cfm_ckpt={cfm_ckpt}" if backend_name == "s3_sense" and cfm_ckpt else ""),
         flush=True,
     )
     t0 = time.time()

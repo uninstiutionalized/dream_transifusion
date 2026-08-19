@@ -17,15 +17,11 @@ samples_per_epoch: 1000000
 clean_sources:
   # --- English (75% total); within-group natural hours ---
   - name: libritts_r
-    type: hf_parquet
-    paths:
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.clean.100/*.parquet
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.clean.360/*.parquet
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.other.500/*.parquet
+    type: filelist
+    filelist: configs/manifests/libritts_r.json
     weight: 4358.0172
     language: en
     duration_hours: 552.5824
-    duration_hours_source: scanned_train_parquet
 
   - name: dns_read_speech
     type: filelist
