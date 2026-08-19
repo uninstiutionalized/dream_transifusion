@@ -108,7 +108,9 @@ def test_build_aishell3_manifest_removes_pinyin(tmp_path: Path):
     )
 
     row = _read_jsonl(out)[0]
-    assert row["text_written"] == "广州你好!"
+    # AISHELL-3 supplies character/pinyin pairs, not independently curated
+    # natural written casing/punctuation, so only the plain target is exposed.
+    assert row["text_written"] is None
     assert row["text_plain"] == "广州你好"
     assert row["language"] == "zh"
 
@@ -224,9 +226,11 @@ def test_gigaspeech_xs_special_tokens_and_audio_path(tmp_path: Path):
     )
 
     row = _read_jsonl(out)[0]
-    assert row["text_written"] == "HELLO, HOW ARE YOU?"
+    # GigaSpeech text_tn is all-caps. Keep its punctuation cleanup as the raw
+    # basis for plain normalization, but do not claim it is natural written text.
+    assert row["text_written"] is None
     assert row["text_plain"] == "hello how are you"
-    assert row["available_styles"] == ["plain", "written"]
+    assert row["available_styles"] == ["plain"]
     assert row["split"] == "xs"
     assert row["relative_path"] == "audio/xs_files/xs_chunks_0000/YOU000000001S0000000.wav"
 

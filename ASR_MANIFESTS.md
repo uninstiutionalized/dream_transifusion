@@ -26,7 +26,7 @@ Each retained row has this shape:
 `text_plain` is always present. It is lowercase and punctuation-free (with
 word-internal apostrophes retained). `text_written` is only emitted when the
 upstream corpus provides natural casing/punctuation; nothing attempts to add
-missing written form to MLS-style transcripts.
+missing written form to MLS-, AISHELL-3-, or GigaSpeech-style transcripts.
 
 The default duration range is 0.1–10 seconds. A sibling `*.stats.json` reports
 kept rows, missing/broken audio, empty text, and duration filtering.
@@ -84,10 +84,10 @@ python scripts/build_asr_manifest.py \
 ```
 
 GigaSpeech `<COMMA>`, `<PERIOD>`, `<QUESTIONMARK>`, and
-`<EXCLAMATIONPOINT>` tokens become normal punctuation in `text_written`.
-Its original uppercase casing is retained. Other angle-bracket event tags such
-as silence/noise/music are removed. `text_plain` is lowercase and
-punctuation-free as usual.
+`<EXCLAMATIONPOINT>` tokens are cleaned before normalization. Other
+angle-bracket event tags such as silence/noise/music are removed. Because its
+transcripts are all-caps rather than naturally cased, the manifest exposes only
+the lowercase, punctuation-free `text_plain` style.
 
 Common Voice 15 English train:
 
@@ -123,3 +123,49 @@ python scripts/build_asr_manifest.py \
 Supported readers are `mls`, `libritts_r`, `vctk`, `esd`, `aishell3`,
 `expresso`, `gigaspeech`, and `common_voice`. ESD accepts `--language auto`,
 mapping speakers 0001–0010 to Chinese and 0011–0020 to English.
+
+## Runtime dataset
+
+`ASRManifestSource` reads the generated JSONL without loading every transcript
+into memory. At initialization it scans rows once and stores byte offsets for
+only the configured duration range. The default runtime maximum is 15 seconds,
+so a reusable manifest containing utterances up to 30 seconds does not need to
+be regenerated.
+
+```python
+from online_degrade_pairs import ASRManifestSource, ASRPromptSampler
+
+source = ASRManifestSource(
+    name="mls_german",
+    manifest="configs/asr_manifests/mls_german_train_le30s.jsonl",
+    weight=1.0,
+    sample_rate=24000,
+    max_seconds=15.0,
+    bucket_boundaries_sec=[3, 6, 10, 15],
+    written_probability=0.5,
+    degradation_mode="shared",
+    prompt_sampler=ASRPromptSampler(),
+)
+```
+
+Audio is loaded as a complete utterance and is never cropped or padded by this
+dataset. Actual decoded duration is checked against `max_seconds`. Plain versus
+written style is selected only when the corresponding manifest fields exist,
+and the sampled prompt explicitly describes that format.
+
+`degradation_mode` is propagated through sample metadata for the later mixed
+task collator. Use `none` for naturally noisy sources such as GigaSpeech and
+`shared` for clean sources that should use the SE degrader. The runtime dataset
+does not itself apply degradation.
+
+Audit filtering, buckets, audio duration, prompt, and transcript examples with:
+
+```bash
+python scripts/audit_asr_dataset.py \
+  --manifest configs/asr_manifests/mls_german_train_le30s.jsonl \
+  --name mls_german \
+  --max-seconds 15 \
+  --bucket-boundaries-sec 3 6 10 15 \
+  --degradation-mode shared \
+  --samples-per-bucket 2
+```
