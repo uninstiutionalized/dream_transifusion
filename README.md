@@ -255,7 +255,10 @@ SE + 辅助 ASR 多任务配置：
 默认每个样本以 `asr_probability=0.20` 独立采样任务。SE 保持最长 10 秒，ASR
 在线过滤到最长 15 秒且不裁剪；GigaSpeech 不追加失真，其他 ASR 数据复用训练
 degradation pipeline。ASR 使用独立 instruction pool 和 Dream 原始文本词表，不增加
-task token、CTC head 或新的可训练参数。
+task token、CTC head 或新的可训练参数。当前两个 ASR stage 配置中的 SE 数据按
+英语 : AISHELL-3 中文 : MLS = 6 : 1 : 2 采样；ASR 数据池使用独立的
+英语 40% / MLS 40% / 中文或混合 20% 配比，其中 AISHELL-3 与 ESD
+按 4 : 1 采样。
 
 单进程 smoke（会实际加载 Dream/WavTokenizer/WavLM，显存开销大）：
 

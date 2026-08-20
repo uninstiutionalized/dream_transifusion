@@ -1,35 +1,35 @@
 # SE clean-speech mix: English 6 / Chinese 1 / MLS multilingual 2.
 # The auxiliary-ASR pool is independent of that SE ratio:
-# English 50% / MLS multilingual 40% / Mandarin or mixed 10%.
+# English 40% / MLS multilingual 40% / Mandarin or mixed 20%.
 # Runtime ASR manifests are intentionally gitignored and filtered to <=15s.
 extends: en_zh_mls_612.yaml
 
 asr_sources:
-  # English group: 50% total. GigaSpeech is naturally noisy and bypasses
+  # English group: 40% total. GigaSpeech is naturally noisy and bypasses
   # additional online degradation; the other sources use the shared pipeline.
   - name: common_voice_en
     manifest: configs/asr_manifests/common_voice_en.jsonl
-    weight: 0.10
+    weight: 0.08
     language: en
     degradation_mode: shared
   - name: libritts_r
     manifest: configs/asr_manifests/libritts_r.jsonl
-    weight: 0.10
+    weight: 0.08
     language: en
     degradation_mode: shared
   - name: vctk
     manifest: configs/asr_manifests/vctk.jsonl
-    weight: 0.10
+    weight: 0.08
     language: en
     degradation_mode: shared
   - name: expresso
     manifest: configs/asr_manifests/expresso.jsonl
-    weight: 0.10
+    weight: 0.08
     language: en
     degradation_mode: shared
   - name: gigaspeech_xs
     manifest: configs/asr_manifests/gigaspeech_xs.jsonl
-    weight: 0.10
+    weight: 0.08
     language: en
     degradation_mode: none
 
@@ -71,13 +71,14 @@ asr_sources:
     language: pl
     degradation_mode: shared
 
-  # Mandarin / mixed Mandarin-English: 10% total.
+  # Mandarin / mixed Mandarin-English: 20% total. Favor the larger, clean
+  # Mandarin AISHELL-3 corpus over the smaller bilingual emotional ESD corpus.
   - name: aishell3
     manifest: configs/asr_manifests/aishell3.jsonl
-    weight: 0.05
+    weight: 0.16
     language: zh
     degradation_mode: shared
   - name: esd
     manifest: configs/asr_manifests/esd.jsonl
-    weight: 0.05
+    weight: 0.04
     degradation_mode: shared

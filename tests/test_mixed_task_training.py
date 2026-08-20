@@ -1,5 +1,6 @@
 import random
 
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import Dataset
@@ -181,6 +182,59 @@ def test_stage_asr_config_inherits_se_sources_and_gigaspeech_policy():
     assert defaults["asr_max_seconds"] == 15
     assert len(defaults["clean_sources"]) > 0
     assert len(defaults["asr_sources"]) == 14
+    clean_weights = {
+        source["name"]: float(source["weight"])
+        for source in defaults["clean_sources"]
+    }
+    total_clean_weight = sum(clean_weights.values())
+    mls_names = {
+        "mls_german",
+        "mls_dutch",
+        "mls_french",
+        "mls_spanish",
+        "mls_italian",
+        "mls_portuguese",
+        "mls_polish",
+    }
+    assert clean_weights["aishell3"] / total_clean_weight == pytest.approx(1 / 9)
+    assert sum(clean_weights[name] for name in mls_names) / total_clean_weight == pytest.approx(
+        2 / 9
+    )
+    assert (
+        sum(
+            weight
+            for name, weight in clean_weights.items()
+            if name != "aishell3" and name not in mls_names
+        )
+        / total_clean_weight
+        == pytest.approx(6 / 9)
+    )
+    asr_weights = {
+        source["name"]: float(source["weight"])
+        for source in defaults["asr_sources"]
+    }
+    english_asr_names = {
+        "common_voice_en",
+        "libritts_r",
+        "vctk",
+        "expresso",
+        "gigaspeech_xs",
+    }
+    chinese_asr_names = {"aishell3", "esd"}
+    total_asr_weight = sum(asr_weights.values())
+    assert (
+        sum(asr_weights[name] for name in english_asr_names) / total_asr_weight
+        == pytest.approx(0.4)
+    )
+    assert (
+        sum(asr_weights[name] for name in mls_names) / total_asr_weight
+        == pytest.approx(0.4)
+    )
+    chinese_asr_weight = sum(asr_weights[name] for name in chinese_asr_names)
+    assert chinese_asr_weight / total_asr_weight == pytest.approx(0.2)
+    assert asr_weights["aishell3"] / chinese_asr_weight == pytest.approx(
+        4 / 5
+    )
     gigaspeech = next(
         source for source in defaults["asr_sources"] if source["name"] == "gigaspeech_xs"
     )

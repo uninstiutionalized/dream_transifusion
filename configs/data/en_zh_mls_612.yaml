@@ -2,7 +2,7 @@
 # Within each group, weights follow natural duration (hours).
 #
 # Attach from a train config with:
-#   data_config: data/en6_zh1_mls2.yaml
+#   data_config: data/en_zh_mls_612.yaml
 #
 # Formula:
 #   w_i = group_share * hours_i / sum(hours in group) * 10000
