@@ -1,0 +1,17 @@
+extends: train_varlen_s3_sense_v2_stage2.yaml
+data_config: data/en75_mls25_with_asr.yaml
+
+run_name: train_s3_sense_v2_stage2_hard_asr
+asr_probability: 0.20
+asr_max_seconds: 15
+asr_mask_ratio: 1.0
+asr_length_bucket_boundaries_sec: [3, 6, 10, 15]
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage2-hard-tail
+  - auxiliary-asr
+  - multilingual
+  - s3_sense
+  - varlen

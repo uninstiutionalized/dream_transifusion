@@ -20,6 +20,7 @@ from torch.optim import AdamW
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_PROMPT_LIBRARY = PROJECT_ROOT / "online_degrade_pairs" / "prompt_library.json"
+DEFAULT_ASR_PROMPT_LIBRARY = PROJECT_ROOT / "online_degrade_pairs" / "asr_prompt_library.json"
 WAVTOKENIZER_ROOT_CANDIDATES = (
     PROJECT_ROOT / "third_party" / "wavtokenizer",
 )
@@ -42,6 +43,14 @@ def _build_parser() -> argparse.ArgumentParser:
     data.add_argument("--noise-audio", nargs="*", default=None, help="Optional noise file(s) or directory/directories.")
     data.add_argument("--rir-audio", nargs="*", default=None, help="Optional RIR file(s) or directory/directories.")
     data.add_argument("--clean-sources", default=None, help="Weighted clean sources list (usually from --data-config / YAML).")
+    data.add_argument("--asr-sources", default=None, help="Weighted ASR manifest sources list (usually from --data-config / YAML).")
+    data.add_argument("--asr-probability", type=float, default=0.0, help="Per-sample probability of drawing the auxiliary ASR task. 0 disables ASR.")
+    data.add_argument("--asr-max-seconds", type=float, default=15.0, help="Maximum complete ASR utterance duration; overlong manifest rows are filtered online.")
+    data.add_argument("--asr-min-seconds", type=float, default=0.1)
+    data.add_argument("--asr-length-bucket-boundaries-sec", type=float, nargs="*", default=(3.0, 6.0, 10.0, 15.0))
+    data.add_argument("--asr-written-probability", type=float, default=0.5)
+    data.add_argument("--asr-prompt-library", default=str(DEFAULT_ASR_PROMPT_LIBRARY))
+    data.add_argument("--asr-language-prompt-probability", type=float, default=0.5)
     data.add_argument("--noise-sources", default=None, help="Weighted noise sources list (usually from --data-config / YAML).")
     data.add_argument("--rir-sources", default=None, help="Weighted RIR sources list (usually from --data-config / YAML).")
     data.add_argument("--samples-per-epoch", type=int, default=None, help="Draw tickets per epoch for weighted clean mixture.")
@@ -245,6 +254,7 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--mask-pattern", choices=("random", "span", "mixed"), default="mixed")
     train.add_argument("--span-mask-min", type=int, default=5)
     train.add_argument("--span-mask-max", type=int, default=50)
+    train.add_argument("--asr-mask-ratio", type=float, default=1.0, help="Transcript mask ratio for auxiliary ASR; keep at 1.0 for the first version.")
     train.add_argument("--log-every", type=int, default=10)
     train.add_argument("--save-every", type=int, default=500)
     train.add_argument("--progress-every", type=int, default=0, help="Print lightweight micro-batch progress every N dataloader batches before optimizer steps. 0 disables it.")
@@ -311,6 +321,18 @@ def _resolve_config_path(path_like: str | Path, anchor: Path) -> Path:
     return (anchor / path).resolve()
 
 
+def _load_data_config_mapping(path: Path) -> dict[str, Any]:
+    loaded = _load_yaml_mapping(path)
+    extends = loaded.pop("extends", None)
+    if not extends:
+        return _expand_config_value(loaded)
+    base_path = _resolve_config_path(extends, path.parent)
+    return {
+        **_load_data_config_mapping(base_path),
+        **_expand_config_value(loaded),
+    }
+
+
 def _load_config_defaults(config_path: str | None, parser: argparse.ArgumentParser) -> dict[str, Any]:
     if config_path is None:
         return {}
@@ -328,14 +350,14 @@ def _load_config_defaults(config_path: str | None, parser: argparse.ArgumentPars
     data_defaults: dict[str, Any] = {}
     if data_config:
         data_path = _resolve_config_path(data_config, path.parent)
-        data_loaded = _expand_config_value(_load_yaml_mapping(data_path))
+        data_loaded = _load_data_config_mapping(data_path)
         # Keep nested source lists intact; do not flatten list[dict].
         data_defaults = dict(data_loaded)
         data_defaults["data_config"] = str(data_path)
 
     merged = {**base_defaults, **_flatten_config(_expand_config_value(loaded)), **data_defaults}
     # Explicit top-level data keys in the main config win over data_config.
-    for key in ("clean_sources", "noise_sources", "rir_sources", "samples_per_epoch"):
+    for key in ("clean_sources", "asr_sources", "noise_sources", "rir_sources", "samples_per_epoch"):
         if key in loaded:
             merged[key] = _expand_config_value(loaded[key])
 
@@ -364,6 +386,21 @@ def parse_args() -> argparse.Namespace:
         parser.error("--length-bucketing requires --variable-length")
     if not args.clean_audio and not args.clean_sources:
         parser.error("missing required clean data: provide --clean-audio or clean_sources via --data-config/--config.")
+    if not 0.0 <= args.asr_probability < 1.0:
+        parser.error("--asr-probability must be in [0, 1)")
+    if args.asr_probability > 0:
+        if not args.asr_sources:
+            parser.error("--asr-probability > 0 requires asr_sources")
+        if not args.clean_sources:
+            parser.error("mixed SE/ASR training currently requires clean_sources")
+        if args.samples_per_epoch is None:
+            parser.error("mixed SE/ASR training requires samples_per_epoch")
+        if not args.variable_length:
+            parser.error("mixed SE/ASR training requires --variable-length")
+        if args.model_arch != "dream_lora":
+            parser.error("auxiliary ASR is only supported by --model-arch dream_lora")
+        if not 0.0 < args.asr_mask_ratio <= 1.0:
+            parser.error("--asr-mask-ratio must be in (0, 1]")
     backend = str(getattr(args, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
     required = [
         ("--dream-path", args.dream_path if args.model_arch == "dream_lora" else True),
@@ -602,9 +639,16 @@ def build_run_metadata(
 ) -> dict[str, Any]:
     trainable_ratio = trainable_count / total_params if total_params else 0.0
     if hasattr(dataloader.dataset, "summary"):
-        clean_sources = dataloader.dataset.summary()
+        dataset_summary = dataloader.dataset.summary()
+        if isinstance(dataset_summary, dict):
+            clean_sources = dataset_summary.get("se_sources", [])
+            asr_sources = dataset_summary.get("asr_sources", [])
+        else:
+            clean_sources = dataset_summary
+            asr_sources = []
     else:
         clean_sources = _count_audio_files_by_path(args.clean_audio, scan_audio_files)
+        asr_sources = []
     if getattr(degrader, "noise_pool", None) and degrader.noise_pool:
         noise_sources = degrader.noise_pool.summary()
     else:
@@ -634,6 +678,9 @@ def build_run_metadata(
             "length_bucket_boundaries_sec": list(getattr(args, "length_bucket_boundaries_sec", None) or []),
             "duration_index_dir": getattr(args, "duration_index_dir", None),
             "sample_size": sample_size,
+            "asr_probability": args.asr_probability,
+            "asr_max_seconds": args.asr_max_seconds,
+            "asr_mask_ratio": args.asr_mask_ratio,
             "mixed_precision": args.mixed_precision,
             "dtype": args.dtype,
             "train_mode": args.train_mode,
@@ -679,6 +726,7 @@ def build_run_metadata(
         },
         "datasets": {
             "clean_sources": clean_sources,
+            "asr_sources": asr_sources,
             "noise_sources": noise_sources,
             "rir_sources": rir_sources,
             "dataset_items": len(dataloader.dataset),
@@ -725,41 +773,9 @@ def compute_loss_and_metrics(
     mask_pattern: str,
     span_mask_min: int,
     span_mask_max: int,
+    asr_mask_ratio: float = 1.0,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     from enhance_dream.diffusion_mask import sample_mask_ratio
-
-    clean_source_audio = make_wave_batch(batch["clean"], codec.device)
-    degraded_source_audio = make_wave_batch(batch["degraded"], device)
-    source_valid_lengths = batch.get("valid_lengths")
-    if source_valid_lengths is not None:
-        source_valid_lengths = source_valid_lengths.to(device=codec.device, dtype=torch.long)
-
-    codec_valid_lengths = source_valid_lengths
-    if source_sample_rate != codec.sample_rate:
-        clean_codec_audio = AF.resample(clean_source_audio, source_sample_rate, codec.sample_rate)
-        if source_valid_lengths is not None:
-            codec_valid_lengths = torch.clamp(
-                (
-                    source_valid_lengths.float()
-                    * float(codec.sample_rate)
-                    / float(source_sample_rate)
-                ).round().long(),
-                min=1,
-                max=clean_codec_audio.shape[-1],
-            )
-    else:
-        clean_codec_audio = clean_source_audio
-
-    with torch.no_grad():
-        if codec_valid_lengths is None:
-            clean_codes = codec.encode_wav(clean_codec_audio)
-            code_lengths = None
-        else:
-            clean_codes, code_lengths = codec.encode_wav_with_lengths(
-                clean_codec_audio,
-                sample_rate=codec.sample_rate,
-                valid_lengths=codec_valid_lengths,
-            )
 
     if random.random() < mask_full_prob:
         mask_ratio = 1.0
@@ -770,55 +786,176 @@ def compute_loss_and_metrics(
             schedule=mask_schedule,
         )
 
+    tasks = [str(task).lower() for task in batch.get("task", ["se"] * len(batch["clean"]))]
+    if len(tasks) != len(batch["clean"]) or any(task not in {"se", "asr"} for task in tasks):
+        raise ValueError(f"Invalid batch task labels: {tasks}")
+    task_indices = {
+        task: [index for index, value in enumerate(tasks) if value == task]
+        for task in ("se", "asr")
+    }
+
+    def select_tensor(value: torch.Tensor, indices: list[int]) -> torch.Tensor:
+        index = torch.tensor(indices, dtype=torch.long, device=value.device)
+        return value.index_select(0, index)
+
+    def select_list(key: str, indices: list[int], default: str = "") -> list[str]:
+        values = batch.get(key) or [default] * len(tasks)
+        return [str(values[index]) for index in indices]
+
+    source_lengths = batch.get("valid_lengths")
+    se_batch = None
+    code_lengths = None
+    if task_indices["se"]:
+        indices = task_indices["se"]
+        clean_source_audio = make_wave_batch(select_tensor(batch["clean"], indices), codec.device)
+        degraded_source_audio = make_wave_batch(select_tensor(batch["degraded"], indices), device)
+        se_valid_lengths = (
+            None
+            if source_lengths is None
+            else select_tensor(source_lengths, indices).to(device=codec.device, dtype=torch.long)
+        )
+        codec_valid_lengths = se_valid_lengths
+        if source_sample_rate != codec.sample_rate:
+            clean_codec_audio = AF.resample(
+                clean_source_audio, source_sample_rate, codec.sample_rate
+            )
+            if se_valid_lengths is not None:
+                codec_valid_lengths = torch.clamp(
+                    (
+                        se_valid_lengths.float()
+                        * float(codec.sample_rate)
+                        / float(source_sample_rate)
+                    ).round().long(),
+                    min=1,
+                    max=clean_codec_audio.shape[-1],
+                )
+        else:
+            clean_codec_audio = clean_source_audio
+        with torch.no_grad():
+            if codec_valid_lengths is None:
+                clean_codes = codec.encode_wav(clean_codec_audio)
+            else:
+                clean_codes, code_lengths = codec.encode_wav_with_lengths(
+                    clean_codec_audio,
+                    sample_rate=codec.sample_rate,
+                    valid_lengths=codec_valid_lengths,
+                )
+        se_batch = {
+            "source_audio": degraded_source_audio.to(device),
+            "clean_codes": clean_codes.to(device),
+            "source_sample_rate": source_sample_rate,
+            "prompts": select_list("prompt", indices),
+            "mask_ratio": mask_ratio,
+            "mask_pattern": mask_pattern,
+            "span_mask_min": span_mask_min,
+            "span_mask_max": span_mask_max,
+            "code_lengths": None if code_lengths is None else code_lengths.to(device),
+            "valid_lengths": (
+                None if se_valid_lengths is None else se_valid_lengths.to(device)
+            ),
+        }
+
+    asr_batch = None
+    if task_indices["asr"]:
+        indices = task_indices["asr"]
+        asr_valid_lengths = (
+            None
+            if source_lengths is None
+            else select_tensor(source_lengths, indices).to(device=device, dtype=torch.long)
+        )
+        asr_batch = {
+            "source_audio": make_wave_batch(
+                select_tensor(batch["degraded"], indices), device
+            ),
+            "transcripts": select_list("transcript", indices),
+            "source_sample_rate": source_sample_rate,
+            "prompts": select_list("prompt", indices),
+            "mask_ratio": float(asr_mask_ratio),
+            "valid_lengths": asr_valid_lengths,
+        }
+
     # Keep the whole trainable graph inside DDP.forward(). Calling custom methods
     # on model.module before the wrapped forward uses trainable parameters outside
     # DDP's reducer bookkeeping and can crash NCCL during sync.
-    loss, diagnostics = model(
-        source_audio=degraded_source_audio.to(device),
-        clean_codes=clean_codes.to(device),
-        source_sample_rate=source_sample_rate,
-        prompts=batch.get("prompt"),
-        mask_ratio=mask_ratio,
-        mask_pattern=mask_pattern,
-        span_mask_min=span_mask_min,
-        span_mask_max=span_mask_max,
-        code_lengths=None if code_lengths is None else code_lengths.to(device),
-        valid_lengths=None if source_valid_lengths is None else source_valid_lengths.to(device),
-    )
+    if se_batch is not None and asr_batch is not None:
+        loss, diagnostics = model(task="mixed", se_batch=se_batch, asr_batch=asr_batch)
+    elif asr_batch is not None:
+        loss, diagnostics = model(
+            task="asr",
+            source_audio=asr_batch["source_audio"],
+            transcripts=asr_batch["transcripts"],
+            source_sample_rate=source_sample_rate,
+            prompts=asr_batch["prompts"],
+            asr_mask_ratio=float(asr_mask_ratio),
+            valid_lengths=asr_batch["valid_lengths"],
+        )
+    elif se_batch is not None:
+        loss, diagnostics = model(**se_batch)
+    else:
+        raise ValueError("Training batch contains neither SE nor ASR samples")
+
+    asr_fraction = len(task_indices["asr"]) / max(1, len(tasks))
     metrics = {
         "token_acc": float(diagnostics["token_acc"]),
         "top5_acc": float(diagnostics["top5_acc"]),
-        "prediction_mode_fraction": float(diagnostics["prediction_mode_fraction"]),
-        "mask_ratio": float(mask_ratio),
+        "prediction_mode_fraction": float(diagnostics.get("prediction_mode_fraction", 0.0)),
+        "mask_ratio": float(mask_ratio * (1.0 - asr_fraction) + asr_mask_ratio * asr_fraction),
         "masked_tokens": float(diagnostics["masked_tokens"]),
         "nonfinite_logits": float(diagnostics["nonfinite_logits"]),
         "prediction_entropy": float(diagnostics.get("prediction_entropy", float("nan"))),
         "sequence_length": float(diagnostics.get("sequence_length", float("nan"))),
+        "task/asr_frac": float(asr_fraction),
+        "task/se_frac": float(1.0 - asr_fraction),
     }
-    if source_valid_lengths is not None:
+    for source_key, metric_key in (
+        ("se_loss", "ce_se"),
+        ("asr_loss", "ce_asr"),
+        ("se_token_acc", "se/token_acc"),
+        ("asr_token_acc", "asr/token_acc"),
+        ("se_top5_acc", "se/top5_acc"),
+        ("asr_top5_acc", "asr/top5_acc"),
+    ):
+        if source_key in diagnostics:
+            metrics[metric_key] = float(diagnostics[source_key])
+    if diagnostics.get("task") == "asr":
+        metrics["ce_asr"] = float(loss.detach().float().cpu())
+        metrics["asr/token_acc"] = float(diagnostics["token_acc"])
+        metrics["asr/top5_acc"] = float(diagnostics["top5_acc"])
+
+    if source_lengths is not None:
         metrics["valid_wav_seconds_mean"] = (
-            float(source_valid_lengths.float().mean().cpu()) / float(max(1, source_sample_rate))
+            float(source_lengths.float().mean().cpu()) / float(max(1, source_sample_rate))
         )
         metrics["valid_wav_seconds_max"] = (
-            float(source_valid_lengths.float().max().cpu()) / float(max(1, source_sample_rate))
+            float(source_lengths.float().max().cpu()) / float(max(1, source_sample_rate))
         )
     if code_lengths is not None:
         metrics["code_length_mean"] = float(code_lengths.float().mean().cpu())
         metrics["code_length_max"] = float(code_lengths.float().max().cpu())
     sample_losses = [float(value) for value in diagnostics.get("per_sample_loss", [])]
     if sample_losses:
-        metrics["ce_full_mask" if mask_ratio >= 1.0 else "ce_partial_mask"] = sum(sample_losses) / len(sample_losses)
+        ordered_indices = task_indices["se"] + task_indices["asr"]
+        se_losses = sample_losses[: len(task_indices["se"])]
+        if se_losses:
+            metrics["ce_full_mask" if mask_ratio >= 1.0 else "ce_partial_mask"] = (
+                sum(se_losses) / len(se_losses)
+            )
+            metrics.setdefault("ce_se", sum(se_losses) / len(se_losses))
+        asr_losses = sample_losses[len(task_indices["se"]) :]
+        if asr_losses:
+            metrics.setdefault("ce_asr", sum(asr_losses) / len(asr_losses))
         infos = batch.get("degrade_info") or []
-        if len(infos) == len(sample_losses):
-            clean_like = [value for value, info in zip(sample_losses, infos) if not info.get("applied")]
-            degraded = [value for value, info in zip(sample_losses, infos) if info.get("applied")]
+        ordered_infos = [infos[index] for index in ordered_indices] if infos else []
+        if len(ordered_infos) == len(sample_losses):
+            clean_like = [value for value, info in zip(sample_losses, ordered_infos) if not info.get("applied")]
+            degraded = [value for value, info in zip(sample_losses, ordered_infos) if info.get("applied")]
             if clean_like:
                 metrics["ce_clean_like"] = sum(clean_like) / len(clean_like)
             if degraded:
                 metrics["ce_degraded"] = sum(degraded) / len(degraded)
             for effect in ("codec", "packet_loss", "microphone"):
                 selected = [
-                    value for value, info in zip(sample_losses, infos)
+                    value for value, info in zip(sample_losses, ordered_infos)
                     if effect in info.get("applied", [])
                 ]
                 if selected:
@@ -847,9 +984,12 @@ def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
     clip_bounds = []
     packet_loss_rates = []
     effect_counts = []
+    bypass_count = 0
     v2_count = 0
     scenario_counts: dict[str, int] = {}
     for info in infos:
+        if info.get("bypassed"):
+            bypass_count += 1
         applied = set(info.get("applied", []))
         effect_counts.append(len(applied))
         for name in effects:
@@ -866,6 +1006,7 @@ def degradation_batch_metrics(batch: dict[str, Any]) -> dict[str, float]:
             scenario = str(info.get("scenario", "unknown"))
             scenario_counts[scenario] = scenario_counts.get(scenario, 0) + 1
     metrics["degrade/effects_per_sample"] = sum(effect_counts) / total
+    metrics["degrade/bypass_frac"] = bypass_count / total
     if snrs:
         metrics["degrade/snr_db_mean"] = sum(snrs) / len(snrs)
     if clip_bounds:
@@ -1160,7 +1301,12 @@ def main() -> None:
     args = parse_args()
     from enhance_dream.audio_backend import build_audio_backend
     from enhance_dream.dream_audio_adapter import DreamAudioEnhancer
-    from online_degrade_pairs import build_degrader, create_pair_dataloader, build_weighted_file_pool
+    from online_degrade_pairs import (
+        build_degrader,
+        build_weighted_file_pool,
+        create_mixed_task_dataloader,
+        create_pair_dataloader,
+    )
     from online_degrade_pairs.audio_file_dataset import scan_audio_files
 
     accelerator = Accelerator(
@@ -1221,10 +1367,7 @@ def main() -> None:
             f"profiles={sorted(degrader.unsupported_codec_profiles)}"
         )
     stage.log("building dataloader")
-    dataloader = create_pair_dataloader(
-        audio_paths=None if args.clean_sources else args.clean_audio,
-        clean_sources=args.clean_sources,
-        samples_per_epoch=args.samples_per_epoch,
+    common_loader_args = dict(
         sample_rate=args.sample_rate,
         sample_size=sample_size,
         batch_size=args.batch_size,
@@ -1232,11 +1375,9 @@ def main() -> None:
         audio_channels=args.audio_channels,
         random_crop=not args.no_random_crop,
         normalize=not args.no_normalize,
-        variable_length=bool(args.variable_length),
         length_bucketing=bool(args.length_bucketing),
         length_bucket_boundaries_sec=args.length_bucket_boundaries_sec,
         duration_index_dir=args.duration_index_dir if args.length_bucketing else None,
-        shuffle=True,
         num_workers=args.num_workers,
         pin_memory=(not args.no_pin_memory) and device.type == "cuda",
         drop_last=not args.keep_last_batch,
@@ -1247,16 +1388,51 @@ def main() -> None:
         prompt_professional_prob=args.prompt_professional_prob,
         prompt_scene_prob=args.prompt_scene_prob,
     )
+    if args.asr_probability > 0:
+        dataloader = create_mixed_task_dataloader(
+            clean_sources=args.clean_sources,
+            asr_sources=args.asr_sources,
+            samples_per_epoch=args.samples_per_epoch,
+            asr_probability=args.asr_probability,
+            asr_max_seconds=args.asr_max_seconds,
+            asr_min_seconds=args.asr_min_seconds,
+            asr_bucket_boundaries_sec=args.asr_length_bucket_boundaries_sec,
+            asr_written_probability=args.asr_written_probability,
+            asr_prompt_library=args.asr_prompt_library,
+            asr_language_prompt_probability=args.asr_language_prompt_probability,
+            **common_loader_args,
+        )
+    else:
+        dataloader = create_pair_dataloader(
+            audio_paths=None if args.clean_sources else args.clean_audio,
+            clean_sources=args.clean_sources,
+            samples_per_epoch=args.samples_per_epoch,
+            variable_length=bool(args.variable_length),
+            shuffle=True,
+            **common_loader_args,
+        )
     if len(dataloader) == 0:
         raise RuntimeError("Dataloader is empty. Check clean data config, --batch-size, and --keep-last-batch.")
-    if hasattr(dataloader.dataset, "summary"):
-        for row in dataloader.dataset.summary():
+    dataset_summary = dataloader.dataset.summary() if hasattr(dataloader.dataset, "summary") else None
+    source_rows = (
+        dataset_summary.get("se_sources", [])
+        if isinstance(dataset_summary, dict)
+        else dataset_summary or []
+    )
+    for row in source_rows:
+        stage.log(
+            f"clean source | {row['name']} type={row['type']} items={row['num_items']:,} "
+            f"weight={row['weight']:.4f} hours={row.get('duration_hours')}"
+        )
+        if row.get("bucket_counts") is not None:
+            stage.log(f"clean source buckets | {row['name']} counts={row['bucket_counts']}")
+    if isinstance(dataset_summary, dict):
+        for row in dataset_summary.get("asr_sources", []):
             stage.log(
-                f"clean source | {row['name']} type={row['type']} items={row['num_items']:,} "
-                f"weight={row['weight']:.4f} hours={row.get('duration_hours')}"
+                f"asr source | {row['name']} items={row['num_items']:,} "
+                f"weight={row['weight']:.4f} mode={row['degradation_mode']} "
+                f"language={row.get('language')}"
             )
-            if row.get("bucket_counts") is not None:
-                stage.log(f"clean source buckets | {row['name']} counts={row['bucket_counts']}")
     if bool(args.length_bucketing) and hasattr(dataloader.dataset, "bucket_boundaries_sec"):
         stage.log(
             f"length bucketing | boundaries_sec={dataloader.dataset.bucket_boundaries_sec} "
@@ -1387,6 +1563,7 @@ def main() -> None:
         run_metadata = {
             "datasets": {
                 "clean_sources": [],
+                "asr_sources": [],
                 "noise_sources": [],
                 "rir_sources": [],
                 "rir_files_loaded": len(getattr(degrader, "rir_files", [])),
@@ -1439,6 +1616,7 @@ def main() -> None:
         "run/per_device_batch": args.batch_size,
         "run/global_batch": args.batch_size * accelerator.num_processes * args.grad_accum_steps,
         "run/sample_size": sample_size,
+        "run/asr_probability": args.asr_probability,
     }
     accelerator.log(startup_metrics, step=start_step)
 
@@ -1451,6 +1629,7 @@ def main() -> None:
         f"global_batch={args.batch_size * accelerator.num_processes * args.grad_accum_steps} | "
         f"sample_size={sample_size} | variable_length={bool(args.variable_length)} | "
         f"length_bucketing={bool(args.length_bucketing)} | "
+        f"asr_probability={args.asr_probability:.3f} | asr_max_seconds={args.asr_max_seconds:g} | "
         f"seconds={args.seconds} | source_sr={args.sample_rate} | codec_sr={args.codec_sample_rate} | "
         f"condition={args.condition_mode}/{args.semantic_backbone}/{args.fusion_mode} | mask={args.mask_pattern} | "
         f"text_prompt={not args.no_text_prompt} | prompt_alt={args.prompt_alt_prob} | "
@@ -1464,12 +1643,15 @@ def main() -> None:
         return 0
 
     clean_source_rows = run_metadata["datasets"]["clean_sources"]
+    asr_source_rows = run_metadata["datasets"].get("asr_sources", [])
     noise_source_rows = run_metadata["datasets"]["noise_sources"]
     rir_source_rows = run_metadata["datasets"]["rir_sources"]
     accelerator.print(
         "dataset sources | "
         f"clean={sum(_source_file_count(item) for item in clean_source_rows):,} items "
         f"from {len(args.clean_sources or args.clean_audio or [])} source(s) | "
+        f"asr={sum(_source_file_count(item) for item in asr_source_rows):,} items "
+        f"from {len(args.asr_sources or [])} source(s) | "
         f"noise={sum(_source_file_count(item) for item in noise_source_rows):,} files "
         f"from {len(args.noise_sources or args.noise_audio or []):,} source(s) | "
         f"rir_scanned={sum(_source_file_count(item) for item in rir_source_rows):,} files "
@@ -1521,6 +1703,7 @@ def main() -> None:
                     mask_pattern=args.mask_pattern,
                     span_mask_min=args.span_mask_min,
                     span_mask_max=args.span_mask_max,
+                    asr_mask_ratio=args.asr_mask_ratio,
                 )
                 batch_metrics = {**loss_metrics, **degradation_batch_metrics(batch)}
 
@@ -1563,9 +1746,15 @@ def main() -> None:
                             "train/prediction_mode_fraction": avg_metrics.get("prediction_mode_fraction", 0.0),
                             "train/mask_ratio": avg_metrics.get("mask_ratio", 0.0),
                             "train/nonfinite_logits": avg_metrics.get("nonfinite_logits", 0.0),
+                            "train/task/asr_frac": avg_metrics.get("task/asr_frac", 0.0),
                         }
                         for key, value in avg_metrics.items():
-                            if key.startswith("degrade/") or key.startswith("ce_"):
+                            if (
+                                key.startswith("degrade/")
+                                or key.startswith("ce_")
+                                or key.startswith("asr/")
+                                or key.startswith("se/")
+                            ):
                                 log_payload[f"train/{key}"] = value
                         if grad_norm_value is not None:
                             log_payload["train/grad_norm"] = grad_norm_value

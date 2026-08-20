@@ -422,10 +422,7 @@ class DreamAudioEnhancer(nn.Module):
             # Match Dream's own padded generation path: padded tokens are
             # excluded as both queries and keys.
             valid = attention_mask.to(dtype=torch.bool)
-            attention_mask = torch.logical_and(
-                valid[:, None, :, None],
-                valid[:, None, None, :],
-            )
+            attention_mask = valid[:, None, :, None] & valid[:, None, None, :]
 
         out = self.model(
             inputs_embeds=inputs_embeds,
@@ -872,6 +869,8 @@ class DreamAudioEnhancer(nn.Module):
         task: str = "se",
         transcripts: list[str] | tuple[str, ...] | None = None,
         asr_mask_ratio: float = 1.0,
+        se_batch: dict | None = None,
+        asr_batch: dict | None = None,
     ):
         if inputs_embeds is not None:
             if attention_mask is None or position_ids is None:
@@ -894,6 +893,8 @@ class DreamAudioEnhancer(nn.Module):
                 mask_ratio=asr_mask_ratio,
                 valid_lengths=valid_lengths,
             )
+        if task == "mixed":
+            return self.forward_mixed_loss(se_batch=se_batch, asr_batch=asr_batch)
         if task != "se":
             raise ValueError(f"Unknown training task: {task!r}")
         if source_audio is None or clean_codes is None or source_sample_rate is None:
@@ -987,6 +988,60 @@ class DreamAudioEnhancer(nn.Module):
             "masked_tokens": float(masked_labels.numel()),
             "nonfinite_logits": float(nonfinite_count),
             "per_sample_loss": per_sample_loss.detach().float().cpu().tolist(),
+        }
+        return loss, diagnostics
+
+    def forward_mixed_loss(
+        self,
+        *,
+        se_batch: dict | None,
+        asr_batch: dict | None,
+    ):
+        """Compute both task branches inside one DDP-visible forward call."""
+        if not se_batch or not asr_batch:
+            raise ValueError("Mixed loss requires non-empty se_batch and asr_batch")
+        se_count = int(se_batch["source_audio"].shape[0])
+        asr_count = int(asr_batch["source_audio"].shape[0])
+        if se_count <= 0 or asr_count <= 0:
+            raise ValueError("Mixed loss requires at least one sample from each task")
+
+        se_loss, se_diagnostics = self.forward_loss(**se_batch)
+        asr_loss, asr_diagnostics = self.forward_asr_loss(**asr_batch)
+        total_count = se_count + asr_count
+        loss = (se_loss * se_count + asr_loss * asr_count) / total_count
+
+        se_masked = float(se_diagnostics["masked_tokens"])
+        asr_masked = float(asr_diagnostics["masked_tokens"])
+        total_masked = max(1.0, se_masked + asr_masked)
+        diagnostics = {
+            "task": "mixed",
+            "token_acc": (
+                float(se_diagnostics["token_acc"]) * se_masked
+                + float(asr_diagnostics["token_acc"]) * asr_masked
+            )
+            / total_masked,
+            "top5_acc": (
+                float(se_diagnostics["top5_acc"]) * se_masked
+                + float(asr_diagnostics["top5_acc"]) * asr_masked
+            )
+            / total_masked,
+            "prediction_mode_fraction": float(
+                se_diagnostics.get("prediction_mode_fraction", 0.0)
+            ),
+            "masked_tokens": se_masked + asr_masked,
+            "nonfinite_logits": float(se_diagnostics["nonfinite_logits"])
+            + float(asr_diagnostics["nonfinite_logits"]),
+            "per_sample_loss": list(se_diagnostics.get("per_sample_loss", []))
+            + list(asr_diagnostics.get("per_sample_loss", [])),
+            "se_loss": float(se_loss.detach().float().cpu()),
+            "asr_loss": float(asr_loss.detach().float().cpu()),
+            "se_token_acc": float(se_diagnostics["token_acc"]),
+            "asr_token_acc": float(asr_diagnostics["token_acc"]),
+            "se_top5_acc": float(se_diagnostics["top5_acc"]),
+            "asr_top5_acc": float(asr_diagnostics["top5_acc"]),
+            "se_samples": float(se_count),
+            "asr_samples": float(asr_count),
+            "asr_fraction": float(asr_count / total_count),
         }
         return loss, diagnostics
 

@@ -1,0 +1,81 @@
+# Existing SE mixture plus a multilingual auxiliary-ASR source pool.
+# Runtime ASR manifests are intentionally gitignored and filtered to <=15s.
+extends: en75_mls25.yaml
+
+asr_sources:
+  # English group: 50% total. GigaSpeech is naturally noisy and bypasses
+  # additional online degradation; the other sources use the shared pipeline.
+  - name: common_voice_en
+    manifest: configs/asr_manifests/common_voice_en.jsonl
+    weight: 0.10
+    language: en
+    degradation_mode: shared
+  - name: libritts_r
+    manifest: configs/asr_manifests/libritts_r.jsonl
+    weight: 0.10
+    language: en
+    degradation_mode: shared
+  - name: vctk
+    manifest: configs/asr_manifests/vctk.jsonl
+    weight: 0.10
+    language: en
+    degradation_mode: shared
+  - name: expresso
+    manifest: configs/asr_manifests/expresso.jsonl
+    weight: 0.10
+    language: en
+    degradation_mode: shared
+  - name: gigaspeech_xs
+    manifest: configs/asr_manifests/gigaspeech_xs.jsonl
+    weight: 0.10
+    language: en
+    degradation_mode: none
+
+  # MLS multilingual group: 40% total, balanced across languages rather than
+  # dominated by corpus size.
+  - name: mls_german
+    manifest: configs/asr_manifests/mls_german.jsonl
+    weight: 0.0571429
+    language: de
+    degradation_mode: shared
+  - name: mls_dutch
+    manifest: configs/asr_manifests/mls_dutch.jsonl
+    weight: 0.0571429
+    language: nl
+    degradation_mode: shared
+  - name: mls_french
+    manifest: configs/asr_manifests/mls_french.jsonl
+    weight: 0.0571429
+    language: fr
+    degradation_mode: shared
+  - name: mls_spanish
+    manifest: configs/asr_manifests/mls_spanish.jsonl
+    weight: 0.0571429
+    language: es
+    degradation_mode: shared
+  - name: mls_italian
+    manifest: configs/asr_manifests/mls_italian.jsonl
+    weight: 0.0571428
+    language: it
+    degradation_mode: shared
+  - name: mls_portuguese
+    manifest: configs/asr_manifests/mls_portuguese.jsonl
+    weight: 0.0571428
+    language: pt
+    degradation_mode: shared
+  - name: mls_polish
+    manifest: configs/asr_manifests/mls_polish.jsonl
+    weight: 0.0571428
+    language: pl
+    degradation_mode: shared
+
+  # Mandarin / mixed Mandarin-English: 10% total.
+  - name: aishell3
+    manifest: configs/asr_manifests/aishell3.jsonl
+    weight: 0.05
+    language: zh
+    degradation_mode: shared
+  - name: esd
+    manifest: configs/asr_manifests/esd.jsonl
+    weight: 0.05
+    degradation_mode: shared

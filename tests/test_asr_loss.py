@@ -163,3 +163,69 @@ def test_asr_rejects_tokens_added_after_pretrained_text_vocabulary():
             transcripts=["added"],
             source_sample_rate=100,
         )
+
+
+def test_mixed_forward_combines_se_and_asr_inside_one_model_call():
+    model = _make_adapter()
+    se_batch = {
+        "source_audio": torch.randn(1, 100),
+        "clean_codes": torch.tensor([[0, 1, 2]]),
+        "source_sample_rate": 100,
+        "prompts": ["transcribe"],
+        "mask_ratio": 1.0,
+        "mask_pattern": "random",
+        "valid_lengths": torch.tensor([100]),
+        "code_lengths": torch.tensor([3]),
+    }
+    asr_batch = {
+        "source_audio": torch.randn(1, 100),
+        "transcripts": ["one two"],
+        "source_sample_rate": 100,
+        "prompts": ["transcribe"],
+        "mask_ratio": 1.0,
+        "valid_lengths": torch.tensor([100]),
+    }
+    loss, metrics = model(task="mixed", se_batch=se_batch, asr_batch=asr_batch)
+    loss.backward()
+
+    expected = (metrics["se_loss"] + metrics["asr_loss"]) / 2
+    torch.testing.assert_close(loss.detach(), torch.tensor(expected))
+    assert metrics["task"] == "mixed"
+    assert metrics["asr_fraction"] == 0.5
+    assert metrics["se_samples"] == 1
+    assert metrics["asr_samples"] == 1
+    assert model.model.backbone.weight.grad is not None
+    assert model.condition_encoder.projection.weight.grad is not None
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")
+def test_mixed_forward_backward_on_cuda():
+    model = _make_adapter().cuda()
+    loss, metrics = model(
+        task="mixed",
+        se_batch={
+            "source_audio": torch.randn(1, 160, device="cuda"),
+            "clean_codes": torch.tensor([[0, 1, 2, 3]], device="cuda"),
+            "source_sample_rate": 100,
+            "prompts": ["transcribe"],
+            "mask_ratio": 1.0,
+            "mask_pattern": "random",
+            "valid_lengths": torch.tensor([160], device="cuda"),
+            "code_lengths": torch.tensor([4], device="cuda"),
+        },
+        asr_batch={
+            "source_audio": torch.randn(1, 150, device="cuda"),
+            "transcripts": ["one two"],
+            "source_sample_rate": 100,
+            "prompts": ["transcribe"],
+            "mask_ratio": 1.0,
+            "valid_lengths": torch.tensor([150], device="cuda"),
+        },
+    )
+    loss.backward()
+
+    assert loss.is_cuda
+    assert torch.isfinite(loss)
+    assert metrics["task"] == "mixed"
+    assert model.model.backbone.weight.grad is not None
+    assert model.model.backbone.weight.grad.is_cuda

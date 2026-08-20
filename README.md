@@ -247,6 +247,16 @@ native：
 
     CONFIG=configs/train_native_audio_dlm.yaml PYTHON=$PY bash scripts/train.sh
 
+SE + 辅助 ASR 多任务配置：
+
+    CONFIG=configs/train_varlen_s3_sense_v2_stage1_asr.yaml PYTHON=$PY bash scripts/train.sh
+    CONFIG=configs/train_varlen_s3_sense_v2_stage2_asr.yaml PYTHON=$PY bash scripts/train.sh
+
+默认每个样本以 `asr_probability=0.20` 独立采样任务。SE 保持最长 10 秒，ASR
+在线过滤到最长 15 秒且不裁剪；GigaSpeech 不追加失真，其他 ASR 数据复用训练
+degradation pipeline。ASR 使用独立 instruction pool 和 Dream 原始文本词表，不增加
+task token、CTC head 或新的可训练参数。
+
 单进程 smoke（会实际加载 Dream/WavTokenizer/WavLM，显存开销大）：
 
     DISTRIBUTED=0 MAX_STEPS=1 BATCH_SIZE=1 NUM_WORKERS=0 \

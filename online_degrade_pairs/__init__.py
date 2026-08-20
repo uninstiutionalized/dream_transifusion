@@ -6,7 +6,13 @@ from .asr_prompt_sampler import ASRPromptSampler
 from .asr_sources import ASRManifestSource, HeterogeneousASRDataset, build_asr_source
 from .asset_sources import build_weighted_file_pool
 from .filelist_manifest import load_filelist_manifest
-from .pair_collator import PairCollator, create_pair_dataloader
+from .mixed_task_dataset import MixedTaskDataset
+from .pair_collator import (
+    MixedTaskCollator,
+    PairCollator,
+    create_mixed_task_dataloader,
+    create_pair_dataloader,
+)
 from .prompt_sampler import DegradationPromptSampler
 from .weighted_file_pool import WeightedFilePool
 from .degradation_factory import build_degrader
@@ -23,6 +29,8 @@ __all__ = [
     "DegradationPolicyV2",
     "HeterogeneousCleanDataset",
     "HeterogeneousASRDataset",
+    "MixedTaskCollator",
+    "MixedTaskDataset",
     "PairCollator",
     "WeightedFilePool",
     "build_clean_source",
@@ -30,6 +38,7 @@ __all__ = [
     "build_degrader",
     "build_weighted_file_pool",
     "create_pair_dataloader",
+    "create_mixed_task_dataloader",
     "load_filelist_manifest",
     "DegradationPromptSampler",
 ]
