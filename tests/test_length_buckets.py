@@ -134,3 +134,13 @@ def test_build_filelist_bucket_indices_missing_keys_partial():
     )
     assert buckets[0] == [0]
     assert buckets[1] == [1]
+
+
+def test_filelist_buckets_accept_utterance_id_duration_keys():
+    buckets = build_filelist_bucket_indices(
+        ["train-clean-100/1/2/utt_a.wav", "train-other-500/3/4/utt_b.wav"],
+        {"utt_a": 2.0, "utt_b": 8.0},
+        [3.0, 10.0],
+        source_name="libritts_r",
+    )
+    assert buckets == [[0], [1]]

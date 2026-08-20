@@ -76,10 +76,15 @@ def build_filelist_bucket_indices(
     missing = 0
     for index, rel in enumerate(relative_files):
         key = str(rel).replace("\\", "/")
-        if key not in durations:
+        duration = durations.get(key)
+        if duration is None:
+            # Some migrated filelists store corpus-relative paths while their
+            # older HF/parquet duration index is keyed by utterance id.
+            duration = durations.get(Path(key).stem)
+        if duration is None:
             missing += 1
             continue
-        bucket = assign_bucket(durations[key], boundaries_sec)
+        bucket = assign_bucket(duration, boundaries_sec)
         buckets[bucket].append(index)
     if missing == len(relative_files):
         raise RuntimeError(f"Source {source_name!r}: no duration keys matched the filelist")
