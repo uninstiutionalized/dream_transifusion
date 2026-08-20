@@ -2,7 +2,7 @@ hydra:
   run:
     dir: hydra/${run_name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
 
-run_name: SenSE_CFM_Base_clean24k_enhancement_ft_30s_cfg10
+run_name: SenSE_CFM_Base_clean24k_enhancement_ft_cfg10
 seed: 666
 
 data:
@@ -10,7 +10,7 @@ data:
   degradation_config: src/sense/configs/degradation/v2_unified.yaml
   sample_rate: 24000
   min_original_sample_rate: 24000
-  seconds: 30.0
+  seconds: 10.0
   variable_length: true
   samples_per_epoch: 100000
   batch_size_per_gpu: 32
@@ -55,7 +55,7 @@ model:
 
 ckpts:
   init_checkpoint: ckpts/SenSE_Base/SenSE_CFM.safetensors
-  save_dir: ckpts/SenSE_CFM_Base_clean24k_enhancement_ft_30s_cfg10
+  save_dir: ckpts/SenSE_CFM_Base_clean24k_enhancement_ft_cfg10
   resume: false
   logger: null
   save_per_updates: 10000

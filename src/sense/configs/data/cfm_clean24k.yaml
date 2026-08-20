@@ -5,11 +5,8 @@ samples_per_epoch: 100000
 
 clean_sources:
   - name: libritts_r
-    type: hf_parquet
-    paths:
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.clean.100/*.parquet
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.clean.360/*.parquet
-      - /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/data/train.other.500/*.parquet
+    type: files
+    paths: [/hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/train-clean-100/**/**/*.wav, /hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/train-clean-360/**/**/*.wav,/hpc_stor03/sjtu_home/yiwei.guo/datasets/LibriTTS-R/train-other-500/**/**/*.wav]
     original_sample_rate: 24000
     weight: 4358.0172
   - name: dns_read_speech
