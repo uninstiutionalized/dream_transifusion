@@ -3,9 +3,11 @@
 
 Supports flat or nested clean/noisy trees and wav/flac inputs.
 Pairs files by relative path under --noisy_dir and --clean_dir.
+Long utterances use overlapping CFM windows and waveform-domain crossfades.
 """
 
 import argparse
+import math
 import os
 import sys
 import time
@@ -42,6 +44,18 @@ def parse_args():
     parser.add_argument("--swaysampling", type=float, default=-1)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument(
+        "--window_seconds",
+        type=float,
+        default=10.0,
+        help="Maximum CFM window length in seconds (default: 10.0)",
+    )
+    parser.add_argument(
+        "--crossfade_seconds",
+        type=float,
+        default=1.0,
+        help="Overlap/crossfade between adjacent CFM windows in seconds (default: 1.0)",
+    )
     parser.add_argument("--skip_existing", action="store_true")
     return parser.parse_args()
 
@@ -60,6 +74,71 @@ def encode_clean_tokens(clean_path, tokenizer, device):
     mels, mel_lens = s3tokenizer.padding([clean_mel])
     codes, codes_lens = tokenizer.quantize(mels.to(device), mel_lens.to(device))
     return codes[0, : codes_lens[0].item()]
+
+
+def make_window_ranges(total_frames, window_frames, overlap_frames):
+    """Return half-open sliding-window ranges covering all mel frames."""
+    if total_frames <= 0:
+        raise ValueError("Cannot run inference on an empty mel spectrogram")
+    if window_frames <= 0:
+        raise ValueError("window_frames must be positive")
+    if overlap_frames < 0 or overlap_frames >= window_frames:
+        raise ValueError("overlap_frames must be in [0, window_frames)")
+
+    stride = window_frames - overlap_frames
+    ranges = []
+    start = 0
+    while start < total_frames:
+        end = min(start + window_frames, total_frames)
+        ranges.append((start, end))
+        if end == total_frames:
+            break
+        start += stride
+    return ranges
+
+
+def tokens_for_window(tokens, start_frame, end_frame, total_frames):
+    """Slice full-utterance S3 codes at the same relative time as a mel window."""
+    token_count = tokens.shape[-1]
+    token_start = math.floor(start_frame * token_count / total_frames)
+    token_end = math.ceil(end_frame * token_count / total_frames)
+    token_start = min(token_start, token_count - 1)
+    token_end = min(max(token_end, token_start + 1), token_count)
+    return tokens[token_start:token_end]
+
+
+def decode_mel(generated, vocoder, mel_spec_type):
+    gen_mel_spec = generated[0].unsqueeze(0).permute(0, 2, 1).to(torch.float32)
+    if mel_spec_type == "vocos":
+        wave = vocoder.decode(gen_mel_spec)
+    elif mel_spec_type == "bigvgan":
+        wave = vocoder(gen_mel_spec).squeeze(0)
+    else:
+        wave = vocoder(gen_mel_spec).unsqueeze(0)
+
+    wave = wave.detach().to(device="cpu", dtype=torch.float32)
+    if wave.ndim == 1:
+        wave = wave.unsqueeze(0)
+    if wave.ndim != 2:
+        raise ValueError(f"Vocoder returned unexpected waveform shape: {tuple(wave.shape)}")
+    return wave
+
+
+def append_with_crossfade(previous, current, overlap_samples):
+    """Append channel-first waveforms, linearly blending their shared region."""
+    overlap_samples = min(overlap_samples, previous.shape[-1], current.shape[-1])
+    if overlap_samples <= 0:
+        return torch.cat((previous, current), dim=-1)
+
+    fade_in = torch.linspace(0.0, 1.0, overlap_samples, dtype=previous.dtype).unsqueeze(0)
+    overlap = (
+        previous[..., -overlap_samples:] * (1.0 - fade_in)
+        + current[..., :overlap_samples] * fade_in
+    )
+    return torch.cat(
+        (previous[..., :-overlap_samples], overlap, current[..., overlap_samples:]),
+        dim=-1,
+    )
 
 
 @torch.inference_mode()
@@ -81,8 +160,12 @@ def enhance_one(
     sway_sampling_coef,
     seed,
     output_sr,
+    window_seconds,
+    crossfade_seconds,
 ):
     gt_tokens = encode_clean_tokens(clean_path, tokenizer, device)
+    if gt_tokens.numel() == 0:
+        raise ValueError(f"S3Tokenizer returned no codes for {clean_path}")
 
     noisy_audio_wav = s3tokenizer.load_audio(str(noisy_path)).to(device)
     noisy_audio_wav_fm, sr = torchaudio.load(str(noisy_path))
@@ -100,37 +183,57 @@ def enhance_one(
     noisy_audio_mel_fm = wav_to_fm_mel(noisy_audio_wav_fm.unsqueeze(0)).permute(0, 2, 1).to(device)
 
     ref_mel_lens = torch.LongTensor([0]).to(device)
-    total_mel_lens = torch.LongTensor([noisy_audio_mel_fm.shape[1]]).to(device)
-    total_tokens = gt_tokens.unsqueeze(0).to(device)
     target_rms = torch.sqrt(torch.mean(torch.square(noisy_audio_wav))).cpu()
 
-    generated, _ = fm_model.sample(
-        cond=noisy_audio_mel_fm,
-        cond_noisy=noisy_audio_mel_fm,
-        text=total_tokens,
-        duration=total_mel_lens,
-        lens=ref_mel_lens,
-        steps=nfe_step,
-        cfg_strength=cfg_strength,
-        sway_sampling_coef=sway_sampling_coef,
-        no_ref_audio=True,
-        no_noisy_audio=False,
-        no_token=False,
-        seed=seed,
+    mel_frame_rate = fm_mel_spec_cfg.target_sample_rate / fm_mel_spec_cfg.hop_length
+    window_frames = max(1, math.floor(window_seconds * mel_frame_rate))
+    overlap_frames = max(0, round(crossfade_seconds * mel_frame_rate))
+    ranges = make_window_ranges(
+        noisy_audio_mel_fm.shape[1], window_frames, overlap_frames
     )
 
-    gen = generated[0].unsqueeze(0)
-    gen_mel_spec = gen.permute(0, 2, 1).to(torch.float32)
-    if fm_mel_spec_type == "vocos":
-        generated_wave = vocoder.decode(gen_mel_spec).cpu()
-    elif fm_mel_spec_type == "bigvgan":
-        generated_wave = vocoder(gen_mel_spec).squeeze(0).cpu()
-    else:
-        generated_wave = vocoder(gen_mel_spec).unsqueeze(0).cpu()
+    generated_wave = None
+    previous_end_frame = None
+    output_samples_per_mel_frame = (
+        output_sr * fm_mel_spec_cfg.hop_length / fm_mel_spec_cfg.target_sample_rate
+    )
+    for chunk_index, (start_frame, end_frame) in enumerate(ranges):
+        noisy_chunk = noisy_audio_mel_fm[:, start_frame:end_frame]
+        token_chunk = tokens_for_window(
+            gt_tokens, start_frame, end_frame, noisy_audio_mel_fm.shape[1]
+        ).unsqueeze(0).to(device)
+        chunk_mel_lens = torch.LongTensor([noisy_chunk.shape[1]]).to(device)
 
-    generated_wave = generated_wave.cpu()
+        generated, _ = fm_model.sample(
+            cond=noisy_chunk,
+            cond_noisy=noisy_chunk,
+            text=token_chunk,
+            duration=chunk_mel_lens,
+            lens=ref_mel_lens,
+            steps=nfe_step,
+            cfg_strength=cfg_strength,
+            sway_sampling_coef=sway_sampling_coef,
+            no_ref_audio=True,
+            no_noisy_audio=False,
+            no_token=False,
+            seed=seed + chunk_index,
+        )
+        chunk_wave = decode_mel(generated, vocoder, fm_mel_spec_type)
+        del generated, _
+
+        if generated_wave is None:
+            generated_wave = chunk_wave
+        else:
+            shared_frames = max(0, previous_end_frame - start_frame)
+            shared_samples = round(shared_frames * output_samples_per_mel_frame)
+            generated_wave = append_with_crossfade(
+                generated_wave, chunk_wave, shared_samples
+            )
+        previous_end_frame = end_frame
+
     rms = torch.sqrt(torch.mean(torch.square(generated_wave)))
-    generated_wave = generated_wave / rms * target_rms
+    if rms > 0 and target_rms > 0:
+        generated_wave = generated_wave / rms * target_rms
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     torchaudio.save(output_path, generated_wave, output_sr)
 
@@ -158,6 +261,12 @@ def build_jobs(noisy_dir: Path, clean_dir: Path, output_dir: Path, skip_existing
 
 def main():
     args = parse_args()
+    if args.window_seconds <= 0:
+        raise ValueError("--window_seconds must be positive")
+    if args.crossfade_seconds < 0 or args.crossfade_seconds >= args.window_seconds:
+        raise ValueError(
+            "--crossfade_seconds must be non-negative and smaller than --window_seconds"
+        )
     device = args.device if torch.cuda.is_available() else "cpu"
     noisy_dir = Path(args.noisy_dir)
     clean_dir = Path(args.clean_dir)
@@ -172,6 +281,11 @@ def main():
     print(f"[init] noisy_dir={noisy_dir}", flush=True)
     print(f"[init] clean_dir={clean_dir}", flush=True)
     print(f"[init] output_dir={output_dir}", flush=True)
+    print(
+        f"[init] sliding window={args.window_seconds:g}s "
+        f"crossfade={args.crossfade_seconds:g}s",
+        flush=True,
+    )
 
     fm_model_cfg = OmegaConf.load(str(files("sense").joinpath(f"configs/{args.fm_model}.yaml")))
     fm_model_cls = get_class(f"sense.model.{fm_model_cfg.model.backbone}")
@@ -237,6 +351,8 @@ def main():
             sway_sampling_coef=args.swaysampling,
             seed=args.seed,
             output_sr=output_sr,
+            window_seconds=args.window_seconds,
+            crossfade_seconds=args.crossfade_seconds,
         )
         done += 1
         if done % 50 == 0:
