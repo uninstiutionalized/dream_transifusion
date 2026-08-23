@@ -29,3 +29,7 @@ datasets>=2.18
 # environment; see METRICS.md rather than adding it to this NumPy-1 training env.
 gammatone>=1.0.3
 tensorboardX>=2.6
+librosa>=0.10
+pandas>=1.5
+matplotlib>=3.5
+tqdm>=4.62

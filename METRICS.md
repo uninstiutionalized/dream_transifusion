@@ -25,14 +25,15 @@ GPU model, step count, input duration, and temperature.
 
 ## Perceptual metrics
 
-The following scores consume an existing evaluation `manifest.jsonl` and write
-`perceptual_quality_metrics.csv` plus a grouped summary:
+UTMOS22 and NISQA accept a single audio file or recursively scan a directory:
 
 ```bash
-python scripts/score_perceptual_quality.py \
-  --eval-dir /root/autodl-fs/1_WORK/Dream_GSR/evals/my_eval \
-  --metrics scoreq utmos srmr --device cuda
+python -m evaluation.utmos -t /path/to/audio --device cuda -o utmos.csv
+python -m evaluation.nisqa -t /path/to/audio --device cuda -o nisqa.csv
 ```
+
+See [`evaluation/README.md`](evaluation/README.md) for model setup, output
+columns, source provenance, and license constraints.
 
 - **SCOREQ** is a no-reference MOS.  Use `--scoreq-domain natural` for recorded
   speech restoration.  It runs directly in the training environment with the
@@ -46,7 +47,10 @@ python scripts/score_perceptual_quality.py \
 ```bash
 python scripts/scoreq_worker.py --domain natural --download-only
 ```
-- **UTMOS** is a no-reference MOS.  The first run downloads the official
-  `tarepan/SpeechMOS:v1.2.0` Torch Hub checkpoint to `/root/1_CKPT/audio_metrics/torch_hub`.
+- **UTMOS22** is a no-reference MOS. The first run downloads the pinned
+  `tarepan/SpeechMOS:v1.2.0` Torch Hub port of the official UTMOS22 strong
+  learner; use `--cache-dir` to choose its cache location.
+- **NISQA v2.0** is a multidimensional no-reference metric from the official
+  `gabrielmittag/NISQA` repository. Its pretrained weights are CC BY-NC-SA 4.0.
 - **SRMR** is no-reference and is available in the training environment after
   installing `gammatone`.
