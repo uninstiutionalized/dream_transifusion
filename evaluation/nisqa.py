@@ -180,7 +180,9 @@ def calculate_nisqa_score(
     )
     frame = predictor.score_files(files)
     summary = {column: finite_mean(frame[column]) for column in NISQA_COLUMNS.values()}
-    write_outputs(frame, summary, csv_path=csv_path, json_path=json_path)
+    write_outputs(
+        frame, summary, csv_path=csv_path, json_path=json_path, default_stem="_nisqa"
+    )
     if csv_path is None and json_path is None:
         print(f"NISQA_MOS: {summary['NISQA_MOS']:.3f}")
     return frame
@@ -189,7 +191,17 @@ def calculate_nisqa_score(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evaluate audio with official NISQA v2.0")
     parser.add_argument("-t", "--testset-dir", required=True, help="Audio file or directory")
-    parser.add_argument("-o", "--csv-path", default=None, help="Per-file CSV output")
+    parser.add_argument(
+        "-o",
+        "--csv-path",
+        default=None,
+        help="Per-file CSV file, or a directory such as the run's eval/ folder",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Write _nisqa.csv/_nisqa.json into this directory (e.g. sibling eval/)",
+    )
     parser.add_argument("--json-path", default=None, help="Aggregate JSON output")
     parser.add_argument("--repo-path", default=str(DEFAULT_NISQA_REPOSITORY))
     parser.add_argument("--model-path", default=None, help="Defaults to <repo>/weights/nisqa.tar")
@@ -201,10 +213,13 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = _build_parser().parse_args()
+    csv_path = args.csv_path
+    if csv_path is None and args.output_dir is not None:
+        csv_path = str(Path(args.output_dir).expanduser()) + "/"
     calculate_nisqa_score(
         args.testset_dir,
         args.repo_path,
-        args.csv_path,
+        csv_path,
         args.json_path,
         model_path=args.model_path,
         device=args.device,

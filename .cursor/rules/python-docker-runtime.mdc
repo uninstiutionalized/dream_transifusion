@@ -15,7 +15,7 @@ command -v docker
 
 You are on the host. Do **not** run Python directly on the host. Run it inside:
 
-`docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.0`
+`docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.3`
 
 Requirements:
 
@@ -27,7 +27,7 @@ Example:
 
 ```bash
 docker run --rm -w /absolute/path/to/dream-gsr \
-  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.0 \
+  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.3 \
   python your_script.py
 ```
 

@@ -41,27 +41,58 @@ def finite_mean(values: Iterable[float]) -> float:
     return sum(finite) / len(finite)
 
 
+def resolve_score_output_paths(
+    csv_path: str | Path | None,
+    json_path: str | Path | None = None,
+    *,
+    default_stem: str,
+) -> tuple[Path | None, Path | None]:
+    """Resolve CSV/JSON destinations.
+
+    If *csv_path* or *json_path* is an existing directory (for example a run's
+    sibling ``eval/`` folder), write ``{stem}.csv`` / ``{stem}.json`` inside it.
+    A trailing slash is also treated as a directory even if it does not exist
+    yet. File paths are left unchanged.
+    """
+
+    def _as_file(path: Path, suffix: str) -> Path:
+        text = str(path)
+        looks_like_dir = text.endswith(("/", "\\")) or path.is_dir()
+        if looks_like_dir:
+            return (path / f"{default_stem}{suffix}").expanduser().resolve()
+        return path.expanduser().resolve()
+
+    resolved_csv: Path | None = None
+    if csv_path is not None:
+        resolved_csv = _as_file(Path(csv_path), ".csv")
+    resolved_json: Path | None = None
+    if json_path is not None:
+        resolved_json = _as_file(Path(json_path), ".json")
+    elif resolved_csv is not None:
+        resolved_json = resolved_csv.with_suffix(".json")
+    return resolved_csv, resolved_json
+
+
 def write_outputs(
     frame: pd.DataFrame,
     summary: Mapping[str, float],
     *,
     csv_path: str | Path | None = None,
     json_path: str | Path | None = None,
+    default_stem: str = "scores",
 ) -> None:
     """Write per-file CSV and merge aggregate values into a JSON summary."""
 
-    resolved_csv: Path | None = None
-    if csv_path is not None:
-        resolved_csv = Path(csv_path).expanduser().resolve()
+    resolved_csv, resolved_json = resolve_score_output_paths(
+        csv_path, json_path, default_stem=default_stem
+    )
+    if resolved_csv is not None:
         resolved_csv.parent.mkdir(parents=True, exist_ok=True)
         frame.to_csv(resolved_csv, index=False)
 
-    if json_path is None and resolved_csv is not None:
-        json_path = resolved_csv.with_suffix(".json")
-    if json_path is None:
+    if resolved_json is None:
         return
 
-    resolved_json = Path(json_path).expanduser().resolve()
     resolved_json.parent.mkdir(parents=True, exist_ok=True)
     payload: dict[str, object] = {}
     if resolved_json.exists():

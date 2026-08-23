@@ -92,7 +92,9 @@ def calculate_utmos_score(
     rows = [{"filename": str(path), "UTMOS": predictor(path)} for path in files]
     frame = pd.DataFrame(rows)
     summary = {"UTMOS": finite_mean(frame["UTMOS"])}
-    write_outputs(frame, summary, csv_path=csv_path, json_path=json_path)
+    write_outputs(
+        frame, summary, csv_path=csv_path, json_path=json_path, default_stem="_utmos"
+    )
     if csv_path is None and json_path is None:
         print(f"UTMOS: {summary['UTMOS']:.3f}")
     return frame
@@ -101,7 +103,17 @@ def calculate_utmos_score(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evaluate audio with UTMOS22")
     parser.add_argument("-t", "--testset-dir", required=True, help="Audio file or directory")
-    parser.add_argument("-o", "--csv-path", default=None, help="Per-file CSV output")
+    parser.add_argument(
+        "-o",
+        "--csv-path",
+        default=None,
+        help="Per-file CSV file, or a directory such as the run's eval/ folder",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Write _utmos.csv/_utmos.json into this directory (e.g. sibling eval/)",
+    )
     parser.add_argument("--json-path", default=None, help="Aggregate JSON output")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
     parser.add_argument("--cache-dir", default=None, help="Torch Hub cache directory")
@@ -110,9 +122,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = _build_parser().parse_args()
+    csv_path = args.csv_path
+    if csv_path is None and args.output_dir is not None:
+        csv_path = str(Path(args.output_dir).expanduser()) + "/"
     calculate_utmos_score(
         args.testset_dir,
-        args.csv_path,
+        csv_path,
         args.json_path,
         device=args.device,
         cache_dir=args.cache_dir,

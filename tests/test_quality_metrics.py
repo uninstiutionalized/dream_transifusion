@@ -92,3 +92,29 @@ def test_discover_audio_files_rejects_empty_directory(tmp_path):
         assert "No supported audio files" in str(exc)
     else:
         raise AssertionError("empty directory should fail")
+
+
+def test_resolve_score_output_paths_writes_into_eval_directory(tmp_path):
+    from evaluation._quality_utils import resolve_score_output_paths, write_outputs
+
+    eval_dir = tmp_path / "eval"
+    eval_dir.mkdir()
+    csv_path, json_path = resolve_score_output_paths(eval_dir, None, default_stem="_nisqa")
+    assert csv_path == (eval_dir / "_nisqa.csv").resolve()
+    assert json_path == (eval_dir / "_nisqa.json").resolve()
+
+    file_csv = tmp_path / "custom.csv"
+    csv_path, json_path = resolve_score_output_paths(file_csv, None, default_stem="_utmos")
+    assert csv_path == file_csv.resolve()
+    assert json_path == file_csv.with_suffix(".json").resolve()
+
+    write_outputs(
+        pd.DataFrame({"filename": ["a.wav"], "UTMOS": [3.5]}),
+        {"UTMOS": 3.5},
+        csv_path=eval_dir,
+        default_stem="_utmos",
+    )
+    assert (eval_dir / "_utmos.csv").is_file()
+    assert json.loads((eval_dir / "_utmos.json").read_text(encoding="utf-8")) == {
+        "UTMOS": 3.5
+    }

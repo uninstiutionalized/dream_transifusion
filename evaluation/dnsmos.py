@@ -247,9 +247,17 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('-t', "--testset_dir", default='.', 
                         help='Path to the dir containing audio clips in .wav to be evaluated')
-    parser.add_argument('-o', "--csv_path", default=None, help='Dir to the csv that saves the results')
+    parser.add_argument('-o', "--csv_path", default=None,
+                        help='CSV file, or a directory such as the run eval/ folder (writes _dnsmos.csv)')
     parser.add_argument('-d', "--dnsmos_path", default=DEFAULT_DNSMOS_PATH, help='Path to the DNSMOS model directory')
     
     args = parser.parse_args()
+    from evaluation._quality_utils import resolve_score_output_paths
+
+    csv_path, _json_path = resolve_score_output_paths(
+        args.csv_path, None, default_stem="_dnsmos"
+    )
+    if csv_path is not None:
+        args.csv_path = str(csv_path)
 
     main(args)
