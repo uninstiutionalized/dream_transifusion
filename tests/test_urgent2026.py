@@ -7,6 +7,7 @@ import pytest
 
 from evaluation.urgent2026_asr import (
     EvaluationItem,
+    _local_model_arguments,
     generate_transcript_cache,
     owsm_predict,
 )
@@ -129,6 +130,33 @@ def test_transcript_cache_skips_not_available_before_opening_audio(tmp_path):
 
     assert [record["utt_id"] for record in records] == ["available"]
     assert recognizer.calls == [(audio, "fra")]
+
+
+def test_local_model_directory_uses_rewritten_config_copy(tmp_path):
+    model_root = tmp_path / "model"
+    config = model_root / "exp" / "config.yaml"
+    stats = model_root / "stats" / "feats.npz"
+    checkpoint = model_root / "exp" / "model.pth"
+    config.parent.mkdir(parents=True)
+    stats.parent.mkdir(parents=True)
+    stats.write_bytes(b"stats")
+    checkpoint.write_bytes(b"weights")
+    config.write_text("frontend_conf:\n  stats_file: stats/feats.npz\n", encoding="utf-8")
+    (model_root / "meta.yaml").write_text(
+        "yaml_files:\n"
+        "  s2t_train_config: exp/config.yaml\n"
+        "files:\n"
+        "  s2t_model_file: exp/model.pth\n",
+        encoding="utf-8",
+    )
+
+    arguments = _local_model_arguments(model_root)
+
+    prepared = Path(arguments["s2t_train_config"])
+    assert prepared != config
+    assert str(stats.resolve()) in prepared.read_text(encoding="utf-8")
+    assert arguments["s2t_model_file"] == str(checkpoint.resolve())
+    assert "stats/feats.npz" in config.read_text(encoding="utf-8")
 
 
 class _BeamSearch:

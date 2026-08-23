@@ -114,6 +114,7 @@ python -m evaluation.urgent2026 transcribe \
   --text /data/text \
   --utt2lang /data/utt2lang \
   --device cuda \
+  --model-tag evaluation/espnet/owsm_v3.1_ebf \
   --cache /results/urgent2026_transcripts.jsonl \
   --resume
 ```
@@ -134,6 +135,7 @@ python -m evaluation.urgent2026 run \
   --text /data/text \
   --utt2lang /data/utt2lang \
   --device cuda \
+  --model-tag evaluation/espnet/owsm_v3.1_ebf \
   --cache /results/urgent2026_transcripts.jsonl \
   --output-dir /results/urgent2026
 ```

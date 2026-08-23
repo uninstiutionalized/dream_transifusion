@@ -41,6 +41,7 @@ python -m evaluation.urgent2026 run \
   --enhanced-scp /path/to/enhanced.scp \
   --text /path/to/text \
   --utt2lang /path/to/utt2lang \
+  --model-tag evaluation/espnet/owsm_v3.1_ebf \
   --cache /path/to/transcripts.jsonl \
   --output-dir /path/to/urgent2026-results
 ```

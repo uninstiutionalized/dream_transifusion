@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import tempfile
 import warnings
@@ -25,6 +26,71 @@ class EvaluationItem:
     audio_path: Path
     reference: str
     language_id: str
+
+
+def _absolutize_existing_model_paths(value: Any, model_root: Path) -> Any:
+    """Rewrite paths from an unpacked ESPnet config without changing its source."""
+
+    if isinstance(value, dict):
+        return {
+            key: _absolutize_existing_model_paths(item, model_root)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_absolutize_existing_model_paths(item, model_root) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_absolutize_existing_model_paths(item, model_root) for item in value)
+    if isinstance(value, str):
+        candidate = Path(value).expanduser()
+        if not candidate.is_absolute() and (model_root / candidate).exists():
+            return str((model_root / candidate).resolve())
+    return value
+
+
+def _local_model_arguments(model_root: Path) -> dict[str, str]:
+    """Prepare Speech2Text arguments for an unpacked Hugging Face model tree."""
+
+    import yaml
+
+    model_root = model_root.expanduser().resolve()
+    meta_path = model_root / "meta.yaml"
+    if not meta_path.is_file():
+        raise FileNotFoundError(f"Local ESPnet model has no meta.yaml: {model_root}")
+    with meta_path.open(encoding="utf-8") as handle:
+        metadata = yaml.safe_load(handle)
+    if not isinstance(metadata, dict):
+        raise ValueError(f"Invalid ESPnet model metadata: {meta_path}")
+    yaml_files = metadata.get("yaml_files")
+    model_files = metadata.get("files")
+    if not isinstance(yaml_files, dict) or not isinstance(model_files, dict):
+        raise ValueError(f"Expected yaml_files/files mappings in {meta_path}")
+
+    cache_key = hashlib.sha256(str(model_root).encode("utf-8")).hexdigest()[:16]
+    prepared_root = (
+        Path(tempfile.gettempdir())
+        / "dream-gsr-metric-cache"
+        / "espnet-model-config"
+        / cache_key
+    )
+    prepared_root.mkdir(parents=True, exist_ok=True)
+    arguments: dict[str, str] = {}
+    for argument, relative_path in yaml_files.items():
+        source = model_root / str(relative_path)
+        if not source.is_file():
+            raise FileNotFoundError(f"Missing ESPnet model config: {source}")
+        with source.open(encoding="utf-8") as handle:
+            config = yaml.safe_load(handle)
+        config = _absolutize_existing_model_paths(config, model_root)
+        destination = prepared_root / f"{argument}.yaml"
+        with destination.open("w", encoding="utf-8") as handle:
+            yaml.safe_dump(config, handle, sort_keys=False)
+        arguments[str(argument)] = str(destination)
+    for argument, relative_path in model_files.items():
+        model_file = (model_root / str(relative_path)).resolve()
+        if not model_file.is_file():
+            raise FileNotFoundError(f"Missing ESPnet model file: {model_file}")
+        arguments[str(argument)] = str(model_file)
+    return arguments
 
 
 def _read_keyed_text(path_value: str | Path, *, kind: str) -> dict[str, str]:
@@ -207,13 +273,24 @@ class OWSMRecognizer:
                     "OWSM inference requires ESPnet. Run this command in the "
                     "dedicated ESPnet evaluation image."
                 ) from exc
-            model = Speech2Text.from_pretrained(
-                model_tag=model_tag,
-                device=device,
-                task_sym="<asr>",
-                beam_size=beam_size,
-                predict_time=False,
-            )
+            model_path = Path(model_tag).expanduser()
+            inference_arguments = {
+                "device": device,
+                "task_sym": "<asr>",
+                "beam_size": beam_size,
+                "predict_time": False,
+            }
+            if model_path.is_dir():
+                model_tag = str(model_path.resolve())
+                model = Speech2Text(
+                    **_local_model_arguments(model_path),
+                    **inference_arguments,
+                )
+            else:
+                model = Speech2Text.from_pretrained(
+                    model_tag=model_tag,
+                    **inference_arguments,
+                )
         self.torch = torch
         self.model = model
         self.model_tag = model_tag
