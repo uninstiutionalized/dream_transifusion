@@ -49,3 +49,4 @@ evaluation/DNSMOS/*onnx
 
 # External metric source trees and their separately licensed weights.
 evaluation/NISQA/
+evaluation/UTMOS_CACHE/
