@@ -1,0 +1,14 @@
+# Official URGENT/OWSM versions
+numpy==1.23.5
+scipy==1.11.1
+soundfile==0.12.1
+soxr==0.5.0
+espnet==202412
+espnet_model_zoo==0.1.7
+transformers==4.41.0
+openai-whisper==20250625
+
+# Directly used by the evaluation implementation
+librosa
+python-Levenshtein
+tqdm
