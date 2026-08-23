@@ -76,3 +76,82 @@ calculate_nisqa_score("audio", csv_path="nisqa.csv", device="cuda")
 
 Both functions return a `pandas.DataFrame`. Supplying the same `json_path` to
 DNSMOS, UTMOS, and NISQA allows their aggregate values to coexist.
+
+## URGENT 2026 Track 1 WER, CER, and CAcc
+
+`evaluation.urgent2026` follows the official
+[`calculate_wer.py`](https://github.com/urgent-challenge/urgent2026_challenge_track1/blob/main/evaluation_metrics/calculate_wer.py)
+and `owsm_utils.py` behavior at commit
+`b1dc3ad1e86419ff0bd666f455bda7936bff0e9a`. It uses
+`espnet/owsm_v3.1_ebf`, the oracle ISO 639-2 language ID, beam size 5, 16 kHz
+audio, and ESPnet's `TextCleaner("whisper_basic")`.
+
+This metric has a dedicated, downgraded ESPnet environment and should be run
+with:
+
+```text
+docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:espnet
+```
+
+Inputs use Kaldi-style whitespace-separated files:
+
+```text
+# enhanced.scp
+utt-001 /absolute/path/to/enhanced.wav
+
+# text
+utt-001 Ground-truth transcription
+
+# utt2lang (ISO 639-2)
+utt-001 eng
+```
+
+Run OWSM once and save its hypotheses to a reusable JSONL cache:
+
+```bash
+python -m evaluation.urgent2026 transcribe \
+  --enhanced-scp /data/enhanced.scp \
+  --text /data/text \
+  --utt2lang /data/utt2lang \
+  --device cuda \
+  --cache /results/urgent2026_transcripts.jsonl \
+  --resume
+```
+
+Scoring can then be repeated without loading OWSM or decoding audio again:
+
+```bash
+python -m evaluation.urgent2026 score \
+  --cache /results/urgent2026_transcripts.jsonl \
+  --output-dir /results/urgent2026
+```
+
+For a small evaluation, both stages can run together:
+
+```bash
+python -m evaluation.urgent2026 run \
+  --enhanced-scp /data/enhanced.scp \
+  --text /data/text \
+  --utt2lang /data/utt2lang \
+  --device cuda \
+  --cache /results/urgent2026_transcripts.jsonl \
+  --output-dir /results/urgent2026
+```
+
+The scorer writes official-compatible `WER.scp`, `CER.scp`, and `RESULTS.txt`,
+plus normalized reference/hypothesis SCPs, `urgent2026_per_utt.csv`, and
+`urgent2026_metrics.json`. Corpus rates are computed after summing edit counts:
+
+```text
+CER = (replace + delete + insert) / (replace + delete + equal)
+CAcc = 1 - CER
+```
+
+Official CER tokenization includes whitespace in the normalized text. CAcc is
+not clamped, so it can be negative when insertions make CER greater than 1.
+References equal to `<not-available>` are skipped before audio loading and ASR.
+
+Audio up to 30 seconds is padded/truncated to exactly 30 seconds before normal
+decoding. Longer audio uses OWSM long-form decoding with official timestamp
+rendering; if that fails, evaluation falls back to standard decoding of the
+first 30 seconds, matching the challenge implementation.

@@ -1,6 +1,11 @@
 """Speech enhancement evaluation metrics."""
 
-__all__ = ["calculate_dnsmos_score", "calculate_nisqa_score", "calculate_utmos_score"]
+__all__ = [
+    "calculate_dnsmos_score",
+    "calculate_nisqa_score",
+    "calculate_utmos_score",
+    "score_urgent2026_transcripts",
+]
 
 
 def __getattr__(name):
@@ -17,4 +22,8 @@ def __getattr__(name):
         from .utmos import calculate_utmos_score
 
         return calculate_utmos_score
+    if name == "score_urgent2026_transcripts":
+        from .urgent2026_score import score_transcript_caches
+
+        return score_transcript_caches
     raise AttributeError(name)

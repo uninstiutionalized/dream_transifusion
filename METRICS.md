@@ -32,6 +32,19 @@ python -m evaluation.utmos -t /path/to/audio --device cuda -o utmos.csv
 python -m evaluation.nisqa -t /path/to/audio --device cuda -o nisqa.csv
 ```
 
+URGENT 2026 ASR-based WER/CER/CAcc runs in the dedicated
+`docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:espnet` image. Its
+OWSM hypotheses are stored as JSONL so scoring can be repeated without ASR:
+
+```bash
+python -m evaluation.urgent2026 run \
+  --enhanced-scp /path/to/enhanced.scp \
+  --text /path/to/text \
+  --utt2lang /path/to/utt2lang \
+  --cache /path/to/transcripts.jsonl \
+  --output-dir /path/to/urgent2026-results
+```
+
 See [`evaluation/README.md`](evaluation/README.md) for model setup, output
 columns, source provenance, and license constraints.
 
