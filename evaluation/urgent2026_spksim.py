@@ -90,6 +90,49 @@ def select_job(
     return pairs[start:end]
 
 
+def _to_mono(waveform: np.ndarray) -> np.ndarray:
+    audio = np.asarray(waveform, dtype=np.float32)
+    if audio.ndim == 1:
+        return audio
+    if audio.ndim == 2:
+        return np.mean(audio, axis=1, dtype=np.float32)
+    raise ValueError(f"Expected mono or multi-channel audio, got shape {audio.shape}")
+
+
+def align_enhanced_to_reference(
+    reference: np.ndarray,
+    reference_sample_rate: int,
+    enhanced: np.ndarray,
+    enhanced_sample_rate: int,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Align enhanced audio onto the clean reference in memory.
+
+    Restoration outputs in this project use a fixed sample rate, while URGENT
+    clean speech keeps each utterance's original rate and length. Official
+    RawNet3 scoring then requires identical rate, length, and mono layout, so
+    enhanced audio is resampled with ``soxr`` and padded or cropped to the
+    reference before the shared 16 kHz embedding pass. Nothing is written to
+    disk.
+    """
+
+    reference = _to_mono(reference)
+    enhanced = _to_mono(enhanced)
+    if int(enhanced_sample_rate) != int(reference_sample_rate):
+        import soxr
+
+        enhanced = np.asarray(
+            soxr.resample(enhanced, enhanced_sample_rate, reference_sample_rate),
+            dtype=np.float32,
+        )
+    target = int(reference.shape[0])
+    current = int(enhanced.shape[0])
+    if current < target:
+        enhanced = np.pad(enhanced, (0, target - current))
+    elif current > target:
+        enhanced = enhanced[:target]
+    return reference, enhanced, int(reference_sample_rate)
+
+
 def speaker_similarity_metric(
     model: Any,
     reference: np.ndarray,
@@ -167,12 +210,12 @@ class RawNet3SpeakerSimilarity:
 
         reference, sample_rate = sf.read(str(reference_path), dtype="float32")
         enhanced, enhanced_sample_rate = sf.read(str(enhanced_path), dtype="float32")
-        if sample_rate != enhanced_sample_rate:
-            raise AssertionError((sample_rate, enhanced_sample_rate))
-        if reference.shape != enhanced.shape:
-            raise AssertionError((reference.shape, enhanced.shape))
-        if reference.ndim != 1:
-            raise AssertionError(reference.shape)
+        reference, enhanced, sample_rate = align_enhanced_to_reference(
+            reference,
+            sample_rate,
+            enhanced,
+            enhanced_sample_rate,
+        )
         return speaker_similarity_metric(
             self.model,
             reference,

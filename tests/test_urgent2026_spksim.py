@@ -8,6 +8,7 @@ import torch
 
 from evaluation.urgent2026_spksim import (
     RawNet3SpeakerSimilarity,
+    align_enhanced_to_reference,
     calculate_urgent2026_spksim,
     load_speaker_pairs,
     speaker_similarity_metric,
@@ -84,17 +85,48 @@ def _write_float_wav(path: Path, samples: np.ndarray, sample_rate: int = 16_000)
     sf.write(str(path), samples, sample_rate, subtype="FLOAT")
 
 
-def test_predictor_enforces_official_alignment_requirements(tmp_path):
+def test_align_enhanced_to_reference_resamples_and_matches_length():
+    reference = np.ones(12, dtype=np.float32)
+    enhanced = np.full(5, 0.5, dtype=np.float32)
+
+    aligned_ref, aligned_enh, sample_rate = align_enhanced_to_reference(
+        reference, 16_000, enhanced, 16_000
+    )
+
+    assert sample_rate == 16_000
+    assert aligned_ref.shape == (12,)
+    assert aligned_enh.shape == (12,)
+    np.testing.assert_allclose(aligned_enh[:5], 0.5)
+    np.testing.assert_allclose(aligned_enh[5:], 0.0)
+
+    long_enhanced = np.arange(20, dtype=np.float32)
+    _, cropped, _ = align_enhanced_to_reference(
+        reference, 16_000, long_enhanced, 16_000
+    )
+    np.testing.assert_array_equal(cropped, long_enhanced[:12])
+
+    stereo = np.stack([np.zeros(5, dtype=np.float32), np.ones(5, dtype=np.float32)], axis=1)
+    _, mono, _ = align_enhanced_to_reference(reference[:8], 16_000, stereo, 16_000)
+    np.testing.assert_allclose(mono[:5], 0.5)
+
+    ref_48k = np.ones(96, dtype=np.float32)
+    enh_24k = np.full(48, 0.25, dtype=np.float32)
+    _, resampled, rate = align_enhanced_to_reference(ref_48k, 48_000, enh_24k, 24_000)
+    assert rate == 48_000
+    assert resampled.shape == (96,)
+
+
+def test_predictor_aligns_mismatched_enhanced_audio_in_memory(tmp_path):
     reference = tmp_path / "reference.wav"
     enhanced = tmp_path / "enhanced.wav"
-    _write_float_wav(reference, np.ones(8, dtype=np.float32))
-    _write_float_wav(enhanced, np.ones(7, dtype=np.float32))
+    _write_float_wav(reference, np.ones(8, dtype=np.float32), 16_000)
+    _write_float_wav(enhanced, np.ones(5, dtype=np.float32), 16_000)
     fake = _FakeSpeech2Embedding()
     predictor = RawNet3SpeakerSimilarity(device="cpu", model=fake)
 
-    with pytest.raises(AssertionError, match=r"\(8,\).+\(7,\)"):
-        predictor.score_pair(reference, enhanced)
+    score = predictor.score_pair(reference, enhanced)
 
+    assert score == pytest.approx(1.0)
     assert fake.spk_model.eval_called
 
 

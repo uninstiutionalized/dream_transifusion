@@ -57,6 +57,9 @@ python -m evaluation.urgent2026_spksim \
   --output-dir /path/to/spksim-results
 ```
 
+Enhanced audio is aligned onto the clean reference in memory (mono, sample rate,
+and length) before the official RawNet3 16 kHz embedding pass.
+
 See [`evaluation/README.md`](evaluation/README.md) for model setup, output
 columns, source provenance, and license constraints.
 

@@ -177,10 +177,12 @@ python -m evaluation.urgent2026_spksim \
 ```
 
 Both SCP inputs use `<utt_id> <audio_path>`. The enhanced SCP determines output
-order, and every enhanced ID must exist in the reference SCP. To match the
-official implementation, paired files must have identical sample rates and
-sample counts and must be mono. Pairs not already at 16 kHz are resampled
-together with `soxr`; they are never padded, cropped, or independently aligned.
+order, and every enhanced ID must exist in the reference SCP. Enhanced audio is
+aligned onto the clean reference in memory: converted to mono, resampled with
+`soxr` to the reference sample rate, then padded or cropped to the reference
+length. After that, the official path applies: pairs not already at 16 kHz are
+resampled together with `soxr` before RawNet3. No aligned copies are written to
+disk.
 
 Each utterance is scored independently, and corpus SpkSim is the unweighted
 arithmetic mean of per-utterance cosine similarities. The theoretical range is
