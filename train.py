@@ -165,6 +165,12 @@ def _build_parser() -> argparse.ArgumentParser:
     model.add_argument("--sense-sway-sampling-coef", type=float, default=-1.0)
     model.add_argument("--sense-seed", type=int, default=0)
     model.add_argument(
+        "--sense-output-sample-rate",
+        type=int,
+        default=24000,
+        help="SenSE CFM/BigVGAN waveform rate, independent of the model input rate.",
+    )
+    model.add_argument(
         "--sense-match-rms",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -189,6 +195,8 @@ def _build_parser() -> argparse.ArgumentParser:
     model.add_argument("--target-param-tolerance", type=float, default=0.01)
     model.add_argument("--wavlm-path", default="microsoft/wavlm-base-plus")
     model.add_argument("--wavlm-sample-rate", type=int, default=16000)
+    model.add_argument("--wavlm-layer-weighting", action=argparse.BooleanOptionalAction, default=False)
+    model.add_argument("--wavlm-layer-weighting-init", choices=("uniform", "last"), default="uniform")
     model.add_argument("--condition-mode", choices=("mel", "wavlm", "mel_wavlm"), default="mel_wavlm")
     model.add_argument("--semantic-backbone", choices=("wavlm", "spear", "none"), default="wavlm")
     model.add_argument("--fusion-mode", choices=("gated_mlp", "concat_mlp", "sum", "transformer"), default="gated_mlp")
@@ -554,6 +562,31 @@ def trainable_dtype_summary(model: torch.nn.Module) -> dict[str, int]:
     return summary
 
 
+def wavlm_layer_weight_metrics(model: torch.nn.Module) -> dict[str, float]:
+    """Return interpretable diagnostics for an enabled frozen-WavLM layer mix."""
+    while hasattr(model, "module"):
+        model = model.module
+    model = getattr(model, "_orig_mod", model)
+    condition_encoder = getattr(model, "condition_encoder", None)
+    semantic_encoder = getattr(condition_encoder, "semantic_encoder", None)
+    layer_mix = getattr(semantic_encoder, "layer_mix", None)
+    if layer_mix is None:
+        return {}
+    with torch.no_grad():
+        weights = layer_mix.normalized_weights().detach().float().cpu()
+        entropy = -(weights * weights.clamp_min(1e-12).log()).sum()
+    metrics = {
+        "condition/wavlm_layer_weight_entropy": float(entropy),
+        "condition/wavlm_layer_weight_max": float(weights.max()),
+        "condition/wavlm_layer_weight_argmax": float(weights.argmax() + 1),
+    }
+    metrics.update({
+        f"condition/wavlm_layer_weight_{index + 1:02d}": float(weight)
+        for index, weight in enumerate(weights)
+    })
+    return metrics
+
+
 def cast_trainable_parameters(model: torch.nn.Module, dtype: torch.dtype) -> None:
     for param in model.parameters():
         if param.requires_grad and param.dtype != dtype:
@@ -574,6 +607,8 @@ def count_parameters_by_top_module(model: torch.nn.Module) -> dict[str, dict[str
 def build_enhancer(args: argparse.Namespace, device_map=None) -> torch.nn.Module:
     common = dict(
         wavlm_path=args.wavlm_path, wavlm_sample_rate=args.wavlm_sample_rate,
+        wavlm_layer_weighting=args.wavlm_layer_weighting,
+        wavlm_layer_weighting_init=args.wavlm_layer_weighting_init,
         audio_codebook_size=args.audio_codebook_size, condition_mode=args.condition_mode,
         semantic_backbone=args.semantic_backbone, fusion_mode=args.fusion_mode,
         condition_time_mode=args.condition_time_mode, condition_rate_hz=args.condition_rate_hz,
@@ -701,6 +736,8 @@ def build_run_metadata(
         "models": {
             "dream_path": args.dream_path,
             "wavlm_path": args.wavlm_path,
+            "wavlm_layer_weighting": args.wavlm_layer_weighting,
+            "wavlm_layer_weighting_init": args.wavlm_layer_weighting_init,
             "audio_backend": getattr(args, "audio_backend", "wavtokenizer"),
             "audio_token_rate": getattr(args, "audio_token_rate", None),
             "audio_codebook_size": args.audio_codebook_size,
@@ -1748,6 +1785,7 @@ def main() -> None:
                             "train/nonfinite_logits": avg_metrics.get("nonfinite_logits", 0.0),
                             "train/task/asr_frac": avg_metrics.get("task/asr_frac", 0.0),
                         }
+                        log_payload.update(wavlm_layer_weight_metrics(model))
                         for key, value in avg_metrics.items():
                             if (
                                 key.startswith("degrade/")

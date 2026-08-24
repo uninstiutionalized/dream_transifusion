@@ -131,6 +131,7 @@ class NativeAudioDLM(nn.Module):
                  condition_rate_hz: float, fusion_hidden_size: int, fusion_num_layers: int,
                  fusion_num_heads: int, fusion_ffn_size: int, condition_dropout: float, sample_rate: int,
                  mel_n_fft: int, mel_hop_length: int, mel_n_mels: int, torch_dtype: torch.dtype,
+                 wavlm_layer_weighting: bool = False, wavlm_layer_weighting_init: str = "uniform",
                  hidden_size: int = 768, num_layers: int = 12, num_attention_heads: int = 12,
                  num_key_value_heads: int = 4, intermediate_size: int = 3200,
                  rope_theta: float = 1_000_000.0, attention_dropout: float = 0.0):
@@ -157,6 +158,8 @@ class NativeAudioDLM(nn.Module):
             fusion_num_heads=fusion_num_heads, fusion_ffn_size=fusion_ffn_size, dropout=condition_dropout,
             sample_rate=sample_rate, mel_n_fft=mel_n_fft, mel_hop_length=mel_hop_length,
             mel_n_mels=mel_n_mels, wavlm_path=wavlm_path, wavlm_sample_rate=wavlm_sample_rate,
+            wavlm_layer_weighting=wavlm_layer_weighting,
+            wavlm_layer_weighting_init=wavlm_layer_weighting_init,
         )
         self.model.to(dtype=torch_dtype)
         self.audio_input_embeddings.to(dtype=torch_dtype)

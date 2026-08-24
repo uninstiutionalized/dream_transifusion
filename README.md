@@ -149,6 +149,7 @@ configs/ 下当前存在的配置：
 | train_5090_fast.yaml | 早期快速基线：Base-7B + wavlm-base-plus + gated_mlp 75 Hz，用于早期评测/RTF benchmark |
 | train_varlen_s3_sense_packet.yaml | S3 变长+分桶+packet loss+更宽 SNR；见 [VARIABLE_LENGTH.md](VARIABLE_LENGTH.md) |
 | train_varlen_s3_sense_v2_stage1.yaml | V2 场景化退化 Stage 1（balanced） |
+| train_s3_sense_16k_wavlm_layerweighted_lora64.yaml | 16 kHz S3：冻结 WavLM-Large + 24 层可学习权重 + MLP + Dream LoRA r64；SenSE 仍以 24 kHz 解码 |
 | train_varlen_s3_sense_v2_stage2.yaml | V2 Stage 2（50k→150k 续训，加入 8% hard tail）；见 [V2_DEGRADATION.md](V2_DEGRADATION.md) |
 | train_en75_mls25.yaml / train_s3_sense.yaml | 当前主实验：en75+mls25；WavTokenizer / S3；可加 `--variable-length` 开变长 |
 
@@ -246,6 +247,10 @@ scripts/download_models.sh 默认 CKPT_ROOT=/root/1_CKPT，与本机实际目录
 native：
 
     CONFIG=configs/train_native_audio_dlm.yaml PYTHON=$PY bash scripts/train.sh
+
+16 kHz WavLM layer-weighting + Dream LoRA r64：
+
+    accelerate launch train.py --config configs/train_s3_sense_16k_wavlm_layerweighted_lora64.yaml
 
 SE + 辅助 ASR 多任务配置：
 

@@ -543,6 +543,7 @@ def restore_waveform_chunks(
     tokenizer = backend.tokenizer
     decoder = backend.decoder
     backend_sr = int(tokenizer.sample_rate)
+    output_sr = int(decoder.sample_rate)
 
     model.eval()
     wav_batch = _to_mono_batch(wav_batch).to(device=model.device, dtype=torch.float32)
@@ -667,8 +668,9 @@ def restore_waveform_chunks(
         enhanced = enhanced.unsqueeze(0)
     elif enhanced.dim() == 3:
         enhanced = enhanced.mean(dim=1)
-    # Align to input length at backend rate when lengths differ slightly (CFM/vocoder).
-    target_len = int(wav_for_tokens.shape[-1])
+    # Align by duration. S3/model input may be 16 kHz while the frozen SenSE
+    # CFM/BigVGAN decoder emits 24 kHz.
+    target_len = int(round(wav_for_tokens.shape[-1] * float(output_sr) / float(backend_sr)))
     if enhanced.shape[-1] != target_len:
         fitted = [_fit_restored_length(enhanced[i], target_len) for i in range(enhanced.shape[0])]
         enhanced = torch.stack(fitted, dim=0)
@@ -907,6 +909,7 @@ def restore_waveform_chunked(
     strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
     backend_sr = int(backend.tokenizer.sample_rate)
+    output_sr = int(backend.decoder.sample_rate)
 
     if chunk_seconds <= 0:
         raise ValueError(f"chunk_seconds must be positive, got {chunk_seconds}")
@@ -996,11 +999,20 @@ def restore_waveform_chunked(
             restored_all = torch.cat([restored_all, restored_batch], dim=0)
         token_counts.extend([num_tokens] * batch.shape[0])
 
+    output_valid_lengths = [
+        max(1, int(round(length * float(output_sr) / float(source_sample_rate))))
+        for length in valid_lengths
+    ]
+    output_starts = [
+        int(round(start * float(output_sr) / float(source_sample_rate)))
+        for start in starts
+    ]
+    output_total = int(round(total * float(output_sr) / float(source_sample_rate)))
     restored_parts = [
-        _fit_restored_length(restored_all[i], valid_lengths[i])
+        _fit_restored_length(restored_all[i], output_valid_lengths[i])
         for i in range(restored_all.shape[0])
     ]
-    wav_out = _stitch_chunks_with_crossfade(restored_parts, starts, total)
+    wav_out = _stitch_chunks_with_crossfade(restored_parts, output_starts, output_total)
     info = {
         "chunk_seconds": float(chunk_seconds),
         "overlap_seconds": float(overlap_seconds),
@@ -1011,6 +1023,7 @@ def restore_waveform_chunked(
         "hop_samples": int(hop_samples),
         "num_chunks": len(starts),
         "input_samples": total,
+        "output_sample_rate": output_sr,
         "num_tokens": int(sum(token_counts)),
         "audio_backend": backend.name,
         "token_rate": float(backend.token_rate),
@@ -1072,7 +1085,7 @@ def restore_waveforms_varlen(
         cfm_condition_wav=cfm_batch,
         valid_lengths=lengths,
     )
-    backend_sr = int(backend.tokenizer.sample_rate)
+    backend_sr = int(backend.decoder.sample_rate)
     out_lengths = _scale_sample_lengths(
         lengths,
         source_sample_rate=source_sample_rate,
@@ -1207,7 +1220,7 @@ def enhance_one_file(
         )
         restore_mode = "variable_length_chunked" if variable_length else "fixed_length"
     wav_np = wav_out.numpy()
-    out_sr = int(backend.tokenizer.sample_rate)
+    out_sr = int(backend.decoder.sample_rate)
     sf.write(output_path, wav_np, out_sr, subtype="PCM_16")
 
     return {

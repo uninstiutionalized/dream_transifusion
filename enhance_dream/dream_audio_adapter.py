@@ -156,6 +156,8 @@ class DreamAudioEnhancer(nn.Module):
         fusion_num_heads: int = 8,
         fusion_ffn_size: int = 4096,
         condition_dropout: float = 0.0,
+        wavlm_layer_weighting: bool = False,
+        wavlm_layer_weighting_init: str = "uniform",
         sample_rate: int = 24000,
         mel_n_fft: int = 1024,
         mel_hop_length: int = 320,
@@ -208,6 +210,8 @@ class DreamAudioEnhancer(nn.Module):
             mel_n_mels=mel_n_mels,
             wavlm_path=wavlm_path,
             wavlm_sample_rate=wavlm_sample_rate,
+            wavlm_layer_weighting=wavlm_layer_weighting,
+            wavlm_layer_weighting_init=wavlm_layer_weighting_init,
         )
 
         self.register_buffer(

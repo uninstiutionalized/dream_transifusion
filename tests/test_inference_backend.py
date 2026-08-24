@@ -104,6 +104,31 @@ class _StubSenseDecoder:
         return torch.zeros(codes.shape[0], condition_wav.shape[-1])
 
 
+class _StubS3Tokenizer16(_StubS3Tokenizer):
+    sample_rate = 16000
+
+    def encode_wav(self, wav: torch.Tensor) -> torch.LongTensor:
+        frames = max(1, int(wav.shape[-1] / self.sample_rate * self.token_rate))
+        return torch.zeros(wav.shape[0], frames, dtype=torch.long)
+
+
+class _StubSenseDecoder24(_StubSenseDecoder):
+    sample_rate = 24000
+
+    def decode_to_wav(
+        self, codes, *, condition_wav=None, condition_sample_rate=None, valid_lengths=None, code_lengths=None
+    ):
+        super().decode_to_wav(
+            codes,
+            condition_wav=condition_wav,
+            condition_sample_rate=condition_sample_rate,
+            valid_lengths=valid_lengths,
+            code_lengths=code_lengths,
+        )
+        out_length = int(round(condition_wav.shape[-1] * self.sample_rate / condition_sample_rate))
+        return torch.zeros(codes.shape[0], out_length)
+
+
 class _StubModel:
     device = torch.device("cpu")
     mask_token_id = 4096
@@ -163,6 +188,33 @@ def test_resolve_audio_backend_from_legacy_codec():
 def test_resolve_requires_backend_or_codec():
     with pytest.raises(ValueError, match="audio_backend"):
         resolve_audio_backend()
+
+
+def test_chunked_s3_16k_input_stitches_24k_decoder_output():
+    tokenizer = _StubS3Tokenizer16()
+    decoder = _StubSenseDecoder24()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    out, info = restore_waveform_chunked(
+        torch.zeros(32000),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=16000,
+        chunk_seconds=1.0,
+        overlap_seconds=0.25,
+        chunk_batch_size=1,
+        steps=1,
+    )
+    assert out.shape == (48000,)
+    assert info["output_sample_rate"] == 24000
+    assert decoder.calls
+    assert all(call["sr"] == 16000 for call in decoder.calls)
 
 
 def test_restore_wavtokenizer_path_ignores_condition():
@@ -704,4 +756,3 @@ def test_fixed_length_chunked_still_end_aligns_near_cap():
     assert decoder.calls[1]["valid_lengths"] is None
     assert decoder.calls[0]["condition"][-1] == 24000
     assert decoder.calls[1]["condition"][-1] == 24000
-

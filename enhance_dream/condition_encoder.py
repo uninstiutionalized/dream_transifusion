@@ -131,6 +131,39 @@ def _load_huggingface_wavlm(wavlm_path: str):
     return WavLMModel.from_pretrained(wavlm_path)
 
 
+class ScalarLayerMix(nn.Module):
+    """Learn a normalized scalar mixture over frozen encoder layers."""
+
+    def __init__(self, num_layers: int, init: str = "uniform") -> None:
+        super().__init__()
+        if num_layers <= 0:
+            raise ValueError(f"num_layers must be positive, got {num_layers}")
+        if init not in {"uniform", "last"}:
+            raise ValueError(f"Unknown layer-mix initialization: {init}")
+        self.logits = nn.Parameter(torch.zeros(num_layers, dtype=torch.float32))
+        if init == "last":
+            with torch.no_grad():
+                self.logits.fill_(-5.0)
+                self.logits[-1] = 5.0
+
+    def normalized_weights(self) -> torch.Tensor:
+        return self.logits.softmax(dim=0)
+
+    def forward(self, hidden_states: list[torch.Tensor] | tuple[torch.Tensor, ...]) -> torch.Tensor:
+        if len(hidden_states) != self.logits.numel():
+            raise ValueError(
+                f"Expected {self.logits.numel()} hidden states, got {len(hidden_states)}"
+            )
+        reference = hidden_states[0]
+        if any(state.shape != reference.shape for state in hidden_states):
+            raise ValueError("WavLM hidden-state shapes do not match")
+        weights = self.normalized_weights()
+        mixed = torch.zeros_like(reference)
+        for weight, state in zip(weights, hidden_states):
+            mixed = mixed + weight.to(device=state.device, dtype=state.dtype) * state
+        return mixed
+
+
 class WavLMSemanticEncoder(nn.Module):
     """Frozen WavLM semantic condition encoder.
 
@@ -146,6 +179,8 @@ class WavLMSemanticEncoder(nn.Module):
         wavlm_sample_rate: int = 16000,
         d_model: int | None = None,
         dropout: float = 0.0,
+        layer_weighting: bool = False,
+        layer_weighting_init: str = "uniform",
     ) -> None:
         super().__init__()
         self.wavlm_sample_rate = wavlm_sample_rate
@@ -154,15 +189,22 @@ class WavLMSemanticEncoder(nn.Module):
             self.wavlm, self._ms_cfg = _load_microsoft_wavlm_pt(str(path))
             self._backend = "microsoft_pt"
             wavlm_hidden_size = int(self._ms_cfg.encoder_embed_dim)
+            num_hidden_layers = int(self._ms_cfg.encoder_layers)
         else:
             self.wavlm = _load_huggingface_wavlm(wavlm_path)
             self._ms_cfg = None
             self._backend = "huggingface"
             wavlm_hidden_size = int(self.wavlm.config.hidden_size)
+            num_hidden_layers = int(self.wavlm.config.num_hidden_layers)
 
         for param in self.wavlm.parameters():
             param.requires_grad_(False)
         self.wavlm.eval()
+        self.layer_mix = (
+            ScalarLayerMix(num_hidden_layers, init=layer_weighting_init)
+            if layer_weighting
+            else None
+        )
 
         d_model = d_model or hidden_size
         self.projector = nn.Sequential(
@@ -173,16 +215,40 @@ class WavLMSemanticEncoder(nn.Module):
             nn.Linear(d_model, hidden_size),
         )
 
-    def _extract_features(self, audio: torch.Tensor) -> torch.Tensor:
+    def _extract_features(self, audio: torch.Tensor) -> torch.Tensor | list[torch.Tensor]:
         if self._backend == "microsoft_pt":
             if self._ms_cfg is not None and self._ms_cfg.normalize:
                 # Official WavLM expects per-utterance layer-norm over the waveform.
                 audio = F.layer_norm(audio, audio.shape[-1:])
             layer = int(self._ms_cfg.encoder_layers) if self._ms_cfg is not None else None
-            features = self.wavlm.extract_features(audio, mask=False, output_layer=layer)[0]
-            return features
-        wavlm_out = self.wavlm(input_values=audio, return_dict=True)
-        return wavlm_out.last_hidden_state
+            if self.layer_mix is None:
+                return self.wavlm.extract_features(audio, mask=False, output_layer=layer)[0]
+            feature_and_layers, _ = self.wavlm.extract_features(
+                audio,
+                mask=False,
+                output_layer=layer,
+                ret_layer_results=True,
+            )
+            final_features, layer_results = feature_and_layers
+            # result[0] is [T, B, C]. The first item is the pre-transformer
+            # state; mix only the actual transformer layer outputs.
+            hidden_states = [result[0].transpose(0, 1) for result in layer_results[1:]]
+            if not hidden_states:
+                raise RuntimeError("Microsoft WavLM returned no transformer layer states")
+            hidden_states[-1] = final_features
+            return hidden_states
+        wavlm_out = self.wavlm(
+            input_values=audio,
+            output_hidden_states=self.layer_mix is not None,
+            return_dict=True,
+        )
+        if self.layer_mix is None:
+            return wavlm_out.last_hidden_state
+        if wavlm_out.hidden_states is None or len(wavlm_out.hidden_states) <= 1:
+            raise RuntimeError("Hugging Face WavLM returned no transformer layer states")
+        hidden_states = list(wavlm_out.hidden_states[1:])
+        hidden_states[-1] = wavlm_out.last_hidden_state
+        return hidden_states
 
     def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
         audio = _to_mono(audio).to(dtype=torch.float32)
@@ -196,6 +262,13 @@ class WavLMSemanticEncoder(nn.Module):
         self.wavlm.eval()
         with torch.no_grad():
             features = self._extract_features(audio)
+
+        if self.layer_mix is not None:
+            if not isinstance(features, list):
+                raise RuntimeError("Layer weighting expected a list of WavLM hidden states")
+            # WavLM remains frozen, but this operation must stay outside
+            # no_grad so the scalar layer weights receive gradients.
+            features = self.layer_mix(features)
 
         features = features.to(device=self.projector[0].weight.device, dtype=torch.float32)
         if target_len is not None:
@@ -236,6 +309,8 @@ class FusionConditionEncoder(nn.Module):
         fusion_num_heads: int = 8,
         fusion_ffn_size: int = 4096,
         dropout: float = 0.0,
+        wavlm_layer_weighting: bool = False,
+        wavlm_layer_weighting_init: str = "uniform",
     ) -> None:
         super().__init__()
         if condition_mode not in {"mel", "wavlm", "mel_wavlm"}:
@@ -274,6 +349,8 @@ class FusionConditionEncoder(nn.Module):
                     wavlm_path=wavlm_path,
                     wavlm_sample_rate=wavlm_sample_rate,
                     dropout=dropout,
+                    layer_weighting=wavlm_layer_weighting,
+                    layer_weighting_init=wavlm_layer_weighting_init,
                 )
             elif semantic_backbone == "spear":
                 self.semantic_encoder = SPEARSemanticEncoder()

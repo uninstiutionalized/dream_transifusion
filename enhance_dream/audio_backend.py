@@ -102,6 +102,8 @@ class AudioBackend:
             "decoder_type": getattr(self.decoder, "backend_name", self.name),
             "token_rate": float(self.token_rate),
             "codebook_size": int(self.codebook_size),
+            "tokenizer_sample_rate": int(self.tokenizer.sample_rate),
+            "output_sample_rate": int(self.decoder.sample_rate),
         }
 
 
@@ -404,7 +406,7 @@ def build_sense_flow_decoder(args: Any):
         fm_ckpt_path=getattr(args, "sense_fm_ckpt", None) or DEFAULT_FM_CKPT,
         vocoder_path=getattr(args, "sense_vocoder_path", None) or DEFAULT_VOCODER_DIR,
         device=str(device),
-        sample_rate=int(getattr(args, "sample_rate", 24000)),
+        sample_rate=int(getattr(args, "sense_output_sample_rate", 24000)),
         nfe_step=int(getattr(args, "sense_nfe_step", 8)),
         cfg_strength=float(getattr(args, "sense_cfg_strength", 0.5)),
         sway_sampling_coef=float(getattr(args, "sense_sway_sampling_coef", -1.0)),
@@ -424,7 +426,7 @@ def build_s3_sense_backend(args: Any) -> AudioBackend:
     else:
         decoder = UnloadedWaveformDecoder(
             backend_name="s3_sense",
-            sample_rate=int(getattr(tokenizer, "sample_rate", 24000)),
+            sample_rate=int(getattr(args, "sense_output_sample_rate", 24000)),
             device=getattr(tokenizer, "device", "cpu"),
         )
     return AudioBackend(

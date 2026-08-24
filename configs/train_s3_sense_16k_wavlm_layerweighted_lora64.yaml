@@ -1,0 +1,46 @@
+# First 16 kHz WavLM-layer-weighting experiment.
+# - degraded/model input: 16 kHz
+# - clean target: frozen S3Tokenizer v1 at its native 16 kHz / 50 Hz
+# - condition: frozen WavLM-Large, learned scalar mixture of all transformer layers
+# - adapter: the existing LayerNorm + two-layer MLP projector into Dream space
+# - DLM: Dream-v0-Instruct-7B with all-linear LoRA rank 64
+# - waveform decode: frozen SenSE CFM + BigVGAN at its native 24 kHz
+
+extends: train_varlen_s3_sense_v2_stage1.yaml
+
+run_name: train_s3_sense_16k_wavlm_layerweighted_lora64
+
+sample_rate: 16000
+codec_sample_rate: 16000
+sense_output_sample_rate: 24000
+
+condition_mode: wavlm
+semantic_backbone: wavlm
+wavlm_sample_rate: 16000
+wavlm_layer_weighting: true
+wavlm_layer_weighting_init: uniform
+condition_time_mode: wavlm_native
+condition_rate_hz: 50.0
+
+# In single-stream WavLM mode concat_mlp selects the semantic encoder's
+# LayerNorm -> Linear -> GELU -> Linear projector; no fusion Transformer is built.
+fusion_mode: concat_mlp
+condition_dropout: 0.05
+
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: all-linear
+
+gradient_checkpointing: true
+degradation_config: configs/degradation/v2_stage1_balanced_16k.yaml
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage1-balanced-16k
+  - s3_sense
+  - wavlm-only
+  - wavlm-layer-weighting
+  - lora-r64
+  - varlen
