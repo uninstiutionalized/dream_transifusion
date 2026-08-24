@@ -3,6 +3,7 @@ import concurrent.futures
 import glob
 import os
 import threading
+from typing import Mapping
 
 import librosa
 import numpy as np
@@ -13,6 +14,8 @@ import torch  # preload CUDA/cuDNN so ORT GPU EP can load
 import onnxruntime as ort
 from requests import session
 from tqdm import tqdm
+
+from evaluation._quality_utils import write_outputs
 
 SAMPLING_RATE = 16000
 INPUT_LENGTH = 9.01
@@ -106,6 +109,67 @@ class ComputeScore:
         clip_dict['P808_MOS'] = np.mean(predicted_p808_mos)
         return clip_dict
 
+
+def utterance_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop the CSV Average row so corpus stats are utterance means."""
+
+    if df.empty or "filename" not in df.columns:
+        return df
+    return df[df["filename"].astype(str) != "Average"].copy()
+
+
+def summarize_dnsmos(df: pd.DataFrame) -> dict[str, float]:
+    """Corpus means from per-file rows only (JSON uses P808, CSV keeps P808_MOS)."""
+
+    scores = utterance_frame(df)
+    if scores.empty:
+        raise ValueError("DNSMOS produced no utterance scores")
+    return {
+        "SIG": round(float(scores["SIG"].mean()), 3),
+        "BAK": round(float(scores["BAK"].mean()), 3),
+        "OVRL": round(float(scores["OVRL"].mean()), 3),
+        "P808": round(float(scores["P808_MOS"].mean()), 3),
+    }
+
+
+def append_average_row(df: pd.DataFrame, summary: Mapping[str, float]) -> pd.DataFrame:
+    scores = utterance_frame(df)
+    avg_row = {
+        "filename": "Average",
+        "len_in_sec": scores["len_in_sec"].mean(),
+        "sr": SAMPLING_RATE,
+        "num_hops": scores["num_hops"].mean(),
+        "OVRL_raw": scores["OVRL_raw"].mean(),
+        "SIG_raw": scores["SIG_raw"].mean(),
+        "BAK_raw": scores["BAK_raw"].mean(),
+        "OVRL": summary["OVRL"],
+        "SIG": summary["SIG"],
+        "BAK": summary["BAK"],
+        "P808_MOS": summary["P808"],
+    }
+    return pd.concat([scores, pd.DataFrame([avg_row])], ignore_index=True)
+
+
+def write_dnsmos_outputs(
+    df: pd.DataFrame,
+    *,
+    csv_path=None,
+    json_path=None,
+) -> dict[str, float]:
+    summary = summarize_dnsmos(df)
+    out = append_average_row(df, summary)
+    if csv_path is None and json_path is None:
+        print(f"SIG: {summary['SIG']:.3f}")
+        print(f"BAK: {summary['BAK']:.3f}")
+        print(f"OVRL: {summary['OVRL']:.3f}")
+        print(f"P808: {summary['P808']:.3f}")
+        return summary
+    write_outputs(
+        out, summary, csv_path=csv_path, json_path=json_path, default_stem="_dnsmos"
+    )
+    return summary
+
+
 def main(args):
     models = glob.glob(os.path.join(args.testset_dir, "*"))
     audio_clips_list = []
@@ -140,36 +204,8 @@ def main(args):
                 rows.append(data)            
 
     df = pd.DataFrame(rows)
-    # add average row on OVRL_raw SIG_raw BAK_raw OVRL SIG BAK P808_MOS
-    avg_row = {
-        'filename': 'Average',
-        'len_in_sec': df['len_in_sec'].mean(),
-        'sr': SAMPLING_RATE,
-        'num_hops': df['num_hops'].mean(),
-        'OVRL_raw': df['OVRL_raw'].mean(),
-        'SIG_raw': df['SIG_raw'].mean(),
-        'BAK_raw': df['BAK_raw'].mean(),
-        'OVRL': round(df['OVRL'].mean(), 3),
-        'SIG': round(df['SIG'].mean(), 3),
-        'BAK': round(df['BAK'].mean(), 3),
-        'P808_MOS': round(df['P808_MOS'].mean(), 3)
-    }
-    df = pd.concat([df, pd.DataFrame([avg_row])], ignore_index=True)
-    if args.csv_path:
-        csv_path = args.csv_path
-        df.to_csv(csv_path)
-        # dump avg to json
-        import json
-        json_path = csv_path.replace('.csv', '.json')
-        avg_row = {
-            'SIG': round(df['SIG'].mean(), 3),
-            'BAK': round(df['BAK'].mean(), 3),
-            'OVRL': round(df['OVRL'].mean(), 3),
-        }
-        with open(json_path, 'w') as f:
-            json.dump(avg_row, f, indent=4)
-    else:
-        print(df.describe())
+    write_dnsmos_outputs(df, csv_path=args.csv_path)
+
 
 def calculate_dnsmos_score(testset_dir, dnsmos_path=DEFAULT_DNSMOS_PATH, csv_path=None, json_path=None):
     models = glob.glob(os.path.join(testset_dir, "*"))
@@ -207,41 +243,7 @@ def calculate_dnsmos_score(testset_dir, dnsmos_path=DEFAULT_DNSMOS_PATH, csv_pat
                 rows.append(data)            
 
     df = pd.DataFrame(rows)
-    # add average row on OVRL_raw SIG_raw BAK_raw OVRL SIG BAK P808_MOS
-    avg_row = {
-        'filename': 'Average',
-        'len_in_sec': 'N/A',
-        'sr': SAMPLING_RATE,
-        'num_hops': df['num_hops'].mean(),
-        'OVRL_raw': df['OVRL_raw'].mean(),
-        'SIG_raw': df['SIG_raw'].mean(),
-        'BAK_raw': df['BAK_raw'].mean(),
-        'OVRL': round(df['OVRL'].mean(), 3),
-        'SIG': round(df['SIG'].mean(), 3),
-        'BAK': round(df['BAK'].mean(), 3),
-        'P808_MOS': round(df['P808_MOS'].mean(), 3)
-    }
-    df = pd.concat([df, pd.DataFrame([avg_row])], ignore_index=True)
-    if csv_path:
-        csv_path = csv_path
-        df.to_csv(csv_path)
-        # dump avg to json
-        import json
-        json_path = json_path if json_path else os.path.join(os.path.dirname(csv_path), 'results.json')
-        avg_row = {}
-        if os.path.exists(json_path):
-            avg_row.update(json.load(open(json_path)))
-        avg_row.update({
-            'SIG': round(df['SIG'].mean(), 3),
-            'BAK': round(df['BAK'].mean(), 3),
-            'OVRL': round(df['OVRL'].mean(), 3),
-        })
-        with open(json_path, 'w') as f:
-            json.dump(avg_row, f, indent=4)
-    else:
-        print(f"SIG: {round(df['SIG'].mean(), 3)}")
-        print(f"BAK: {round(df['BAK'].mean(), 3)}")
-        print(f"OVRL: {round(df['OVRL'].mean(), 3)}")
+    return write_dnsmos_outputs(df, csv_path=csv_path, json_path=json_path)
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser()

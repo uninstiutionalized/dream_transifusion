@@ -118,3 +118,39 @@ def test_resolve_score_output_paths_writes_into_eval_directory(tmp_path):
     assert json.loads((eval_dir / "_utmos.json").read_text(encoding="utf-8")) == {
         "UTMOS": 3.5
     }
+
+
+def test_dnsmos_json_uses_utterance_mean_and_includes_p808(tmp_path):
+    from evaluation.dnsmos import write_dnsmos_outputs
+
+    frame = pd.DataFrame(
+        {
+            "filename": ["a.wav", "b.wav"],
+            "len_in_sec": [1.0, 3.0],
+            "sr": [16000, 16000],
+            "num_hops": [1, 3],
+            "OVRL_raw": [3.0, 5.0],
+            "SIG_raw": [3.0, 5.0],
+            "BAK_raw": [4.0, 6.0],
+            "OVRL": [3.0, 4.0],
+            "SIG": [3.2, 4.0],
+            "BAK": [4.0, 4.2],
+            "P808_MOS": [3.1, 3.5],
+        }
+    )
+    csv_path = tmp_path / "_dnsmos.csv"
+    json_path = tmp_path / "_dnsmos.json"
+    summary = write_dnsmos_outputs(frame, csv_path=csv_path, json_path=json_path)
+
+    assert summary == {"SIG": 3.6, "BAK": 4.1, "OVRL": 3.5, "P808": 3.3}
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert payload == {"SIG": 3.6, "BAK": 4.1, "OVRL": 3.5, "P808": 3.3}
+
+    written = pd.read_csv(csv_path)
+    assert written["filename"].tolist()[-1] == "Average"
+    assert written["SIG"].tolist()[-1] == 3.6
+    assert written["P808_MOS"].tolist()[-1] == 3.3
+    # Re-summarizing the written CSV must ignore Average and stay unchanged.
+    from evaluation.dnsmos import summarize_dnsmos
+
+    assert summarize_dnsmos(written) == summary
