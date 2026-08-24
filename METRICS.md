@@ -46,6 +46,17 @@ python -m evaluation.urgent2026 run \
   --output-dir /path/to/urgent2026-results
 ```
 
+RawNet3 speaker similarity uses paired clean/enhanced SCPs in the same image:
+
+```bash
+python -m evaluation.urgent2026_spksim \
+  --ref-scp /path/to/reference.scp \
+  --enhanced-scp /path/to/enhanced.scp \
+  --model-tag evaluation/espnet/voxcelebs12_rawnet3 \
+  --device cuda \
+  --output-dir /path/to/spksim-results
+```
+
 See [`evaluation/README.md`](evaluation/README.md) for model setup, output
 columns, source provenance, and license constraints.
 

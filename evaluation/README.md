@@ -157,3 +157,32 @@ Audio up to 30 seconds is padded/truncated to exactly 30 seconds before normal
 decoding. Longer audio uses OWSM long-form decoding with official timestamp
 rendering; if that fails, evaluation falls back to standard decoding of the
 first 30 seconds, matching the challenge implementation.
+
+## URGENT 2026 Track 1 speaker similarity (SpkSim)
+
+SpkSim is the cosine similarity between clean-reference and enhanced-speech
+embeddings from ESPnet's
+[`espnet/voxcelebs12_rawnet3`](https://huggingface.co/espnet/voxcelebs12_rawnet3)
+model. The model weights are CC BY 4.0. Download the expanded model tree to
+`evaluation/espnet/voxcelebs12_rawnet3/`, then run it in the same dedicated
+ESPnet image used for CAcc:
+
+```bash
+python -m evaluation.urgent2026_spksim \
+  --ref-scp /data/reference.scp \
+  --enhanced-scp /data/enhanced.scp \
+  --model-tag evaluation/espnet/voxcelebs12_rawnet3 \
+  --device cuda \
+  --output-dir /results/spksim
+```
+
+Both SCP inputs use `<utt_id> <audio_path>`. The enhanced SCP determines output
+order, and every enhanced ID must exist in the reference SCP. To match the
+official implementation, paired files must have identical sample rates and
+sample counts and must be mono. Pairs not already at 16 kHz are resampled
+together with `soxr`; they are never padded, cropped, or independently aligned.
+
+Each utterance is scored independently, and corpus SpkSim is the unweighted
+arithmetic mean of per-utterance cosine similarities. The theoretical range is
+`[-1, 1]`. Outputs are official-compatible `SpeakerSimilarity.scp` and
+`RESULTS.txt`, plus `urgent2026_spksim.csv` and `urgent2026_spksim.json`.

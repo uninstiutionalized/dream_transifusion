@@ -5,6 +5,7 @@ __all__ = [
     "calculate_nisqa_score",
     "calculate_utmos_score",
     "score_urgent2026_transcripts",
+    "calculate_urgent2026_spksim",
 ]
 
 
@@ -26,4 +27,8 @@ def __getattr__(name):
         from .urgent2026_score import score_transcript_caches
 
         return score_transcript_caches
+    if name == "calculate_urgent2026_spksim":
+        from .urgent2026_spksim import calculate_urgent2026_spksim
+
+        return calculate_urgent2026_spksim
     raise AttributeError(name)

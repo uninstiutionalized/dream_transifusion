@@ -7,10 +7,10 @@ import pytest
 
 from evaluation.urgent2026_asr import (
     EvaluationItem,
-    _local_model_arguments,
     generate_transcript_cache,
     owsm_predict,
 )
+from evaluation._espnet_model import load_local_espnet_model_arguments
 from evaluation.urgent2026_score import (
     score_transcript_caches,
     score_transcripts,
@@ -150,7 +150,7 @@ def test_local_model_directory_uses_rewritten_config_copy(tmp_path):
         encoding="utf-8",
     )
 
-    arguments = _local_model_arguments(model_root)
+    arguments = load_local_espnet_model_arguments(model_root)
 
     prepared = Path(arguments["s2t_train_config"])
     assert prepared != config
