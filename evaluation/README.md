@@ -188,3 +188,31 @@ Each utterance is scored independently, and corpus SpkSim is the unweighted
 arithmetic mean of per-utterance cosine similarities. The theoretical range is
 `[-1, 1]`. Outputs are official-compatible `SpeakerSimilarity.scp` and
 `RESULTS.txt`, plus `urgent2026_spksim.csv` and `urgent2026_spksim.json`.
+
+## WavLM-large speaker similarity (sure-evaluation)
+
+This is the Seed-TTS-Eval WavLM-large SIM (`sim/wavlm-large`), not the URGENT
+RawNet3 SpkSim above. It runs in
+`docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-sure-eval:v1.0`. Prediction and
+reference embeddings are extracted independently after each file is resampled
+to 16 kHz, so enhanced audio does not need to match the clean sample rate or
+length.
+
+Project outputs are Kaldi SCPs (`<utt_id> <audio_path>`). Convert them and
+score with:
+
+```bash
+bash evaluation/speaker_sim_wavlm.sh \
+  --ref-scp /path/to/spk1.scp \
+  --ref-root /path/to/urgent2026_test/track1/nonblind_with_label \
+  --enhanced-scp /path/to/eval/enhanced.scp \
+  --output-dir /path/to/eval \
+  --gpu 7
+```
+
+`--ref-root` is required when the official `spk1.scp` uses relative clean
+paths. `--enhanced-dir` can replace `--enhanced-scp` when restored files are
+named `<utt_id>.wav`. The wrapper writes `wavlm_large_sim_pairs.jsonl`, runs
+the sure-eval node, then writes `wavlm_large_sim.json`,
+`wavlm_large_sim.csv`, `WavLMSpeakerSimilarity.scp`, and
+`RESULTS_wavlm_spksim.txt`.

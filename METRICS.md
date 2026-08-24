@@ -60,6 +60,9 @@ python -m evaluation.urgent2026_spksim \
 Enhanced audio is aligned onto the clean reference in memory (mono, sample rate,
 and length) before the official RawNet3 16 kHz embedding pass.
 
+WavLM-large SIM from sure-evaluation is a separate metric. Convert SCPs and
+score with `evaluation/speaker_sim_wavlm.sh` (see `evaluation/README.md`).
+
 See [`evaluation/README.md`](evaluation/README.md) for model setup, output
 columns, source provenance, and license constraints.
 
