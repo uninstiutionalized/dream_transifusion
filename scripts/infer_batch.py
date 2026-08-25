@@ -300,6 +300,14 @@ def _resolve_repo_path(path_like: str | Path) -> str:
     return str(path)
 
 
+# Defaults for fields added after older runs were saved. Missing keys in
+# run config.json must not break inference against those checkpoints.
+_LEGACY_RUN_CONFIG_DEFAULTS: dict[str, Any] = {
+    "wavlm_layer_weighting": False,
+    "wavlm_layer_weighting_init": "uniform",
+}
+
+
 def _prepare_model(
     args_ns: argparse.Namespace,
     checkpoint_path: Path,
@@ -310,6 +318,10 @@ def _prepare_model(
     sense_cfg_strength: float | None = None,
     sense_seed: int | None = None,
 ):
+    for key, default in _LEGACY_RUN_CONFIG_DEFAULTS.items():
+        if not hasattr(args_ns, key):
+            setattr(args_ns, key, default)
+
     for key in _PATH_KEYS:
         value = getattr(args_ns, key, None)
         if value:
