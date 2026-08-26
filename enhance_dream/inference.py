@@ -103,6 +103,15 @@ def _scale_sample_lengths(
     return torch.clamp(scaled, min=1, max=max_samples)
 
 
+def _scale_sample_count(num_samples: int, *, source_sample_rate: int, target_sample_rate: int) -> int:
+    """Round a sample count across rates. Returns 0 iff ``num_samples <= 0``."""
+    if int(num_samples) <= 0:
+        return 0
+    if int(source_sample_rate) == int(target_sample_rate):
+        return int(num_samples)
+    return max(1, int(round(float(num_samples) * float(target_sample_rate) / float(source_sample_rate))))
+
+
 def resolve_audio_backend(
     *,
     audio_backend: AudioBackend | None = None,
@@ -519,6 +528,7 @@ def restore_waveform_chunks(
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
     cfm_condition_wav: torch.Tensor | None = None,
+    cfm_condition_sample_rate: int | None = None,
     valid_lengths: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, int]:
     """
@@ -528,16 +538,21 @@ def restore_waveform_chunks(
         wav_batch: ``[B, T]`` (or ``[T]``) at ``source_sample_rate``.
         audio_backend: preferred encode/decode backend.
         codec: legacy ``WavTokenizerCodec`` alias (wrapped automatically).
-        cfm_condition_wav: optional CFM condition at ``source_sample_rate``.
-            When set, Dream still conditions on ``wav_batch``; SenSE CFM uses this
-            waveform instead. Same shape as ``wav_batch`` (pad/crop last dim if needed).
-        valid_lengths: optional ``[B]`` unpadded sample counts. When set, right-padded
-            frames are ignored via a padding mask (varlen train / batched inference).
-            When omitted, the full ``T`` is treated as valid (fixed-length pad-to-window).
+        cfm_condition_wav: optional CFM condition. Dream still conditions on
+            ``wav_batch``. Prefer a native decoder-rate waveform (e.g. 24 kHz
+            for SenSE CFM). When omitted, CFM condition is resampled from
+            ``wav_batch`` to the decoder rate (lossy if Dream already runs below
+            that rate).
+        cfm_condition_sample_rate: sample rate of ``cfm_condition_wav``.
+            Defaults to ``source_sample_rate`` when the override is set.
+        valid_lengths: optional ``[B]`` unpadded sample counts at
+            ``source_sample_rate``. When set, right-padded frames are ignored
+            via a padding mask (varlen train / batched inference). When
+            omitted, the full ``T`` is treated as valid (fixed-length pad-to-window).
 
     Returns:
         ``(restored_batch, num_tokens)`` where ``restored_batch`` is ``[B, T_out]``
-        on CPU at the backend sample rate.
+        on CPU at the decoder sample rate.
     """
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
     tokenizer = backend.tokenizer
@@ -634,34 +649,48 @@ def restore_waveform_chunks(
             device=pred_codes.device
         ).unsqueeze(1)
         pred_codes = pred_codes.masked_fill(pad_codes, 0)
-    decode_cond = wav_for_tokens
+
+    # CFM / BigVGAN condition at the decoder rate (e.g. 24 kHz). Prefer a
+    # caller-supplied native-rate waveform over upsampling the Dream path.
     if cfm_condition_wav is not None:
+        cond_sr = int(
+            cfm_condition_sample_rate if cfm_condition_sample_rate is not None else source_sample_rate
+        )
         cond_batch = _to_mono_batch(cfm_condition_wav).to(device=wav_for_tokens.device, dtype=torch.float32)
         if cond_batch.shape[0] != wav_batch.shape[0]:
             raise ValueError(
                 f"cfm_condition_wav batch {cond_batch.shape[0]} != wav_batch {wav_batch.shape[0]}"
             )
         decode_cond = _resample_mono_batch(
-            cond_batch, source_sample_rate, backend_sr, device=torch.device(tokenizer.device)
+            cond_batch, cond_sr, output_sr, device=torch.device(tokenizer.device)
         )
-        if decode_cond.shape[-1] != wav_for_tokens.shape[-1]:
-            fitted = [
-                _fit_restored_length(decode_cond[i], wav_for_tokens.shape[-1])
-                for i in range(decode_cond.shape[0])
-            ]
-            decode_cond = torch.stack(fitted, dim=0)
+    else:
+        decode_cond = _resample_mono_batch(
+            wav_batch, source_sample_rate, output_sr, device=torch.device(tokenizer.device)
+        )
+    target_cfm_len = _scale_sample_count(
+        int(wav_batch.shape[-1]),
+        source_sample_rate=source_sample_rate,
+        target_sample_rate=output_sr,
+    )
+    if decode_cond.shape[-1] != target_cfm_len:
+        fitted = [_fit_restored_length(decode_cond[i], target_cfm_len) for i in range(decode_cond.shape[0])]
+        decode_cond = torch.stack(fitted, dim=0)
+
+    cfm_valid = None
+    if token_valid is not None:
+        cfm_valid = _scale_sample_lengths(
+            token_valid,
+            source_sample_rate=source_sample_rate,
+            target_sample_rate=output_sr,
+            max_samples=decode_cond.shape[-1],
+        )
+
     enhanced = decoder.decode_to_wav(
         pred_codes,
         condition_wav=decode_cond,
-        condition_sample_rate=backend_sr,
-        valid_lengths=None
-        if token_valid is None
-        else _scale_sample_lengths(
-            token_valid,
-            source_sample_rate=source_sample_rate,
-            target_sample_rate=backend_sr,
-            max_samples=decode_cond.shape[-1],
-        ),
+        condition_sample_rate=output_sr,
+        valid_lengths=cfm_valid,
         code_lengths=code_lengths,
     )
     if enhanced.dim() == 1:
@@ -691,6 +720,7 @@ def restore_waveform_chunk(
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
     cfm_condition_wav: torch.Tensor | None = None,
+    cfm_condition_sample_rate: int | None = None,
 ) -> tuple[torch.Tensor, int]:
     """Restore one fixed-length waveform chunk. Thin wrapper over the batched path."""
     restored_batch, num_tokens = restore_waveform_chunks(
@@ -707,6 +737,7 @@ def restore_waveform_chunk(
         cfm_condition_wav=(
             None if cfm_condition_wav is None else _to_mono_1d(cfm_condition_wav).unsqueeze(0)
         ),
+        cfm_condition_sample_rate=cfm_condition_sample_rate,
     )
     return restored_batch[0], num_tokens
 
@@ -812,6 +843,7 @@ def _restore_chunk_batch_with_oom_fallback(
     decode_strategy: str,
     winner_segments: int,
     cfm_condition_wav: torch.Tensor | None = None,
+    cfm_condition_sample_rate: int | None = None,
     valid_lengths: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, int]:
     """Try full batch restore; on CUDA OOM, split in half until singles succeed."""
@@ -828,6 +860,7 @@ def _restore_chunk_batch_with_oom_fallback(
             decode_strategy=decode_strategy,
             winner_segments=winner_segments,
             cfm_condition_wav=cfm_condition_wav,
+            cfm_condition_sample_rate=cfm_condition_sample_rate,
             valid_lengths=valid_lengths,
         )
     except torch.cuda.OutOfMemoryError:
@@ -852,6 +885,7 @@ def _restore_chunk_batch_with_oom_fallback(
             decode_strategy=decode_strategy,
             winner_segments=winner_segments,
             cfm_condition_wav=cond_left,
+            cfm_condition_sample_rate=cfm_condition_sample_rate,
             valid_lengths=len_left,
         )
         right, right_tokens = _restore_chunk_batch_with_oom_fallback(
@@ -866,6 +900,7 @@ def _restore_chunk_batch_with_oom_fallback(
             decode_strategy=decode_strategy,
             winner_segments=winner_segments,
             cfm_condition_wav=cond_right,
+            cfm_condition_sample_rate=cfm_condition_sample_rate,
             valid_lengths=len_right,
         )
         return torch.cat([left, right], dim=0), max(left_tokens, right_tokens)
@@ -888,6 +923,7 @@ def restore_waveform_chunked(
     decode_strategy: str = "legacy",
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
     cfm_condition_wav: torch.Tensor | None = None,
+    cfm_condition_sample_rate: int | None = None,
     variable_length: bool = False,
 ) -> tuple[torch.Tensor, dict]:
     """
@@ -957,13 +993,35 @@ def restore_waveform_chunked(
 
     wav_all = torch.stack(padded_chunks, dim=0)
     cond_all: torch.Tensor | None = None
+    cfm_sr = int(
+        cfm_condition_sample_rate
+        if cfm_condition_sample_rate is not None
+        else (output_sr if cfm_condition_wav is not None else source_sample_rate)
+    )
     if cfm_condition_wav is not None:
-        cond_src = _fit_restored_length(_to_mono_1d(cfm_condition_wav).to(dtype=torch.float32), total)
+        cfm_total = _scale_sample_count(
+            total, source_sample_rate=source_sample_rate, target_sample_rate=cfm_sr
+        )
+        cfm_chunk_samples = _scale_sample_count(
+            chunk_samples, source_sample_rate=source_sample_rate, target_sample_rate=cfm_sr
+        )
+        cond_src = _fit_restored_length(
+            _to_mono_1d(cfm_condition_wav).to(dtype=torch.float32), cfm_total
+        )
         padded_cond: list[torch.Tensor] = []
         for start, valid in zip(starts, valid_lengths):
-            chunk = cond_src[start : start + valid]
-            if valid < chunk_samples:
-                chunk = F.pad(chunk, (0, chunk_samples - valid))
+            c_start = _scale_sample_count(
+                start, source_sample_rate=source_sample_rate, target_sample_rate=cfm_sr
+            )
+            c_valid = _scale_sample_count(
+                valid, source_sample_rate=source_sample_rate, target_sample_rate=cfm_sr
+            )
+            c_start = min(c_start, max(0, int(cond_src.numel()) - 1))
+            chunk = cond_src[c_start : c_start + c_valid]
+            if int(chunk.numel()) < cfm_chunk_samples:
+                chunk = F.pad(chunk, (0, cfm_chunk_samples - int(chunk.numel())))
+            elif int(chunk.numel()) > cfm_chunk_samples:
+                chunk = chunk[:cfm_chunk_samples]
             padded_cond.append(chunk)
         cond_all = torch.stack(padded_cond, dim=0)
     restored_all = torch.empty(0)
@@ -991,6 +1049,7 @@ def restore_waveform_chunked(
             decode_strategy=strategy,
             winner_segments=winner_segments,
             cfm_condition_wav=cond_batch,
+            cfm_condition_sample_rate=None if cond_batch is None else cfm_sr,
             valid_lengths=batch_valid,
         )
         if restored_all.numel() == 0:
@@ -1060,16 +1119,25 @@ def restore_waveforms_varlen(
         raise ValueError("restore_waveforms_varlen requires at least one waveform")
     strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
+    output_sr = int(backend.decoder.sample_rate)
     wav_batch, lengths = _pad_mono_waveforms([_to_mono_1d(w).to(dtype=torch.float32) for w in wavs])
     cfm_batch = None
+    cfm_sr = output_sr
     if cfm_wavs is not None:
         if len(cfm_wavs) != len(wavs):
             raise ValueError(f"cfm_wavs has {len(cfm_wavs)} items, expected {len(wavs)}")
-        aligned = [
-            _fit_restored_length(_to_mono_1d(cfm_wavs[i]).to(dtype=torch.float32), int(lengths[i]))
-            for i in range(len(wavs))
-        ]
-        cfm_batch, _ = _pad_mono_waveforms(aligned, max_samples=int(wav_batch.shape[-1]))
+        # Prefer decoder-rate CFM conditions (time-aligned to Dream lengths).
+        aligned = []
+        for i in range(len(wavs)):
+            target = _scale_sample_count(
+                int(lengths[i]),
+                source_sample_rate=source_sample_rate,
+                target_sample_rate=cfm_sr,
+            )
+            aligned.append(
+                _fit_restored_length(_to_mono_1d(cfm_wavs[i]).to(dtype=torch.float32), target)
+            )
+        cfm_batch, _ = _pad_mono_waveforms(aligned)
 
     restored, num_tokens = _restore_chunk_batch_with_oom_fallback(
         wav_batch,
@@ -1083,6 +1151,7 @@ def restore_waveforms_varlen(
         decode_strategy=strategy,
         winner_segments=winner_segments,
         cfm_condition_wav=cfm_batch,
+        cfm_condition_sample_rate=None if cfm_batch is None else cfm_sr,
         valid_lengths=lengths,
     )
     backend_sr = int(backend.decoder.sample_rate)
@@ -1159,8 +1228,11 @@ def enhance_one_file(
 
     Prefer ``audio_backend=...``; ``codec=`` remains for WavTokenizer legacy callers.
     Use ``decode_strategy="winner"`` to try main's late_slow + entropy + seg25 policy.
-    ``cfm_condition_path`` is an optional SenSE CFM condition (oracle-clean upper bound);
-    Dream still conditions on the degraded file.
+    SenSE CFM always receives a condition at the decoder sample rate (typically
+    24 kHz), resampled from the original file rate so a 16 kHz Dream path does
+    not force a lossy 24k→16k→24k round-trip. ``cfm_condition_path`` optionally
+    swaps in an oracle-clean (or other) CFM condition at that same decoder rate;
+    Dream still conditions on the degraded file at ``source_sample_rate``.
     """
     if model is None:
         raise ValueError("enhance_one_file requires model=...")
@@ -1168,17 +1240,23 @@ def enhance_one_file(
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
     model.eval()
 
-    wav_source, in_sr = load_audio(degraded_path)
-    wav_source = convert_channels(wav_source, 1)
-    wav_source = _resample_waveform(wav_source, in_sr, source_sample_rate)
+    wav_native, in_sr = load_audio(degraded_path)
+    wav_native = convert_channels(wav_native, 1)
+    wav_native = _to_mono_1d(wav_native).cpu()
+    wav_source = _resample_waveform(wav_native, in_sr, source_sample_rate)
     wav_source = _to_mono_1d(wav_source).cpu()
 
-    cfm_wav = None
+    decoder_sr = int(backend.decoder.sample_rate)
     if cfm_condition_path:
         cond_src, cond_sr = load_audio(cfm_condition_path)
         cond_src = convert_channels(cond_src, 1)
-        cond_src = _resample_waveform(cond_src, cond_sr, source_sample_rate)
+        cond_src = _resample_waveform(cond_src, cond_sr, decoder_sr)
         cfm_wav = _to_mono_1d(cond_src).cpu()
+    else:
+        # Keep CFM at the decoder native rate (typically 24 kHz), not the Dream
+        # source rate. Resample from the original file rate to avoid a lossy
+        # 24k→16k→24k round-trip when Dream runs at 16 kHz.
+        cfm_wav = _to_mono_1d(_resample_waveform(wav_native, in_sr, decoder_sr)).cpu()
 
     native_varlen = uses_native_varlen_restore(
         int(wav_source.numel()),
@@ -1192,7 +1270,7 @@ def enhance_one_file(
             audio_backend=backend,
             model=model,
             source_sample_rate=source_sample_rate,
-            cfm_wavs=None if cfm_wav is None else [cfm_wav],
+            cfm_wavs=[cfm_wav],
             steps=steps,
             temperature=temperature,
             prompt=prompt,
@@ -1216,6 +1294,7 @@ def enhance_one_file(
             decode_strategy=strategy,
             winner_segments=winner_segments,
             cfm_condition_wav=cfm_wav,
+            cfm_condition_sample_rate=decoder_sr,
             variable_length=variable_length,
         )
         restore_mode = "variable_length_chunked" if variable_length else "fixed_length"

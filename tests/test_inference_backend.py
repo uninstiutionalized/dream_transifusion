@@ -214,7 +214,42 @@ def test_chunked_s3_16k_input_stitches_24k_decoder_output():
     assert out.shape == (48000,)
     assert info["output_sample_rate"] == 24000
     assert decoder.calls
-    assert all(call["sr"] == 16000 for call in decoder.calls)
+    # Dream path is 16 kHz; CFM condition is upsampled to the 24 kHz decoder rate.
+    assert all(call["sr"] == 24000 for call in decoder.calls)
+    assert all(call["condition"][1] == 24000 for call in decoder.calls)
+
+
+def test_chunked_s3_16k_uses_native_24k_cfm_condition():
+    """CFM should see a caller-supplied 24 kHz condition, not a 16k→24k upsample of Dream."""
+    tokenizer = _StubS3Tokenizer16()
+    decoder = _StubSenseDecoder24()
+    backend = AudioBackend(
+        name="s3_sense",
+        tokenizer=tokenizer,
+        decoder=decoder,
+        codebook_size=4096,
+        token_rate=50.0,
+        legacy_codec=tokenizer,
+    )
+    dream = torch.zeros(32000)
+    # Distinct marker energy only on the native 24 kHz condition.
+    cfm = torch.full((48000,), 2.0)
+    restore_waveform_chunked(
+        dream,
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=16000,
+        chunk_seconds=1.0,
+        overlap_seconds=0.0,
+        chunk_batch_size=1,
+        steps=1,
+        cfm_condition_wav=cfm,
+        cfm_condition_sample_rate=24000,
+    )
+    assert decoder.calls
+    assert all(call["sr"] == 24000 for call in decoder.calls)
+    assert all(call["condition"][1] == 24000 for call in decoder.calls)
+    assert all(call["condition_sum"] == 48000.0 for call in decoder.calls)
 
 
 def test_restore_wavtokenizer_path_ignores_condition():
