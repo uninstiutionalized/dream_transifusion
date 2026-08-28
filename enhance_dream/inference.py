@@ -17,8 +17,8 @@ import torch.nn.functional as F
 import torchaudio
 import soundfile as sf
 
-DecodeStrategy = Literal["legacy", "winner"]
-DECODE_STRATEGIES: tuple[str, ...] = ("legacy", "winner")
+DecodeStrategy = Literal["legacy", "winner", "reconsider"]
+DECODE_STRATEGIES: tuple[str, ...] = ("legacy", "winner", "reconsider")
 DEFAULT_WINNER_SEGMENTS = 9
 
 from enhance_dream.audio_backend import (
@@ -313,6 +313,15 @@ def _winner_step_commits(num_tokens: int, steps: int, step_idx: int) -> int:
     )
 
 
+def _reconsider_visible_count(num_tokens: int, steps: int, step_idx: int) -> int:
+    """Cumulative visible-token budget for the reconsider S-curve schedule."""
+    if num_tokens <= 0:
+        return 0
+    progress = min(1.0, max(0.0, (step_idx + 1) / max(int(steps), 1)))
+    visible_ratio = math.sin(0.5 * math.pi * progress) ** 2
+    return min(num_tokens, max(1, round(num_tokens * visible_ratio)))
+
+
 def _entropy_confidence(probs_masked: torch.Tensor, vocab_size: int) -> torch.Tensor:
     """Higher is better: ``1 - H / log(V)``, matching main's winner search."""
     log_v = math.log(float(max(int(vocab_size), 2)))
@@ -383,6 +392,9 @@ def restore_codes(
       - ``winner``: main-branch winner — late_slow schedule + entropy score +
         seg25 spatial spreading (no correction). Always greedy (argmax);
         ``temperature`` is ignored.
+      - ``reconsider``: S-curve visible budget + entropy score + global reversible
+        remasking. Previously visible low-confidence tokens may be displaced by
+        stronger new candidates. Always greedy; ``temperature`` is ignored.
     """
     strategy = normalize_decode_strategy(decode_strategy)
     if winner_segments <= 0:
@@ -413,6 +425,12 @@ def restore_codes(
     suffix = None
     cond_offset = None
     committed_counts = [0] * batch_size
+    candidate_tokens = target.clone() if strategy == "reconsider" else None
+    confidence_cache = (
+        torch.full((batch_size, L), -torch.inf, dtype=torch.float32, device=model.device)
+        if strategy == "reconsider"
+        else None
+    )
     pack_kwargs = {
         "code_lengths": code_lengths,
         "condition_mask": condition_mask,
@@ -437,7 +455,7 @@ def restore_codes(
         audio_logits = _align_logits(model, audio_logits)[:, offset : offset + L, :]
         vocab_size = int(audio_logits.shape[-1])
 
-        if strategy == "winner" or temperature is None or temperature <= 0:
+        if strategy in {"winner", "reconsider"} or temperature is None or temperature <= 0:
             probs = torch.softmax(audio_logits.float(), dim=-1)
             pred_codes = probs.argmax(dim=-1)
         else:
@@ -475,6 +493,25 @@ def restore_codes(
                 chosen = torch.tensor(chosen_list, dtype=torch.long, device=target.device)
                 target[batch_index, chosen] = pred_lm_ids[batch_index, chosen]
                 committed_counts[batch_index] += int(chosen.numel())
+            elif strategy == "reconsider":
+                if candidate_tokens is None or confidence_cache is None:
+                    raise RuntimeError("reconsider state was not initialized")
+                scores = _entropy_confidence(probs[batch_index, masked_indices], vocab_size)
+                candidate_tokens[batch_index, masked_indices] = pred_lm_ids[
+                    batch_index, masked_indices
+                ]
+                confidence_cache[batch_index, masked_indices] = scores
+
+                visible_count = _reconsider_visible_count(row_L, steps, step_idx)
+                chosen = torch.topk(
+                    confidence_cache[batch_index, :row_L],
+                    k=visible_count,
+                ).indices
+                # The visible budget grows monotonically, but membership is
+                # reversible: a stale low-confidence token can be masked again
+                # when a stronger newly predicted candidate displaces it.
+                target[batch_index, :row_L] = model.mask_token_id
+                target[batch_index, chosen] = candidate_tokens[batch_index, chosen]
             else:
                 previous_total = int(row_L * step_idx / steps)
                 next_total = int(row_L * (step_idx + 1) / steps)
@@ -1227,7 +1264,8 @@ def enhance_one_file(
     last window may be shorter than the cap and keeps the configured overlap.
 
     Prefer ``audio_backend=...``; ``codec=`` remains for WavTokenizer legacy callers.
-    Use ``decode_strategy="winner"`` to try main's late_slow + entropy + seg25 policy.
+    Use ``decode_strategy="winner"`` for late_slow + entropy + seg25, or
+    ``decode_strategy="reconsider"`` for S-curve reversible global remasking.
     SenSE CFM always receives a condition at the decoder sample rate (typically
     24 kHz), resampled from the original file rate so a 16 kHz Dream path does
     not force a lossy 24k→16k→24k round-trip. ``cfm_condition_path`` optionally

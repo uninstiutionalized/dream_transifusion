@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dump Dream-GSR predicted S3 tokens (no SenSE CFM / waveform decode).
 
-Mirrors ``scripts/infer_batch.py`` restore settings (winner / varlen cap / overlap)
+Mirrors ``scripts/infer_batch.py`` restore settings (decode strategy / varlen cap / overlap)
 but stops after ``restore_codes`` and writes per-utterance ``.npy`` token sequences.
 """
 

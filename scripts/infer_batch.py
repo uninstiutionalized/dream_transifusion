@@ -27,6 +27,13 @@ Example (try main-branch winner decode strategy):
     --output-dir outputs/blind_noisy_winner \\
     --decode-strategy winner --limit 2 --device cuda:0
 
+Example (S-curve reversible global remasking):
+  python scripts/infer_batch.py \\
+    --run-dir runs/train_en+mls_lora_24k \\
+    --input-dir /path/to/blind_noisy \\
+    --output-dir outputs/blind_noisy_reconsider \\
+    --decode-strategy reconsider --limit 2 --device cuda:0
+
 Example (small GPUs, e.g. 2x RTX 2080 Ti 11GB — shard the ~14GB Dream base
 across all visible GPUs, fully on GPU, no CPU offload):
   CUDA_VISIBLE_DEVICES=1,3 python scripts/infer_batch.py \\
@@ -170,14 +177,15 @@ def _parse_args() -> argparse.Namespace:
         choices=DECODE_STRATEGIES,
         help=(
             "Masked-token commit policy. 'legacy' = linear schedule + max-prob "
-            "(default). 'winner' = main-branch late_slow + entropy + seg25."
+            "(default); 'winner' = late_slow + entropy + seg25; 'reconsider' = "
+            "S-curve + entropy + reversible global remasking."
         ),
     )
     parser.add_argument(
         "--winner-segments",
         type=int,
         default=DEFAULT_WINNER_SEGMENTS,
-        help="Segment count for winner seg25 spatial spreading (ignored for legacy).",
+        help="Segment count for winner seg25 spatial spreading (ignored by other strategies).",
     )
     parser.add_argument("--prompt", default=DEFAULT_PROMPT, help="Text restoration instruction.")
     parser.add_argument(

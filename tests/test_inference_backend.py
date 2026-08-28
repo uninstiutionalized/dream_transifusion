@@ -24,6 +24,7 @@ from enhance_dream.inference import (
     _varlen_chunk_starts,
     _entropy_confidence,
     _late_slow_ratio,
+    _reconsider_visible_count,
     _select_winner_positions,
     _winner_step_commits,
 )
@@ -501,6 +502,7 @@ def test_infer_batch_compat_guard_helper():
 def test_normalize_decode_strategy():
     assert normalize_decode_strategy("legacy") == "legacy"
     assert normalize_decode_strategy("WINNER") == "winner"
+    assert normalize_decode_strategy("ReConsider") == "reconsider"
     with pytest.raises(ValueError, match="Unknown decode_strategy"):
         normalize_decode_strategy("beam")
 
@@ -516,6 +518,14 @@ def test_winner_late_slow_commits_more_early_than_late():
     late = sum(_winner_step_commits(L, steps, i) for i in range(24, 32))
     assert early > late
     assert sum(_winner_step_commits(L, steps, i) for i in range(steps)) == L
+
+
+def test_reconsider_s_curve_visible_budget_is_monotonic_and_complete():
+    assert [_reconsider_visible_count(100, 4, i) for i in range(4)] == [15, 50, 85, 100]
+    counts = [_reconsider_visible_count(225, 32, i) for i in range(32)]
+    assert counts == sorted(counts)
+    assert counts[0] >= 1
+    assert counts[-1] == 225
 
 
 def test_winner_seg25_spreads_across_segments():
@@ -568,15 +578,61 @@ class _VaryingLogitsModel(_StubModel):
         return logits, None
 
 
-def test_restore_codes_winner_and_legacy_both_fill():
+class _ReconsideringLogitsModel(_StubModel):
+    """Later high-confidence proposals can displace an early visible token."""
+
+    def __init__(self):
+        self.forward_calls = 0
+
+    def forward_audio_logits(self, inputs_embeds, attention_mask, position_ids):
+        del attention_mask, position_ids
+        self.forward_calls += 1
+        b, t, _ = inputs_embeds.shape
+        logits = torch.zeros(b, t, 8)
+
+        if self.forward_calls == 1:
+            # The first visible budget is one token, so position 0 wins.
+            codes = (1, 2, 3, 4)
+            strengths = (4.0, 3.0, 2.0, 1.0)
+        elif self.forward_calls == 2:
+            # The three newly predicted positions now outrank cached position 0,
+            # forcing position 0 back to MASK under reconsider's global top-k.
+            codes = (1, 2, 3, 4)
+            strengths = (1.0, 12.0, 11.0, 10.0)
+        else:
+            # Once reconsidered, position 0 receives a different prediction.
+            codes = (7, 2, 3, 4)
+            strengths = (12.0, 11.0, 10.0, 9.0)
+
+        for pos, (code, strength) in enumerate(zip(codes, strengths)):
+            logits[:, pos, code] = strength
+        return logits, None
+
+
+def test_restore_codes_all_strategies_fill():
     model = _VaryingLogitsModel()
     cond = torch.zeros(1, 4, 8)
     legacy = restore_codes(model, cond, 4, steps=4, decode_strategy="legacy")
     winner = restore_codes(model, cond, 4, steps=4, decode_strategy="winner", winner_segments=2)
+    reconsider = restore_codes(model, cond, 4, steps=4, decode_strategy="reconsider")
     assert legacy.shape == (1, 4)
     assert winner.shape == (1, 4)
+    assert reconsider.shape == (1, 4)
     assert not (legacy == model.mask_token_id).any()
     assert not (winner == model.mask_token_id).any()
+    assert not (reconsider == model.mask_token_id).any()
+
+
+def test_reconsider_can_replace_a_previously_visible_token():
+    cond = torch.zeros(1, 4, 8)
+    legacy = restore_codes(
+        _ReconsideringLogitsModel(), cond, 4, steps=3, decode_strategy="legacy"
+    )
+    reconsider = restore_codes(
+        _ReconsideringLogitsModel(), cond, 4, steps=3, decode_strategy="reconsider"
+    )
+    assert int(legacy[0, 0]) == 1
+    assert int(reconsider[0, 0]) == 7
 
 
 def test_restore_waveform_chunks_accepts_winner_strategy():
