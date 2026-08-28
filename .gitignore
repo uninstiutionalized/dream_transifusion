@@ -53,3 +53,4 @@ evaluation/UTMOS_CACHE/
 evaluation/espnet
 docker/nltk_data*
 docker/*whl
+demos/
