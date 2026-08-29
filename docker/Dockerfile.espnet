@@ -34,6 +34,11 @@ RUN python -m pip install \
         --index-url ${PYTORCH_INDEX} \
         torchaudio==2.2.1+cu121
 
+COPY ./flash_attn-2.7.4.post1+cu12torch2.2cxx11abiFALSE-cp310-cp310-linux_x86_64.whl \
+    /tmp/flash_attn-2.7.4.post1+cu12torch2.2cxx11abiFALSE-cp310-cp310-linux_x86_64.whl
+RUN python -m pip install \
+        /tmp/flash_attn-2.7.4.post1+cu12torch2.2cxx11abiFALSE-cp310-cp310-linux_x86_64.whl
+
 # RUN python -m pip install nltk -i https://pypi.tuna.tsinghua.edu.cn/simple
 
 COPY requirements.urgent2026.txt /tmp/requirements.urgent2026.txt
@@ -54,6 +59,7 @@ import torch
 import torchaudio
 import transformers
 import Levenshtein
+import flash_attn
 import espnet
 import espnet_model_zoo
 
@@ -64,6 +70,7 @@ assert torch.__version__.startswith("2.2.1")
 assert torchaudio.__version__.startswith("2.2.1")
 assert transformers.__version__ == "4.41.0"
 assert numpy.__version__ == "1.23.5"
+assert flash_attn.__version__.startswith("2.7.4")
 
 TextCleaner("whisper_basic")
 
@@ -73,6 +80,7 @@ print("torchaudio:", torchaudio.__version__)
 print("ESPnet:", espnet.__version__)
 print("transformers:", transformers.__version__)
 print("NumPy:", numpy.__version__)
+print("flash_attn:", flash_attn.__version__)
 print("URGENT 2026 evaluation dependencies are ready")
 PY
 
