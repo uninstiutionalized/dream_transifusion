@@ -121,7 +121,16 @@ def bucket_sampling_weights(
     per_source_buckets: Sequence[Sequence[Sequence[int]]],
     source_weights: Sequence[float],
 ) -> list[float]:
-    """Weight each bucket by sum_i source_weight_i * count_i[bucket]."""
+    """Return bucket masses while preserving the configured source mixture.
+
+    For source ``i``, ``count_i[bucket] / total_count_i`` is the conditional
+    probability of that bucket given the source.  Therefore
+
+        P(bucket) = sum_i P(source_i) * P(bucket | source_i)
+
+    Normalizing counts per source is essential: using raw counts here would
+    implicitly upweight sources that contain more utterances.
+    """
     if not per_source_buckets:
         raise ValueError("per_source_buckets must be non-empty")
     num_buckets = len(per_source_buckets[0])
@@ -129,8 +138,11 @@ def bucket_sampling_weights(
     for source_buckets, weight in zip(per_source_buckets, source_weights):
         if len(source_buckets) != num_buckets:
             raise ValueError("All sources must have the same number of buckets")
+        source_total = sum(len(indices) for indices in source_buckets)
+        if source_total <= 0:
+            continue
         for bucket_id, indices in enumerate(source_buckets):
-            weights[bucket_id] += float(weight) * float(len(indices))
+            weights[bucket_id] += float(weight) * float(len(indices)) / float(source_total)
     if sum(weights) <= 0:
         raise RuntimeError("All length buckets are empty")
     return weights

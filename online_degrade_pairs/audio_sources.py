@@ -450,8 +450,11 @@ class HeterogeneousCleanDataset(Dataset):
             count = len(source_buckets[bucket_id])
             if count <= 0:
                 continue
+            source_total = sum(len(indices) for indices in source_buckets)
+            if source_total <= 0:
+                continue
             eligible.append(source_index)
-            weights.append(self.weights[source_index] * count)
+            weights.append(self.weights[source_index] * count / source_total)
         if not eligible:
             raise RuntimeError(f"Length bucket {bucket_id} is empty across all sources")
         return random.choices(eligible, weights=weights, k=1)[0]

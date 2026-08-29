@@ -13,6 +13,7 @@ from online_degrade_pairs.filelist_manifest import build_manifest_from_files, sa
 from online_degrade_pairs.length_buckets import (
     LengthBucketBatchSampler,
     assign_bucket,
+    bucket_sampling_weights,
     build_filelist_bucket_indices,
     normalize_bucket_boundaries,
 )
@@ -40,6 +41,44 @@ def test_bucket_batch_sampler_emits_homogeneous_batches():
         assert len(batch) == 4
         assert len(set(batch)) == 1
         assert batch[0] in {0, 1, 3}
+
+
+def test_bucket_sampling_preserves_configured_source_weights(monkeypatch):
+    # Source A has 2 items split equally between buckets; source B has 8 items
+    # all in bucket 1. Their configured marginal probabilities are 75% / 25%.
+    per_source_buckets = [
+        [[0], [1]],
+        [[], list(range(8))],
+    ]
+    source_weights = [0.75, 0.25]
+
+    bucket_weights = bucket_sampling_weights(per_source_buckets, source_weights)
+    assert bucket_weights == [0.375, 0.625]
+
+    dataset = HeterogeneousCleanDataset.__new__(HeterogeneousCleanDataset)
+    dataset.per_source_buckets = per_source_buckets
+    dataset.weights = source_weights
+
+    captured: dict[str, list[float] | list[int]] = {}
+
+    def fake_choices(population, weights, k):
+        captured["population"] = population
+        captured["weights"] = weights
+        return [population[0]]
+
+    monkeypatch.setattr("online_degrade_pairs.audio_sources.random.choices", fake_choices)
+    dataset._sample_source_index_in_bucket(1)
+
+    # In bucket 1 the unnormalized source masses are:
+    # A: 0.75 * 1/2 = 0.375, B: 0.25 * 8/8 = 0.25.
+    assert captured["population"] == [0, 1]
+    assert captured["weights"] == [0.375, 0.25]
+
+    # Marginalizing over buckets recovers the configured source probabilities.
+    source_a_marginal = bucket_weights[0] + bucket_weights[1] * (0.375 / 0.625)
+    source_b_marginal = bucket_weights[1] * (0.25 / 0.625)
+    assert source_a_marginal == 0.75
+    assert source_b_marginal == 0.25
 
 
 def test_heterogeneous_dataset_respects_length_buckets(tmp_path: Path):
