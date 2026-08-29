@@ -30,13 +30,37 @@ def _ort_providers():
     return ["CPUExecutionProvider"]
 
 
+def _ort_session_options() -> ort.SessionOptions:
+    """Keep ORT CPU threadpools tiny.
+
+    Default ORT/OpenMP sizing follows ``os.cpu_count()`` (often 128 here). With
+    one process per GPU that explodes into thousands of host threads and stalls
+    multi-GPU sweeps via context-switch storms. GPU EP does the heavy work.
+    """
+
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = int(os.environ.get("DNSMOS_ORT_INTRA_THREADS", "1"))
+    opts.inter_op_num_threads = int(os.environ.get("DNSMOS_ORT_INTER_THREADS", "1"))
+    return opts
+
+
 class ComputeScore:
     def __init__(self, primary_model_path, p808_model_path) -> None:
         providers = _ort_providers()
-        self.onnx_sess = ort.InferenceSession(primary_model_path, providers=providers)
-        self.p808_onnx_sess = ort.InferenceSession(p808_model_path, providers=providers)
+        sess_options = _ort_session_options()
+        self.onnx_sess = ort.InferenceSession(
+            primary_model_path, sess_options=sess_options, providers=providers
+        )
+        self.p808_onnx_sess = ort.InferenceSession(
+            p808_model_path, sess_options=sess_options, providers=providers
+        )
         self._infer_lock = threading.Lock()
-        print("DNSMOS ONNX providers:", self.onnx_sess.get_providers())
+        print(
+            "DNSMOS ONNX providers:",
+            self.onnx_sess.get_providers(),
+            f"intra={sess_options.intra_op_num_threads}",
+            f"inter={sess_options.inter_op_num_threads}",
+        )
         
     def audio_melspec(self, audio, n_mels=120, frame_size=320, hop_length=160, sr=16000, to_db=True):
         mel_spec = librosa.feature.melspectrogram(y=audio, sr=sr, n_fft=frame_size+1, hop_length=hop_length, n_mels=n_mels)
