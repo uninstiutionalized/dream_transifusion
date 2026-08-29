@@ -13,6 +13,7 @@ safetensors>=0.4
 sentencepiece>=0.1.99
 protobuf>=3.20
 peft==0.10
+openai-whisper
 
 # WavTokenizer runtime dependencies.
 numpy>=1.23,<2

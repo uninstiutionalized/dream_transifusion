@@ -197,10 +197,27 @@ def _build_parser() -> argparse.ArgumentParser:
     model.add_argument("--wavlm-sample-rate", type=int, default=16000)
     model.add_argument("--wavlm-layer-weighting", action=argparse.BooleanOptionalAction, default=False)
     model.add_argument("--wavlm-layer-weighting-init", choices=("uniform", "last"), default="uniform")
-    model.add_argument("--condition-mode", choices=("mel", "wavlm", "mel_wavlm"), default="mel_wavlm")
-    model.add_argument("--semantic-backbone", choices=("wavlm", "spear", "none"), default="wavlm")
+    model.add_argument(
+        "--whisper-path",
+        default=None,
+        help="Local OpenAI Whisper large-v3 .pt checkpoint; never downloaded implicitly.",
+    )
+    model.add_argument("--whisper-sample-rate", type=int, default=16000)
+    model.add_argument("--whisper-layer-weighting", action=argparse.BooleanOptionalAction, default=False)
+    model.add_argument("--whisper-layer-weighting-init", choices=("uniform", "last"), default="uniform")
+    model.add_argument(
+        "--condition-mode",
+        choices=("mel", "wavlm", "mel_wavlm", "semantic", "mel_semantic"),
+        default="mel_wavlm",
+    )
+    model.add_argument("--semantic-backbone", choices=("wavlm", "whisper", "spear", "none"), default="wavlm")
     model.add_argument("--fusion-mode", choices=("gated_mlp", "concat_mlp", "sum", "transformer"), default="gated_mlp")
-    model.add_argument("--condition-time-mode", choices=("target", "fixed_rate", "wavlm_native"), default="target", help="Condition prefix timeline: target keeps WavTokenizer length, fixed_rate uses --condition-rate-hz, wavlm_native keeps WavLM's native frame count and aligns Mel to it.")
+    model.add_argument(
+        "--condition-time-mode",
+        choices=("target", "fixed_rate", "wavlm_native", "semantic_native"),
+        default="target",
+        help="Condition prefix timeline: target follows target-token length, fixed_rate uses --condition-rate-hz, and *_native keeps the semantic encoder's native frame count.",
+    )
     model.add_argument("--condition-rate-hz", type=float, default=50.0)
     model.add_argument("--fusion-hidden-size", type=int, default=1024)
     model.add_argument("--fusion-num-layers", type=int, default=2)
@@ -563,7 +580,7 @@ def trainable_dtype_summary(model: torch.nn.Module) -> dict[str, int]:
 
 
 def wavlm_layer_weight_metrics(model: torch.nn.Module) -> dict[str, float]:
-    """Return interpretable diagnostics for an enabled frozen-WavLM layer mix."""
+    """Return diagnostics for an enabled frozen semantic-backbone layer mix."""
     while hasattr(model, "module"):
         model = model.module
     model = getattr(model, "_orig_mod", model)
@@ -572,16 +589,18 @@ def wavlm_layer_weight_metrics(model: torch.nn.Module) -> dict[str, float]:
     layer_mix = getattr(semantic_encoder, "layer_mix", None)
     if layer_mix is None:
         return {}
+    backbone = str(getattr(condition_encoder, "semantic_backbone", "wavlm"))
+    prefix = f"condition/{backbone}_layer_weight"
     with torch.no_grad():
         weights = layer_mix.normalized_weights().detach().float().cpu()
         entropy = -(weights * weights.clamp_min(1e-12).log()).sum()
     metrics = {
-        "condition/wavlm_layer_weight_entropy": float(entropy),
-        "condition/wavlm_layer_weight_max": float(weights.max()),
-        "condition/wavlm_layer_weight_argmax": float(weights.argmax() + 1),
+        f"{prefix}_entropy": float(entropy),
+        f"{prefix}_max": float(weights.max()),
+        f"{prefix}_argmax": float(weights.argmax() + 1),
     }
     metrics.update({
-        f"condition/wavlm_layer_weight_{index + 1:02d}": float(weight)
+        f"{prefix}_{index + 1:02d}": float(weight)
         for index, weight in enumerate(weights)
     })
     return metrics
@@ -609,6 +628,9 @@ def build_enhancer(args: argparse.Namespace, device_map=None) -> torch.nn.Module
         wavlm_path=args.wavlm_path, wavlm_sample_rate=args.wavlm_sample_rate,
         wavlm_layer_weighting=args.wavlm_layer_weighting,
         wavlm_layer_weighting_init=args.wavlm_layer_weighting_init,
+        whisper_path=args.whisper_path, whisper_sample_rate=args.whisper_sample_rate,
+        whisper_layer_weighting=args.whisper_layer_weighting,
+        whisper_layer_weighting_init=args.whisper_layer_weighting_init,
         audio_codebook_size=args.audio_codebook_size, condition_mode=args.condition_mode,
         semantic_backbone=args.semantic_backbone, fusion_mode=args.fusion_mode,
         condition_time_mode=args.condition_time_mode, condition_rate_hz=args.condition_rate_hz,
@@ -738,6 +760,10 @@ def build_run_metadata(
             "wavlm_path": args.wavlm_path,
             "wavlm_layer_weighting": args.wavlm_layer_weighting,
             "wavlm_layer_weighting_init": args.wavlm_layer_weighting_init,
+            "whisper_path": args.whisper_path,
+            "whisper_sample_rate": args.whisper_sample_rate,
+            "whisper_layer_weighting": args.whisper_layer_weighting,
+            "whisper_layer_weighting_init": args.whisper_layer_weighting_init,
             "audio_backend": getattr(args, "audio_backend", "wavtokenizer"),
             "audio_token_rate": getattr(args, "audio_token_rate", None),
             "audio_codebook_size": args.audio_codebook_size,
@@ -1527,10 +1553,14 @@ def main() -> None:
         write_run_config(output_dir, args)
     stage.log(f"audio backend ready | {audio_backend.metadata()}")
 
-    stage.log(f"loading Dream/WavLM model | dream={args.dream_path} wavlm={args.wavlm_path}")
+    semantic_path = args.whisper_path if args.semantic_backbone == "whisper" else args.wavlm_path
+    stage.log(
+        f"loading Dream/semantic model | dream={args.dream_path} "
+        f"backbone={args.semantic_backbone} semantic={semantic_path}"
+    )
     set_seed(args.seed)
     model = build_enhancer(args).to(device)
-    stage.log("Dream/WavLM model loaded and moved to device")
+    stage.log("Dream/semantic model loaded and moved to device")
 
     if args.gradient_checkpointing and hasattr(model.model, "gradient_checkpointing_enable"):
         model.model.gradient_checkpointing_enable()

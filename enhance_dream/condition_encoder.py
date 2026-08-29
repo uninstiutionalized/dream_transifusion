@@ -131,6 +131,24 @@ def _load_huggingface_wavlm(wavlm_path: str):
     return WavLMModel.from_pretrained(wavlm_path)
 
 
+def _load_openai_whisper_encoder(whisper_path: str):
+    """Load a local OpenAI Whisper checkpoint without triggering a download."""
+    path = Path(whisper_path).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Whisper checkpoint does not exist: {path}. "
+            "Provide a local OpenAI Whisper large-v3.pt via --whisper-path."
+        )
+    try:
+        import whisper
+    except ImportError as exc:
+        raise RuntimeError(
+            "Whisper semantic encoding requires the 'openai-whisper' package."
+        ) from exc
+    model = whisper.load_model(name=str(path), device="cpu")
+    return model.encoder, whisper.log_mel_spectrogram
+
+
 class ScalarLayerMix(nn.Module):
     """Learn a normalized scalar mixture over frozen encoder layers."""
 
@@ -156,7 +174,7 @@ class ScalarLayerMix(nn.Module):
             )
         reference = hidden_states[0]
         if any(state.shape != reference.shape for state in hidden_states):
-            raise ValueError("WavLM hidden-state shapes do not match")
+            raise ValueError("Semantic encoder hidden-state shapes do not match")
         weights = self.normalized_weights()
         mixed = torch.zeros_like(reference)
         for weight, state in zip(weights, hidden_states):
@@ -214,6 +232,11 @@ class WavLMSemanticEncoder(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(d_model, hidden_size),
         )
+
+    def freeze_backbone(self) -> None:
+        for param in self.wavlm.parameters():
+            param.requires_grad_(False)
+        self.wavlm.eval()
 
     def _extract_features(self, audio: torch.Tensor) -> torch.Tensor | list[torch.Tensor]:
         if self._backend == "microsoft_pt":
@@ -276,6 +299,100 @@ class WavLMSemanticEncoder(nn.Module):
         return torch.nan_to_num(self.projector(features), nan=0.0, posinf=1.0, neginf=-1.0)
 
 
+class WhisperSemanticEncoder(nn.Module):
+    """Frozen OpenAI Whisper encoder with variable-length audio support.
+
+    Only a local OpenAI Whisper ``.pt`` checkpoint is accepted so model
+    construction never downloads weights implicitly.
+    """
+
+    def __init__(
+        self,
+        hidden_size: int,
+        whisper_path: str,
+        whisper_sample_rate: int = 16000,
+        d_model: int | None = None,
+        dropout: float = 0.0,
+        layer_weighting: bool = False,
+        layer_weighting_init: str = "uniform",
+    ) -> None:
+        super().__init__()
+        self.whisper_sample_rate = whisper_sample_rate
+        self.whisper, self._log_mel_spectrogram = _load_openai_whisper_encoder(whisper_path)
+        whisper_hidden_size = int(self.whisper.conv1.out_channels)
+        self.n_mels = int(self.whisper.conv1.in_channels)
+        num_hidden_layers = len(self.whisper.blocks)
+        self.freeze_backbone()
+        self.layer_mix = (
+            ScalarLayerMix(num_hidden_layers, init=layer_weighting_init)
+            if layer_weighting
+            else None
+        )
+
+        d_model = d_model or hidden_size
+        self.projector = nn.Sequential(
+            nn.LayerNorm(whisper_hidden_size),
+            nn.Linear(whisper_hidden_size, d_model),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(d_model, hidden_size),
+        )
+
+    def freeze_backbone(self) -> None:
+        for param in self.whisper.parameters():
+            param.requires_grad_(False)
+        self.whisper.eval()
+
+    def _extract_features(self, mel: torch.Tensor) -> torch.Tensor | list[torch.Tensor]:
+        x = F.gelu(self.whisper.conv1(mel))
+        x = F.gelu(self.whisper.conv2(x))
+        x = x.permute(0, 2, 1)
+        max_positions = int(self.whisper.positional_embedding.shape[0])
+        if x.shape[1] > max_positions:
+            raise ValueError(
+                f"Whisper input produces {x.shape[1]} frames, exceeding its "
+                f"{max_positions}-frame positional context"
+            )
+        x = (x + self.whisper.positional_embedding[: x.shape[1]]).to(x.dtype)
+        if self.layer_mix is None:
+            for block in self.whisper.blocks:
+                x = block(x)
+            return self.whisper.ln_post(x)
+
+        hidden_states = []
+        for block in self.whisper.blocks:
+            x = block(x)
+            hidden_states.append(x)
+        if not hidden_states:
+            raise RuntimeError("Whisper returned no transformer layer states")
+        return hidden_states
+
+    def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
+        audio = _to_mono(audio).to(dtype=torch.float32)
+        if sample_rate != self.whisper_sample_rate:
+            audio = AF.resample(audio, sample_rate, self.whisper_sample_rate)
+
+        whisper_param = next(self.whisper.parameters())
+        audio = audio.to(device=whisper_param.device, dtype=torch.float32)
+        self.whisper.eval()
+        with torch.no_grad():
+            mel = self._log_mel_spectrogram(audio, n_mels=self.n_mels)
+            mel = mel.to(device=whisper_param.device, dtype=whisper_param.dtype)
+            features = self._extract_features(mel)
+
+        if self.layer_mix is not None:
+            if not isinstance(features, list):
+                raise RuntimeError("Layer weighting expected a list of Whisper hidden states")
+            # Keep the frozen Whisper stack out of autograd while allowing
+            # gradients through the scalar mixture.
+            features = self.whisper.ln_post(self.layer_mix(features))
+
+        features = features.to(device=self.projector[0].weight.device, dtype=torch.float32)
+        if target_len is not None:
+            features = align_time(features, target_len)
+        return torch.nan_to_num(self.projector(features), nan=0.0, posinf=1.0, neginf=-1.0)
+
+
 class SPEARSemanticEncoder(nn.Module):
     """Placeholder for a future SPEAR semantic encoder with the same output contract."""
 
@@ -304,6 +421,8 @@ class FusionConditionEncoder(nn.Module):
         mel_n_mels: int = 128,
         wavlm_path: str = "microsoft/wavlm-base-plus",
         wavlm_sample_rate: int = 16000,
+        whisper_path: str | None = None,
+        whisper_sample_rate: int = 16000,
         fusion_hidden_size: int = 1024,
         fusion_num_layers: int = 2,
         fusion_num_heads: int = 8,
@@ -311,11 +430,20 @@ class FusionConditionEncoder(nn.Module):
         dropout: float = 0.0,
         wavlm_layer_weighting: bool = False,
         wavlm_layer_weighting_init: str = "uniform",
+        whisper_layer_weighting: bool = False,
+        whisper_layer_weighting_init: str = "uniform",
     ) -> None:
         super().__init__()
+        condition_mode = {
+            "semantic": "wavlm",
+            "mel_semantic": "mel_wavlm",
+        }.get(condition_mode, condition_mode)
+        condition_time_mode = {
+            "semantic_native": "wavlm_native",
+        }.get(condition_time_mode, condition_time_mode)
         if condition_mode not in {"mel", "wavlm", "mel_wavlm"}:
             raise ValueError(f"Unknown condition_mode: {condition_mode}")
-        if semantic_backbone not in {"wavlm", "spear", "none"}:
+        if semantic_backbone not in {"wavlm", "whisper", "spear", "none"}:
             raise ValueError(f"Unknown semantic_backbone: {semantic_backbone}")
         if fusion_mode not in {"gated_mlp", "concat_mlp", "sum", "transformer"}:
             raise ValueError(f"Unknown fusion_mode: {fusion_mode}")
@@ -351,6 +479,19 @@ class FusionConditionEncoder(nn.Module):
                     dropout=dropout,
                     layer_weighting=wavlm_layer_weighting,
                     layer_weighting_init=wavlm_layer_weighting_init,
+                )
+            elif semantic_backbone == "whisper":
+                if not whisper_path:
+                    raise ValueError(
+                        "semantic_backbone='whisper' requires a local --whisper-path"
+                    )
+                self.semantic_encoder = WhisperSemanticEncoder(
+                    hidden_size=self.stream_hidden_size,
+                    whisper_path=whisper_path,
+                    whisper_sample_rate=whisper_sample_rate,
+                    dropout=dropout,
+                    layer_weighting=whisper_layer_weighting,
+                    layer_weighting_init=whisper_layer_weighting_init,
                 )
             elif semantic_backbone == "spear":
                 self.semantic_encoder = SPEARSemanticEncoder()
@@ -415,11 +556,9 @@ class FusionConditionEncoder(nn.Module):
     def freeze_feature_extractors(self) -> None:
         if self.semantic_encoder is None:
             return
-        wavlm = getattr(self.semantic_encoder, "wavlm", None)
-        if wavlm is not None:
-            for param in wavlm.parameters():
-                param.requires_grad_(False)
-            wavlm.eval()
+        freeze_backbone = getattr(self.semantic_encoder, "freeze_backbone", None)
+        if freeze_backbone is not None:
+            freeze_backbone()
 
     def _condition_len(self, audio: torch.Tensor, sample_rate: int, target_len: int) -> int | None:
         if self.condition_time_mode == "target":

@@ -145,6 +145,8 @@ class DreamAudioEnhancer(nn.Module):
         dream_path: str,
         wavlm_path: str = "microsoft/wavlm-base-plus",
         wavlm_sample_rate: int = 16000,
+        whisper_path: str | None = None,
+        whisper_sample_rate: int = 16000,
         audio_codebook_size: int = 4096,
         condition_mode: str = "mel_wavlm",
         semantic_backbone: str = "wavlm",
@@ -158,6 +160,8 @@ class DreamAudioEnhancer(nn.Module):
         condition_dropout: float = 0.0,
         wavlm_layer_weighting: bool = False,
         wavlm_layer_weighting_init: str = "uniform",
+        whisper_layer_weighting: bool = False,
+        whisper_layer_weighting_init: str = "uniform",
         sample_rate: int = 24000,
         mel_n_fft: int = 1024,
         mel_hop_length: int = 320,
@@ -212,6 +216,10 @@ class DreamAudioEnhancer(nn.Module):
             wavlm_sample_rate=wavlm_sample_rate,
             wavlm_layer_weighting=wavlm_layer_weighting,
             wavlm_layer_weighting_init=wavlm_layer_weighting_init,
+            whisper_path=whisper_path,
+            whisper_sample_rate=whisper_sample_rate,
+            whisper_layer_weighting=whisper_layer_weighting,
+            whisper_layer_weighting_init=whisper_layer_weighting_init,
         )
 
         self.register_buffer(

@@ -96,6 +96,7 @@ _PATH_KEYS = (
     "wavtokenizer_ckpt",
     "dream_path",
     "wavlm_path",
+    "whisper_path",
     "s3tokenizer_download_root",
     "sense_root",
     "sense_fm_config",
@@ -313,6 +314,10 @@ def _resolve_repo_path(path_like: str | Path) -> str:
 _LEGACY_RUN_CONFIG_DEFAULTS: dict[str, Any] = {
     "wavlm_layer_weighting": False,
     "wavlm_layer_weighting_init": "uniform",
+    "whisper_path": None,
+    "whisper_sample_rate": 16000,
+    "whisper_layer_weighting": False,
+    "whisper_layer_weighting_init": "uniform",
 }
 
 
