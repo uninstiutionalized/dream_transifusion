@@ -18,7 +18,9 @@ CHUNK_SECONDS = 30
 DEFAULT_MODEL_TAG = "espnet/owsm_v3.1_ebf"
 DEFAULT_BEAM_SIZE = 5
 OFFICIAL_SOURCE_COMMIT = "b1dc3ad1e86419ff0bd666f455bda7936bff0e9a"
-CACHE_SCHEMA_VERSION = 1
+# Version 2 invalidates caches produced by the local-model config rewrite that
+# accidentally replaced the "." tokenizer entry with the model directory.
+CACHE_SCHEMA_VERSION = 2
 
 
 @dataclass(frozen=True)

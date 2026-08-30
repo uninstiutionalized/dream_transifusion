@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
 
 from evaluation.urgent2026_asr import (
     EvaluationItem,
@@ -141,7 +142,15 @@ def test_local_model_directory_uses_rewritten_config_copy(tmp_path):
     stats.parent.mkdir(parents=True)
     stats.write_bytes(b"stats")
     checkpoint.write_bytes(b"weights")
-    config.write_text("frontend_conf:\n  stats_file: stats/feats.npz\n", encoding="utf-8")
+    config.write_text(
+        "frontend_conf:\n"
+        "  stats_file: stats/feats.npz\n"
+        "token_list:\n"
+        "  - <blank>\n"
+        "  - .\n"
+        "rir_scp: ''\n",
+        encoding="utf-8",
+    )
     (model_root / "meta.yaml").write_text(
         "yaml_files:\n"
         "  s2t_train_config: exp/config.yaml\n"
@@ -154,7 +163,10 @@ def test_local_model_directory_uses_rewritten_config_copy(tmp_path):
 
     prepared = Path(arguments["s2t_train_config"])
     assert prepared != config
-    assert str(stats.resolve()) in prepared.read_text(encoding="utf-8")
+    prepared_config = yaml.safe_load(prepared.read_text(encoding="utf-8"))
+    assert prepared_config["frontend_conf"]["stats_file"] == str(stats.resolve())
+    assert prepared_config["token_list"] == ["<blank>", "."]
+    assert prepared_config["rir_scp"] == ""
     assert arguments["s2t_model_file"] == str(checkpoint.resolve())
     assert "stats/feats.npz" in config.read_text(encoding="utf-8")
 

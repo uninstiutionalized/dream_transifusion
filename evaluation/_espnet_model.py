@@ -8,19 +8,50 @@ from pathlib import Path
 from typing import Any
 
 
-def _absolutize_existing_model_paths(value: Any, model_root: Path) -> Any:
+def _absolutize_existing_model_paths(
+    value: Any,
+    model_root: Path,
+    *,
+    field_name: str | None = None,
+) -> Any:
     """Rewrite model-relative paths recursively without changing other strings."""
 
+    # Some ESPnet configs embed the complete tokenizer vocabulary as a list.
+    # Vocabulary entries are semantic tokens, never filesystem paths. In
+    # particular, Path(".") resolves to model_root and used to corrupt the "."
+    # token into the absolute model directory.
+    if field_name == "token_list" and isinstance(value, (list, tuple)):
+        return value
     if isinstance(value, dict):
         return {
-            key: _absolutize_existing_model_paths(item, model_root)
+            key: _absolutize_existing_model_paths(
+                item,
+                model_root,
+                field_name=str(key),
+            )
             for key, item in value.items()
         }
     if isinstance(value, list):
-        return [_absolutize_existing_model_paths(item, model_root) for item in value]
+        return [
+            _absolutize_existing_model_paths(
+                item,
+                model_root,
+                field_name=field_name,
+            )
+            for item in value
+        ]
     if isinstance(value, tuple):
-        return tuple(_absolutize_existing_model_paths(item, model_root) for item in value)
+        return tuple(
+            _absolutize_existing_model_paths(
+                item,
+                model_root,
+                field_name=field_name,
+            )
+            for item in value
+        )
     if isinstance(value, str):
+        if not value.strip() or value in {".", ".."}:
+            return value
         candidate = Path(value).expanduser()
         if not candidate.is_absolute() and (model_root / candidate).exists():
             return str((model_root / candidate).resolve())
