@@ -192,20 +192,95 @@ class NativeAudioDLM(nn.Module):
     def _embed_ids(self, ids):
         return self.audio_input_embeddings(ids.to(self.device).long())
 
-    def encode_condition(self, source_audio, sample_rate: int, target_len: int):
-        return self.condition_encoder(source_audio.to(self.device), sample_rate=sample_rate, target_len=target_len).to(
-            self.audio_input_embeddings.weight.dtype
+    def encode_condition(
+        self,
+        source_audio,
+        sample_rate: int,
+        target_len: int,
+        valid_lengths: torch.LongTensor | None = None,
+        code_lengths: torch.LongTensor | None = None,
+    ):
+        embeds, _ = self._encode_condition_with_mask(
+            source_audio,
+            sample_rate=sample_rate,
+            target_len=target_len,
+            valid_lengths=valid_lengths,
+            code_lengths=code_lengths,
+        )
+        return embeds
+
+    def _encode_condition_with_mask(
+        self,
+        source_audio: torch.Tensor,
+        sample_rate: int,
+        target_len: int,
+        valid_lengths: torch.LongTensor | None = None,
+        code_lengths: torch.LongTensor | None = None,
+    ) -> tuple[torch.Tensor, torch.BoolTensor | None]:
+        audio = source_audio.to(self.device)
+        embed_dtype = self.audio_input_embeddings.weight.dtype
+        if valid_lengths is None:
+            embeds = self.condition_encoder(audio, sample_rate=sample_rate, target_len=target_len)
+            return embeds.to(device=self.device, dtype=embed_dtype), None
+
+        mono = audio.mean(dim=1) if audio.dim() == 3 else audio
+        lengths = valid_lengths.to(device=mono.device, dtype=torch.long)
+        pieces: list[torch.Tensor] = []
+        for index in range(mono.shape[0]):
+            sample_target = int(code_lengths[index]) if code_lengths is not None else target_len
+            piece = self.condition_encoder(
+                mono[index:index + 1, :int(lengths[index])],
+                sample_rate=sample_rate,
+                target_len=max(1, sample_target),
+            )
+            pieces.append(piece)
+
+        max_len = max(int(piece.shape[1]) for piece in pieces)
+        hidden_size = int(pieces[0].shape[-1])
+        embeds = pieces[0].new_zeros(mono.shape[0], max_len, hidden_size)
+        mask = torch.zeros(mono.shape[0], max_len, dtype=torch.bool, device=pieces[0].device)
+        for index, piece in enumerate(pieces):
+            piece_len = int(piece.shape[1])
+            embeds[index, :piece_len] = piece[0]
+            mask[index, :piece_len] = True
+        return (
+            embeds.to(device=self.device, dtype=embed_dtype),
+            mask.to(device=self.device),
         )
 
-    def pack_sequence(self, condition_embeds: torch.Tensor, target_ids: torch.LongTensor) -> NativePackedBatch:
+    def pack_sequence(
+        self,
+        condition_embeds: torch.Tensor,
+        target_ids: torch.LongTensor,
+        condition_mask: torch.BoolTensor | None = None,
+        target_lengths: torch.LongTensor | None = None,
+    ) -> NativePackedBatch:
         b, cond_len, _ = condition_embeds.shape
         special = lambda token: self._embed_ids(torch.full((b, 1), token, device=self.device, dtype=torch.long))
         pieces = [special(self.bos_token_id), special(self.cond_start_token_id), condition_embeds,
                   special(self.cond_end_token_id), self._embed_ids(target_ids), special(self.eos_token_id)]
         inputs = torch.cat(pieces, dim=1)
         target_offset = cond_len + 3
-        attention = torch.ones(inputs.shape[:2], dtype=torch.bool, device=self.device)
-        positions = torch.arange(inputs.shape[1], device=self.device).unsqueeze(0).expand(b, -1)
+        if condition_mask is None:
+            condition_mask = torch.ones((b, cond_len), dtype=torch.bool, device=self.device)
+        else:
+            condition_mask = condition_mask.to(device=self.device, dtype=torch.bool)
+        target_len = target_ids.shape[1]
+        if target_lengths is None:
+            target_attention = torch.ones((b, target_len), dtype=torch.bool, device=self.device)
+        else:
+            target_lengths = target_lengths.to(device=self.device, dtype=torch.long)
+            target_attention = (
+                torch.arange(target_len, device=self.device).unsqueeze(0)
+                < target_lengths.unsqueeze(1)
+            )
+        ones = torch.ones((b, 1), dtype=torch.bool, device=self.device)
+        attention = torch.cat(
+            [ones, ones, condition_mask, ones, target_attention, ones],
+            dim=1,
+        )
+        positions = attention.long().cumsum(dim=-1) - 1
+        positions.masked_fill_(~attention, 1)
         return NativePackedBatch(inputs, attention, positions,
                                  torch.full(inputs.shape[:2], -100, dtype=torch.long, device=self.device),
                                  torch.zeros(inputs.shape[:2], dtype=torch.bool, device=self.device), target_offset)
@@ -219,25 +294,44 @@ class NativeAudioDLM(nn.Module):
         return self.audio_output_head(hidden), hidden
 
     def pack_training_batch(self, source_audio, clean_codes, source_sample_rate, prompts=None, mask_ratio=0.5,
-                            mask_pattern="mixed", span_mask_min=5, span_mask_max=50):
+                            mask_pattern="mixed", span_mask_min=5, span_mask_max=50,
+                            code_lengths=None, valid_lengths=None):
         del prompts
         b, length = clean_codes.shape
-        condition = self.encode_condition(source_audio, source_sample_rate, length)
-        mask = sample_token_mask(b, length, mask_ratio, mask_pattern, span_mask_min, span_mask_max, self.device)
+        if code_lengths is not None:
+            code_lengths = code_lengths.to(device=self.device, dtype=torch.long)
+            code_lengths = torch.clamp(code_lengths, min=1, max=length)
+        condition, condition_mask = self._encode_condition_with_mask(
+            source_audio,
+            sample_rate=source_sample_rate,
+            target_len=length,
+            valid_lengths=valid_lengths,
+            code_lengths=code_lengths,
+        )
+        mask = sample_token_mask(
+            b, length, mask_ratio, mask_pattern, span_mask_min, span_mask_max,
+            self.device, lengths=code_lengths,
+        )
         corrupted = clean_codes.to(self.device).long().clone()
         corrupted[mask] = self.mask_token_id
-        packed = self.pack_sequence(condition, corrupted)
+        packed = self.pack_sequence(
+            condition,
+            corrupted,
+            condition_mask=condition_mask,
+            target_lengths=code_lengths,
+        )
         packed.labels[:, packed.target_offset:packed.target_offset + length][mask] = clean_codes.to(self.device)[mask]
         packed.target_mask[:, packed.target_offset:packed.target_offset + length] = mask
         return packed
 
     def forward(self, source_audio=None, clean_codes=None, source_sample_rate=None, prompts=None, mask_ratio=0.5,
                 mask_pattern="mixed", span_mask_min=5, span_mask_max=50, inputs_embeds=None,
-                attention_mask=None, position_ids=None):
+                attention_mask=None, position_ids=None, code_lengths=None, valid_lengths=None):
         if inputs_embeds is not None:
             return self.forward_audio_logits(inputs_embeds, attention_mask, position_ids)
         packed = self.pack_training_batch(source_audio, clean_codes, source_sample_rate, prompts, mask_ratio,
-                                          mask_pattern, span_mask_min, span_mask_max)
+                                          mask_pattern, span_mask_min, span_mask_max,
+                                          code_lengths, valid_lengths)
         logits, _ = self.forward_audio_logits(torch.nan_to_num(packed.inputs_embeds), packed.attention_mask, packed.position_ids)
         logits = torch.nan_to_num(logits, nan=0.0, posinf=50.0, neginf=-50.0)
         loss = F.cross_entropy(
