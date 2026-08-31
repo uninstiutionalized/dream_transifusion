@@ -1,4 +1,4 @@
-"""Fine-tune SenSE CFM as a no-reference speech-enhancement acoustic stage."""
+"""Train / fine-tune SenSE CFM as a no-reference speech-enhancement acoustic stage."""
 
 import os
 from importlib.resources import files
@@ -16,6 +16,19 @@ from sense.train.console_logging import enable_console_file_logging
 
 
 os.chdir(str(files("sense").joinpath("../..")))
+
+
+def _resolve_init_checkpoint(cfg) -> str | None:
+    """Return a checkpoint path, or None when training from scratch."""
+    if "init_checkpoint" not in cfg.ckpts:
+        return None
+    init_checkpoint = cfg.ckpts.init_checkpoint
+    if init_checkpoint is None or OmegaConf.is_none(init_checkpoint):
+        return None
+    path = str(init_checkpoint).strip()
+    if not path or path.lower() in {"null", "none"}:
+        return None
+    return path
 
 
 @hydra.main(version_base="1.3", config_path=str(files("sense").joinpath("configs")), config_name="SenSE_CFM_Enhancement_FT")
@@ -52,7 +65,12 @@ def main(cfg):
         text_drop_prob=0.0,
         cond_drop_prob=float(cfg.model.conditioning.cond_drop_prob),
     )
-    load_pretrained_cfm(model, cfg.ckpts.init_checkpoint)
+    init_checkpoint = _resolve_init_checkpoint(cfg)
+    if init_checkpoint is None:
+        print("ckpts.init_checkpoint is unset; training CFM from scratch", flush=True)
+    else:
+        print(f"Loading pretrained CFM from {init_checkpoint}", flush=True)
+        load_pretrained_cfm(model, init_checkpoint)
 
     loader = create_online_dataloader(
         cfg.data.data_config,
