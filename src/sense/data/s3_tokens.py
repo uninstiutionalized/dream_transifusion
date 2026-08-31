@@ -16,7 +16,7 @@ class S3TokenizerEncoder:
 
     def __init__(self, model_name: str, download_root: str | Path | None, device: torch.device | str):
         if model_name != "speech_tokenizer_v1":
-            raise ValueError("SenSE CFM requires speech_tokenizer_v1 (50 Hz, 4096 codes)")
+            raise ValueError("SenSE requires speech_tokenizer_v1 (50 Hz, 4096 codes)")
         import s3tokenizer
 
         if download_root is not None and not Path(download_root).is_dir():
@@ -26,16 +26,37 @@ class S3TokenizerEncoder:
         self.model = self.model.to(self.device).eval()
         for parameter in self.model.parameters():
             parameter.requires_grad_(False)
-        self.resampler = torchaudio.transforms.Resample(self.sample_rate, self.encoder_sample_rate).to(self.device)
+        self._resamplers: dict[int, torchaudio.transforms.Resample] = {}
+
+    def _resample(self, waveform: torch.Tensor, source_sample_rate: int) -> torch.Tensor:
+        source_sample_rate = int(source_sample_rate)
+        if source_sample_rate == self.encoder_sample_rate:
+            return waveform
+        if source_sample_rate not in self._resamplers:
+            self._resamplers[source_sample_rate] = torchaudio.transforms.Resample(
+                source_sample_rate, self.encoder_sample_rate
+            ).to(self.device)
+        return self._resamplers[source_sample_rate](waveform)
 
     @torch.inference_mode()
-    def encode(self, waveform: torch.Tensor, valid_lengths: torch.Tensor | None = None):
-        """Return padded codes and valid code lengths for ``waveform [B,T]`` at 24 kHz."""
+    def encode(
+        self,
+        waveform: torch.Tensor,
+        valid_lengths: torch.Tensor | None = None,
+        *,
+        sample_rate: int | None = None,
+    ):
+        """Return padded codes and valid code lengths for ``waveform [B,T]``.
+
+        ``sample_rate`` defaults to 24 kHz for compatibility with the CFM path,
+        while the online SenSE LLM path passes 16 kHz explicitly.
+        """
         import s3tokenizer
 
         waveform = waveform.to(self.device, dtype=torch.float32)
         source_width = waveform.shape[-1]
-        waveform = self.resampler(waveform)
+        source_sample_rate = self.sample_rate if sample_rate is None else int(sample_rate)
+        waveform = self._resample(waveform, source_sample_rate)
         if valid_lengths is None:
             row_limits = torch.full((waveform.shape[0],), waveform.shape[-1], device=self.device, dtype=torch.long)
         else:

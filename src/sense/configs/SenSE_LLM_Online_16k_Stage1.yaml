@@ -1,0 +1,60 @@
+hydra:
+  run:
+    dir: hydra/${run_name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+run_name: SenSE_LLM_Base_online_16k_stage1
+seed: 42
+
+# Data settings mirror dream-gsr's
+# train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml. LoRA and Dream-7B
+# settings are intentionally omitted because this trains SenSE's own LLaMA.
+data:
+  dream_gsr_root: ../dream-gsr
+  data_config: configs/data/en_zh_mls_612_v2.yaml
+  degradation_config: configs/degradation/v2_stage1_balanced_16k.yaml
+  degradation_seed: 42
+  duration_index_dir: configs/duration_index
+  sample_rate: 16000
+  seconds: 10.0
+  variable_length: true
+  length_bucketing: true
+  length_bucket_boundaries_sec: [3.0, 4.5, 6.0, 7.5, 9.0, 10.0]
+  samples_per_epoch: null  # use the data config's 1,000,000 samples
+  batch_size_per_gpu: 4
+  num_workers: 6
+
+optim:
+  epochs: 1
+  max_updates: 50000
+  learning_rate: 5.0e-5
+  num_warmup_updates: 1000
+  grad_accumulation_steps: 1
+  max_grad_norm: 1.0
+  mixed_precision: bf16
+  bnb_optimizer: false
+
+model:
+  name: SenSE_LLM_Base
+  backbone: LLM_LLaMA
+  token_eos: 4098
+  s3:
+    model_name: speech_tokenizer_v1
+    download_root: src/S3Tokenizer/s3tokenizer/ckpts
+  arch:
+    encoder_name: whisper
+    encoder_path: src/sense/checkpoints/whisper/large-v3.pt
+    freeze_encoder: true
+    encoder_output_dim: 1280
+    projector_name: linear
+    d_model: 768
+    nhead: 16
+    num_layers: 20
+    vocab_size: 4096
+
+ckpts:
+  save_dir: ckpts/SenSE_LLM_Base_online_16k_stage1
+  resume: false
+  logger: null
+  save_per_updates: 10000
+  last_per_updates: 2000
+  keep_last_n_checkpoints: -1

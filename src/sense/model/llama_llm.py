@@ -19,6 +19,7 @@ class LLM_LLaMA(nn.Module):
     def __init__(
         self,
         encoder_name: str = "conformer",
+        encoder_path: str | None = None,
         freeze_encoder: bool = False,
         encoder_output_dim: int = 512,
         projector_name: str = "linear",
@@ -44,13 +45,17 @@ class LLM_LLaMA(nn.Module):
         elif encoder_name == "conformer2":   # 50hz
             self.encoder = setup_encoder(encoder_name, freeze_encoder=False, encoder_dim=encoder_output_dim, num_layers=8)
         elif encoder_name == "whisper":
-            self.encoder = setup_encoder(encoder_name, model_path=ENCODER_PATH["whisper"], freeze_encoder=False)
+            self.encoder = setup_encoder(
+                encoder_name, model_path=encoder_path or ENCODER_PATH["whisper"], freeze_encoder=False
+            )
             if freeze_encoder:
                 for param in self.encoder.parameters():
                     param.requires_grad = False
                 self.encoder.eval()
         elif encoder_name == "wavlm":
-            self.encoder = setup_encoder(encoder_name, model_path=ENCODER_PATH["wavlm"], freeze_encoder=False)
+            self.encoder = setup_encoder(
+                encoder_name, model_path=encoder_path or ENCODER_PATH["wavlm"], freeze_encoder=False
+            )
             if freeze_encoder:
                 for param in self.encoder.parameters():
                     param.requires_grad = False

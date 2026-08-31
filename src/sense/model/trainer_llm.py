@@ -5,7 +5,6 @@ import math
 import os
 
 import torch
-import torchaudio
 import wandb
 from accelerate import Accelerator
 from accelerate.utils import DistributedDataParallelKwargs
@@ -14,7 +13,6 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import LinearLR, SequentialLR
 from torch.utils.data import DataLoader, Dataset, SequentialSampler
 from tqdm import tqdm
-from typing import List, Optional, Tuple
 
 from sense.model import LLM_LLaMA
 from sense.model.dataset import DynamicBatchSampler, collate_fn
@@ -52,6 +50,9 @@ class Trainer_LLM:
         is_local_vocoder: bool = False,  # use local path vocoder
         local_vocoder_path: str = "",  # local vocoder path
         model_cfg_dict: dict = dict(),  # training config
+        max_updates: int | None = None,
+        auto_resume: bool = True,
+        batch_processor=None,
     ):
         ddp_kwargs = DistributedDataParallelKwargs(find_unused_parameters=True)
 
@@ -98,6 +99,9 @@ class Trainer_LLM:
             self.writer = SummaryWriter(log_dir=f"runs/{wandb_run_name}")
 
         self.model = model
+        self.max_updates = None if max_updates is None else int(max_updates)
+        self.auto_resume = bool(auto_resume)
+        self.batch_processor = batch_processor
         # self.wavlm = self._reload_wavLM_large(device=self.accelerator.device)
         # self.tokenizer = s3tokenizer.load_model("speech_tokenizer_v1", download_root="src/S3Tokenizer/s3tokenizer/ckpts").to(self.accelerator.device)
 
@@ -176,6 +180,8 @@ class Trainer_LLM:
                         print(f"Removed old checkpoint: {oldest_checkpoint}")
 
     def load_checkpoint(self):
+        if not self.auto_resume:
+            return 0
         if (
             not exists(self.checkpoint_path)
             or not os.path.exists(self.checkpoint_path)
@@ -255,7 +261,7 @@ class Trainer_LLM:
         gc.collect()
         return update
     
-    def train(self, train_dataset: Dataset, num_workers=16, resumable_with_seed: int = None):
+    def train(self, train_dataset: Dataset | DataLoader, num_workers=16, resumable_with_seed: int = None):
 
         if exists(resumable_with_seed):
             generator = torch.Generator()
@@ -263,7 +269,9 @@ class Trainer_LLM:
         else:
             generator = None
 
-        if self.batch_size_type == "sample":
+        if isinstance(train_dataset, DataLoader):
+            train_dataloader = train_dataset
+        elif self.batch_size_type == "sample":
             train_dataloader = DataLoader(
                 train_dataset,
                 collate_fn=collate_fn,
@@ -301,8 +309,13 @@ class Trainer_LLM:
             self.num_warmup_updates * self.accelerator.num_processes
         )  # consider a fixed warmup steps while using accelerate multi-gpu ddp
         # otherwise by default with split_batches=False, warmup steps change with num_processes
-        total_updates = math.ceil(len(train_dataloader) / self.grad_accumulation_steps) * self.epochs
+        updates_per_epoch = math.ceil(len(train_dataloader) / self.grad_accumulation_steps)
+        total_updates = self.max_updates or (updates_per_epoch * self.epochs)
         decay_updates = total_updates - warmup_updates
+        if decay_updates <= 0:
+            raise ValueError(
+                f"Training needs more total updates than warmup updates: total={total_updates}, warmup={warmup_updates}"
+            )
         warmup_scheduler = LinearLR(self.optimizer, start_factor=1e-8, end_factor=1.0, total_iters=warmup_updates)
         decay_scheduler = LinearLR(self.optimizer, start_factor=1.0, end_factor=1e-8, total_iters=decay_updates)
         self.scheduler = SequentialLR(
@@ -313,6 +326,7 @@ class Trainer_LLM:
         )  # actual multi_gpu updates = single_gpu updates / gpu nums
         start_update = self.load_checkpoint()
         global_update = start_update
+        effective_epochs = max(self.epochs, math.ceil(total_updates / max(1, updates_per_epoch)))
 
         if exists(resumable_with_seed):
             orig_epoch_step = len(train_dataloader)
@@ -323,7 +337,7 @@ class Trainer_LLM:
         else:
             skipped_epoch = 0
 
-        for epoch in range(skipped_epoch, self.epochs):
+        for epoch in range(skipped_epoch, effective_epochs):
             self.model.train()
             if exists(resumable_with_seed) and epoch == skipped_epoch:
                 progress_bar_initial = math.ceil(skipped_batch / self.grad_accumulation_steps)
@@ -338,7 +352,7 @@ class Trainer_LLM:
 
             progress_bar = tqdm(
                 range(math.ceil(len(train_dataloader) / self.grad_accumulation_steps)),
-                desc=f"Epoch {epoch + 1}/{self.epochs}",
+                desc=f"Epoch {epoch + 1}/{effective_epochs}",
                 unit="update",
                 disable=not self.accelerator.is_local_main_process,
                 initial=progress_bar_initial,
@@ -346,15 +360,24 @@ class Trainer_LLM:
 
             for batch in current_dataloader:
                 with self.accelerator.accumulate(self.model):
-                    # text_inputs = batch["text"]
-                    noisy_wav = batch["noisy_audio"]
-                    clean_wav = batch["clean_audio"]
-                    audio_lengths = batch["audio_lengths"]
-                    mel_spec = batch["mel"].permute(0, 2, 1)
-                    noisy_mel_spec = batch["noisy_mel"].permute(0, 2, 1)
-                    mel_lengths = batch["mel_lengths"]
-                    tgt_tokens = batch["audio_tokens"]
-                    tgt_tokens_lens = batch["audio_token_lengths"]
+                    if self.batch_processor is None:
+                        noisy_wav = batch["noisy_audio"]
+                        audio_lengths = batch["audio_lengths"]
+                        noisy_mel_spec = batch["noisy_mel"].permute(0, 2, 1)
+                        mel_lengths = batch["mel_lengths"]
+                        tgt_tokens = batch["audio_tokens"]
+                        tgt_tokens_lens = batch["audio_token_lengths"]
+                    else:
+                        (
+                            noisy_mel_spec,
+                            mel_lengths,
+                            tgt_tokens,
+                            tgt_tokens_lens,
+                            noisy_wav,
+                            audio_lengths,
+                        ) = self.batch_processor(
+                            batch, self.accelerator.unwrap_model(self.model), self.accelerator.device
+                        )
 
                     outputs = self.model(noisy_mel_spec, mel_lengths, tgt_tokens, tgt_tokens_lens, noisy_wav, audio_lengths)
                     loss = outputs["loss"]
@@ -394,6 +417,12 @@ class Trainer_LLM:
                 
                 if global_update % self.save_per_updates == 0 and self.accelerator.sync_gradients:
                     self.save_checkpoint(global_update)
+
+                if self.max_updates is not None and global_update >= self.max_updates:
+                    break
+
+            if self.max_updates is not None and global_update >= self.max_updates:
+                break
 
 
         self.save_checkpoint(global_update, last=True)
