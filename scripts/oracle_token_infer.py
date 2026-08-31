@@ -57,6 +57,8 @@ def parse_args():
         help="Overlap/crossfade between adjacent CFM windows in seconds (default: 1.0)",
     )
     parser.add_argument("--skip_existing", action="store_true")
+    parser.add_argument("--shard_id", type=int, default=0, help="0-based shard index")
+    parser.add_argument("--num_shards", type=int, default=1, help="Total number of shards")
     return parser.parse_args()
 
 
@@ -281,6 +283,8 @@ def main():
     print(f"[init] noisy_dir={noisy_dir}", flush=True)
     print(f"[init] clean_dir={clean_dir}", flush=True)
     print(f"[init] output_dir={output_dir}", flush=True)
+    print(f"[init] fm_ckpt={args.fm_ckpt_file}", flush=True)
+    print(f"[init] shard={args.shard_id}/{args.num_shards}", flush=True)
     print(
         f"[init] sliding window={args.window_seconds:g}s "
         f"crossfade={args.crossfade_seconds:g}s",
@@ -326,9 +330,16 @@ def main():
     resampler_cache = {}
     print(f"[init] save sample rate={output_sr} (vocoder native)", flush=True)
 
-    jobs, missing_clean = build_jobs(noisy_dir, clean_dir, output_dir, args.skip_existing)
+    # Shard first, then skip existing — otherwise skip-before-shard can drop half the set.
+    jobs, missing_clean = build_jobs(noisy_dir, clean_dir, output_dir, skip_existing=False)
     if missing_clean:
         print(f"[warn] skipped {missing_clean} files without clean counterpart", flush=True)
+    if args.num_shards < 1 or args.shard_id < 0 or args.shard_id >= args.num_shards:
+        raise ValueError(f"Invalid shard: shard_id={args.shard_id} num_shards={args.num_shards}")
+    if args.num_shards > 1:
+        jobs = jobs[args.shard_id :: args.num_shards]
+    if args.skip_existing:
+        jobs = [job for job in jobs if not job[2].is_file()]
 
     print(f"[init] models loaded. pending={len(jobs)} files", flush=True)
     start = time.time()
