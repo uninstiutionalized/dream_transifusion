@@ -10,11 +10,14 @@ from importlib.resources import files
 
 import torch
 import torchaudio
+import s3tokenizer
 from accelerate import Accelerator
 from hydra.utils import get_class
 from omegaconf import OmegaConf
 from tqdm import tqdm
-import s3tokenizer
+
+from sense.infer.chunked_enhancement import enhance_waveform_chunked
+from sense.model.modules import MelSpec
 
 from sense.eval.utils_eval import (
     get_inference_prompt,
@@ -23,10 +26,9 @@ from sense.eval.utils_eval import (
     get_audio_files
 )
 from sense.infer.utils_infer import (
-    load_checkpoint,
-    load_vocoder,
-    load_llm_model,
     load_fm_model,
+    load_llm_model,
+    load_vocoder,
 )
 
 accelerator = Accelerator()
@@ -58,6 +60,9 @@ def main():
     parser.add_argument("--no_noisy_audio", action="store_true", help="To use TTS(token to speech) mode, default to False")
     parser.add_argument("--no_token", action="store_true", help="To ignore the token prompt, default to False")
     parser.add_argument("--output_dir", default=None, type=str, help="Override default results/... output directory")
+    parser.add_argument("--window_seconds", default=10.0, type=float, help="Maximum inference window")
+    parser.add_argument("--hop_seconds", default=9.0, type=float, help="Sliding-window hop")
+    parser.add_argument("--disable_chunking", action="store_true", help="Use the legacy whole-utterance path")
 
     args = parser.parse_args()
 
@@ -147,16 +152,19 @@ def main():
 
     # -------------------------------------------------#
 
-    prompts_all = get_inference_prompt(
-        metainfo,
-        target_sample_rate=fm_mel_spec_cfg.target_sample_rate,
-        n_mel_channels=fm_mel_spec_cfg.n_mel_channels,
-        hop_length=fm_mel_spec_cfg.hop_length,
-        mel_spec_type=fm_mel_spec_type,
-        llm_mel_spec_cfg=llm_mel_spec_cfg,
-        infer_batch_size=infer_batch_size,
-        no_ref_audio=no_ref_audio
-    )
+    if args.disable_chunking:
+        prompts_all = get_inference_prompt(
+            metainfo,
+            target_sample_rate=fm_mel_spec_cfg.target_sample_rate,
+            n_mel_channels=fm_mel_spec_cfg.n_mel_channels,
+            hop_length=fm_mel_spec_cfg.hop_length,
+            mel_spec_type=fm_mel_spec_type,
+            llm_mel_spec_cfg=llm_mel_spec_cfg,
+            infer_batch_size=infer_batch_size,
+            no_ref_audio=no_ref_audio
+        )
+    else:
+        prompts_all = metainfo
 
     # Vocoder model
     local = True
@@ -168,7 +176,9 @@ def main():
         vocoder_local_path = "src/sense/checkpoints/bigvgan_qwen"
     else:
         raise ValueError(f"Unsupported mel_spec_type: {fm_mel_spec_type}")
-    vocoder = load_vocoder(vocoder_name=fm_mel_spec_type, is_local=local, local_path=vocoder_local_path)
+    vocoder = load_vocoder(
+        vocoder_name=fm_mel_spec_type, is_local=local, local_path=vocoder_local_path, device=device
+    )
 
 
     # Model
@@ -182,6 +192,28 @@ def main():
         fm_model_cls, fm_model_arc, fm_mel_spec_cfg, fm_ckpt_file, device=device
     )
 
+    chunk_llm_mel = MelSpec(
+        n_fft=llm_mel_spec_cfg.n_fft,
+        hop_length=llm_mel_spec_cfg.hop_length,
+        win_length=llm_mel_spec_cfg.win_length,
+        n_mel_channels=llm_mel_spec_cfg.n_mel_channels,
+        target_sample_rate=llm_mel_spec_cfg.target_sample_rate,
+        mel_spec_type=llm_mel_spec_cfg.mel_spec_type,
+    ).to(device)
+    chunk_fm_mel = MelSpec(
+        n_fft=fm_mel_spec_cfg.n_fft,
+        hop_length=fm_mel_spec_cfg.hop_length,
+        win_length=fm_mel_spec_cfg.win_length,
+        n_mel_channels=fm_mel_spec_cfg.n_mel_channels,
+        target_sample_rate=fm_mel_spec_cfg.target_sample_rate,
+        mel_spec_type=fm_mel_spec_cfg.mel_spec_type,
+    ).to(device)
+    chunk_tokenizer = None
+    if not args.disable_chunking and not no_ref_audio:
+        chunk_tokenizer = s3tokenizer.load_model(
+            "speech_tokenizer_v1", download_root="src/S3Tokenizer/s3tokenizer/ckpts"
+        ).to(device)
+
     if not os.path.exists(output_dir) and accelerator.is_main_process:
         os.makedirs(output_dir)
 
@@ -191,6 +223,49 @@ def main():
 
     with accelerator.split_between_processes(prompts_all) as prompts:
         for prompt in tqdm(prompts, disable=not accelerator.is_local_main_process):
+            if not args.disable_chunking:
+                utt, prompt_path, noisy_path = prompt
+                noisy_waveform, noisy_sr = torchaudio.load(noisy_path)
+                reference_waveform = None
+                reference_sr = None
+                if not no_ref_audio:
+                    reference_waveform, reference_sr = torchaudio.load(prompt_path)
+                output_sample_rate = int(
+                    getattr(fm_mel_spec_cfg, "output_sample_rate", fm_mel_spec_cfg.target_sample_rate)
+                )
+                generated_wave, _ = enhance_waveform_chunked(
+                    noisy_waveform,
+                    noisy_sr,
+                    llm_model=llm_model,
+                    fm_model=fm_model,
+                    vocoder=vocoder,
+                    llm_mel_spec=chunk_llm_mel,
+                    fm_mel_spec=chunk_fm_mel,
+                    llm_sample_rate=int(llm_mel_spec_cfg.target_sample_rate),
+                    fm_sample_rate=int(fm_mel_spec_cfg.target_sample_rate),
+                    output_sample_rate=output_sample_rate,
+                    fm_mel_spec_type=str(fm_mel_spec_type),
+                    window_seconds=args.window_seconds,
+                    hop_seconds=args.hop_seconds,
+                    reference_waveform=reference_waveform,
+                    reference_sample_rate=reference_sr,
+                    s3_tokenizer=chunk_tokenizer,
+                    no_ref_audio=no_ref_audio,
+                    no_noisy_audio=no_noisy_audio,
+                    no_token=no_token,
+                    nfe_steps=nfe_step,
+                    cfg_strength=cfg_strength,
+                    sway_sampling_coef=sway_sampling_coef,
+                    seed=seed,
+                    device=device,
+                )
+                if output_sample_rate != args.save_sample_rate:
+                    generated_wave = torchaudio.functional.resample(
+                        generated_wave, output_sample_rate, args.save_sample_rate
+                    )
+                torchaudio.save(f"{output_dir}/{utt}.wav", generated_wave.cpu(), args.save_sample_rate)
+                continue
+
             utts, ref_wavs, ref_mels, ref_mel_lens, ref_llm_mels, ref_llm_mel_lens, noisy_wavs, noisy_mels, noisy_mel_lens, noisy_llm_mels, noisy_llm_mel_lens, noisy_rms_list, total_mel_lens = prompt
             ref_wavs = ref_wavs.to(device)
             ref_mels = ref_mels.to(device)

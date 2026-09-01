@@ -1,31 +1,24 @@
 import argparse
-import codecs
 import os
-import re
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 
-import numpy as np
-import torch
 import torchaudio
-import soundfile as sf
 import tomli
-from cached_path import cached_path
 from hydra.utils import get_class
 from omegaconf import OmegaConf
-from sense.model.modules import MelSpec
 
 import s3tokenizer
 
+from sense.infer.chunked_enhancement import enhance_waveform_chunked
 from sense.infer.utils_infer import (
     device,
-    load_llm_model,
     load_fm_model,
+    load_llm_model,
     load_vocoder,
-    preprocess_ref_audio_text,
-    remove_silence_for_generated_wav,
 )
+from sense.model.modules import MelSpec
 
 
 parser = argparse.ArgumentParser(
@@ -53,7 +46,7 @@ parser.add_argument("-o", "--output_dir", type=str, help="The path to output fol
 parser.add_argument("-w", "--output_file", type=str, help="The name of output file")
 parser.add_argument("--save_sample_rate", type=int, default=24000, help="The sample rate of output audio, default 24000")
 parser.add_argument("--load_vocoder_from_local", action="store_true", help="To load vocoder from local dir, default to ../checkpoints/vocos-mel-24khz")
-parser.add_argument("--vocoder_name", type=str, choices=["vocos", "bigvgan"], help=f"Used vocoder name: vocos | bigvgan")
+parser.add_argument("--vocoder_name", type=str, choices=["vocos", "bigvgan"], help="Used vocoder name: vocos | bigvgan")
 parser.add_argument("--nfestep", default=32, type=int)
 parser.add_argument("--odemethod", default="euler")
 parser.add_argument("--cfg_strength", default=2.0, type=float)
@@ -63,6 +56,9 @@ parser.add_argument("--no_noisy_audio", action="store_true", help="To use TTS mo
 parser.add_argument("--no_token", action="store_true", help="To ignore the token prompt, default to False")
 parser.add_argument("--seed", default=None, type=int)
 parser.add_argument("--device", type=str, help="Specify the device to run on")
+parser.add_argument("--window_seconds", default=None, type=float, help="Maximum inference window, default 10 seconds")
+parser.add_argument("--hop_seconds", default=None, type=float, help="Window hop, default 9 seconds")
+parser.add_argument("--disable_chunking", action="store_true", help="Run the complete utterance as one window")
 args = parser.parse_args()
 
 
@@ -91,6 +87,9 @@ seed = args.seed if args.seed is not None else config.get("seed", 0)
 no_ref_audio = args.no_ref_audio or config.get("no_ref_audio", False)
 no_noisy_audio = args.no_noisy_audio or config.get("no_noisy_audio", False)
 no_token = args.no_token or config.get("no_token", False)
+window_seconds = args.window_seconds or config.get("window_seconds", 10.0)
+hop_seconds = args.hop_seconds or config.get("hop_seconds", 9.0)
+disable_chunking = args.disable_chunking or config.get("disable_chunking", False)
 
 device = args.device or config.get("device", device)
 
@@ -139,24 +138,7 @@ sway_sampling_coef = args.swaysampling
 # output path
 wave_path = Path(output_dir) / output_file
 
-# inference process
-tokenizer = s3tokenizer.load_model("speech_tokenizer_v1", download_root="src/S3Tokenizer/s3tokenizer/ckpts").cuda()  # or "speech_tokenizer_v1_25hz speech_tokenizer_v2_25hz"
-
-ref_audio_wav = s3tokenizer.load_audio(ref_audio).to(device)
-noisy_audio_wav = s3tokenizer.load_audio(noisy_audio).to(device)
-
-ref_audio_mel = s3tokenizer.log_mel_spectrogram(ref_audio_wav)
-noisy_audio_mel = s3tokenizer.log_mel_spectrogram(noisy_audio_wav)
-
-mels, mel_lens = s3tokenizer.padding([ref_audio_mel, noisy_audio_mel])
-
-codes, codes_lens = tokenizer.quantize(mels.cuda(), mel_lens.cuda())
-
-ref_tokens = codes[0, :codes_lens[0].item()]
-gen_tokens = codes[1, :codes_lens[1].item()]
-
 def main():
-    print("LLM inference ...")
     wav_to_llm_mel = MelSpec(
         n_fft=llm_mel_spec_cfg.n_fft,
         hop_length=llm_mel_spec_cfg.hop_length,
@@ -173,77 +155,55 @@ def main():
         target_sample_rate=fm_mel_spec_cfg.target_sample_rate,
         mel_spec_type=fm_mel_spec_cfg.mel_spec_type,
     ).to(device)
-
-    mels = wav_to_llm_mel(noisy_audio_wav.unsqueeze(0))
-    mels = mels.permute(0, 2, 1).half()
-    mels_len = torch.LongTensor([mels.shape[1]])
-    pred_tokens = llm_model.generate(mels, mels_len)
-
-    gen_tokens = pred_tokens[0, :-1]
-
-    print(f'LLM inference done')
-
-    ref_audio_wav_fm, sr = torchaudio.load(ref_audio)
-    noisy_audio_wav_fm, sr = torchaudio.load(noisy_audio)
-    if sr != fm_mel_spec_cfg.target_sample_rate:
-        resampler = torchaudio.transforms.Resample(sr, fm_mel_spec_cfg.target_sample_rate)
-        ref_audio_wav_fm = resampler(ref_audio_wav_fm)
-        noisy_audio_wav_fm = resampler(noisy_audio_wav_fm)
-
-    ref_audio_wav_fm = ref_audio_wav_fm[0].to(device)
-    noisy_audio_wav_fm = noisy_audio_wav_fm[0].to(device)
-    ref_audio_mel_fm = wav_to_fm_mel(ref_audio_wav_fm.unsqueeze(0)).permute(0, 2, 1)
-    noisy_audio_mel_fm = wav_to_fm_mel(noisy_audio_wav_fm.unsqueeze(0)).permute(0, 2, 1)
-    ref_tokens_ = ref_tokens
-    gen_tokens_ = gen_tokens
-    ref_mel_lens = torch.LongTensor([ref_audio_mel_fm.shape[1]]).to(device)
-    if no_ref_audio:
-        total_mel_lens = torch.LongTensor([noisy_audio_mel_fm.shape[1]]).to(device)
-        total_tokens = gen_tokens_.unsqueeze(0).to(device)
-    else:
-        total_mel_lens = torch.LongTensor([ref_audio_mel_fm.shape[1] + noisy_audio_mel_fm.shape[1]]).to(device)
-        total_tokens = torch.cat([ref_tokens_, gen_tokens_], dim=-1).unsqueeze(0).to(device)
-
-
-    print("FM inference ...")
-    with torch.inference_mode():
-        generated, _ = fm_model.sample(
-            cond=ref_audio_mel_fm,
-            cond_noisy=noisy_audio_mel_fm,
-            text=total_tokens,
-            duration=total_mel_lens,
-            lens=ref_mel_lens,
-            steps=nfe_step,
-            cfg_strength=cfg_strength,
-            sway_sampling_coef=sway_sampling_coef,
-            no_ref_audio=no_ref_audio,
-            no_noisy_audio=no_noisy_audio,
-            no_token=no_token,
-            seed=seed,
+    noisy_waveform, noisy_sr = torchaudio.load(noisy_audio)
+    reference_waveform = None
+    reference_sr = None
+    if not no_ref_audio:
+        reference_waveform, reference_sr = torchaudio.load(ref_audio)
+    effective_window = float(window_seconds)
+    effective_hop = float(hop_seconds)
+    if disable_chunking:
+        effective_window = max(effective_window, noisy_waveform.shape[-1] / noisy_sr + 1e-3)
+        effective_hop = effective_window
+    tokenizer = None
+    if not no_ref_audio:
+        tokenizer = s3tokenizer.load_model(
+            "speech_tokenizer_v1", download_root="src/S3Tokenizer/s3tokenizer/ckpts"
+        ).to(device)
+    output_sample_rate = int(getattr(fm_mel_spec_cfg, "output_sample_rate", fm_mel_spec_cfg.target_sample_rate))
+    generated_wave, info = enhance_waveform_chunked(
+        noisy_waveform,
+        noisy_sr,
+        llm_model=llm_model,
+        fm_model=fm_model,
+        vocoder=vocoder,
+        llm_mel_spec=wav_to_llm_mel,
+        fm_mel_spec=wav_to_fm_mel,
+        llm_sample_rate=int(llm_mel_spec_cfg.target_sample_rate),
+        fm_sample_rate=int(fm_mel_spec_cfg.target_sample_rate),
+        output_sample_rate=output_sample_rate,
+        fm_mel_spec_type=str(fm_mel_spec_cfg.mel_spec_type),
+        window_seconds=effective_window,
+        hop_seconds=effective_hop,
+        reference_waveform=reference_waveform,
+        reference_sample_rate=reference_sr,
+        s3_tokenizer=tokenizer,
+        no_ref_audio=no_ref_audio,
+        no_noisy_audio=no_noisy_audio,
+        no_token=no_token,
+        nfe_steps=nfe_step,
+        cfg_strength=cfg_strength,
+        sway_sampling_coef=sway_sampling_coef,
+        seed=seed,
+        device=device,
+    )
+    if output_sample_rate != args.save_sample_rate:
+        generated_wave = torchaudio.functional.resample(
+            generated_wave, output_sample_rate, args.save_sample_rate
         )
-        # Final result
-        assert len(generated) == 1
-        gen = generated[0]
-        target_rms = torch.sqrt(torch.mean(torch.square(noisy_audio_wav))).cpu()
-        if not no_ref_audio:
-            gen = gen[ref_mel_lens : total_mel_lens, :].unsqueeze(0)
-        else:
-            gen = gen.unsqueeze(0)
-        gen_mel_spec = gen.permute(0, 2, 1).to(torch.float32)
-        if fm_mel_spec_cfg.mel_spec_type == "vocos":
-            generated_wave = vocoder.decode(gen_mel_spec).cpu()
-        elif fm_mel_spec_cfg.mel_spec_type == "bigvgan":
-            generated_wave = vocoder(gen_mel_spec).squeeze(0).cpu()
-
-        if hasattr(fm_mel_spec_cfg, 'output_sample_rate'):
-            output_sample_rate = fm_mel_spec_cfg.output_sample_rate
-        else:
-            output_sample_rate = fm_mel_spec_cfg.target_sample_rate
-        resampler = torchaudio.transforms.Resample(output_sample_rate, args.save_sample_rate)
-        generated_wave = resampler(generated_wave)
-        rms = torch.sqrt(torch.mean(torch.square(generated_wave)))
-        generated_wave = generated_wave / rms * target_rms
-        torchaudio.save(wave_path, generated_wave, args.save_sample_rate)
+    wave_path.parent.mkdir(parents=True, exist_ok=True)
+    torchaudio.save(wave_path, generated_wave.cpu(), args.save_sample_rate)
+    print(f"Saved {wave_path} | windows={info['num_windows']} hop={info['hop_seconds']:.3f}s")
 
 if __name__ == "__main__":
     main()

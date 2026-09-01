@@ -36,6 +36,7 @@ optim:
 
 model:
   name: SenSE_LLM_Base
+  tokenizer: s3tokenizer_v1_50hz
   backbone: LLM_LLaMA
   token_eos: 4098
   s3:
@@ -51,6 +52,13 @@ model:
     nhead: 16
     num_layers: 20
     vocab_size: 4096
+  mel_spec:
+    target_sample_rate: 16000
+    n_mel_channels: 128
+    hop_length: 160
+    win_length: 400
+    n_fft: 400
+    mel_spec_type: whisper
 
 ckpts:
   # Share the Stage 1 directory so model_last.pt at update 50k is resumed.

@@ -97,6 +97,8 @@ def test_stage1_config_matches_dream_gsr_16k_data_contract():
     assert list(cfg.data.length_bucket_boundaries_sec) == [3.0, 4.5, 6.0, 7.5, 9.0, 10.0]
     assert cfg.optim.max_updates == 50_000
     assert cfg.model.arch.freeze_encoder is True
+    assert cfg.model.mel_spec.n_mel_channels == 128
+    assert cfg.model.mel_spec.target_sample_rate == 16_000
     assert cfg.ckpts.resume is False
 
 

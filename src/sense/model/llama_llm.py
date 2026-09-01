@@ -151,7 +151,18 @@ class LLM_LLaMA(nn.Module):
             "loss": loss
         }
 
-    def generate(self, mels, mels_len, wavs=None, wavs_len=None, ref_mels=None, ref_mels_len=None, ref_tokens=None, ref_tokens_len=None):
+    def generate(
+        self,
+        mels,
+        mels_len,
+        wavs=None,
+        wavs_len=None,
+        ref_mels=None,
+        ref_mels_len=None,
+        ref_tokens=None,
+        ref_tokens_len=None,
+        max_new_tokens=2000,
+    ):
         if ref_mels is not None:
             mels = torch.cat([ref_mels, mels], dim=1)
             mels_len = mels_len + ref_mels_len
@@ -178,7 +189,7 @@ class LLM_LLaMA(nn.Module):
         # )
         output_ids = self.llama.generate(
             inputs_embeds=embeds,
-            max_new_tokens=2000,  # 4000
+            max_new_tokens=max_new_tokens,
             do_sample=False,
             repetition_penalty=1.1,
             eos_token_id=self.vocab_size - 1,
