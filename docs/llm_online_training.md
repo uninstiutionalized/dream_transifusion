@@ -40,6 +40,7 @@ accelerate launch -m sense.train.train_llm_online \
   data.samples_per_epoch=32 \
   data.num_workers=0 \
   optim.max_updates=2 \
+  optim.num_warmup_updates=0 \
   ckpts.save_dir=ckpts/SenSE_LLM_online_smoke
 ```
 
@@ -51,3 +52,28 @@ at your own Dream-GSR-schema inventory.
 Online degradation stays in DataLoader workers. Clean S3 targets are extracted
 on each training rank after the batch reaches the GPU, and EOS token 4098 is
 appended before causal-language-model loss computation.
+
+## Stage 2
+
+Stage 2 resumes the Stage 1 `model_last.pt` at absolute update 50,000, switches
+to Dream-GSR's `v2_stage2_hard_16k.yaml` degradation policy, and trains to
+absolute update 150,000:
+
+```bash
+accelerate launch -m sense.train.train_llm_online \
+  --config-name SenSE_LLM_Online_16k_Stage2
+```
+
+The Stage 2 scheduler starts at `1e-5` when the loaded checkpoint is exactly at
+update 50,000. Later Stage 2 resumes restore their saved scheduler state instead
+of restarting it again.
+
+## Checkpoints
+
+`model_last.pt` is the resumable checkpoint and contains model, optimizer,
+scheduler, and EMA state. Frozen Whisper encoder weights are omitted because
+they are reloaded from `model.arch.encoder_path`.
+
+Periodic `model_<update>.safetensors` files contain compact EMA inference
+weights only. The online Stage 1 and Stage 2 configs retain all periodic
+inference checkpoints, while the resumable `model_last.pt` is overwritten.

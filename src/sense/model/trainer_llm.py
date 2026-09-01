@@ -52,6 +52,7 @@ class Trainer_LLM:
         model_cfg_dict: dict = dict(),  # training config
         max_updates: int | None = None,
         auto_resume: bool = True,
+        scheduler_restart_update: int | None = None,
         batch_processor=None,
     ):
         ddp_kwargs = DistributedDataParallelKwargs(find_unused_parameters=True)
@@ -99,8 +100,12 @@ class Trainer_LLM:
             self.writer = SummaryWriter(log_dir=f"runs/{wandb_run_name}")
 
         self.model = model
+        self.learning_rate = float(learning_rate)
         self.max_updates = None if max_updates is None else int(max_updates)
         self.auto_resume = bool(auto_resume)
+        self.scheduler_restart_update = (
+            None if scheduler_restart_update is None else int(scheduler_restart_update)
+        )
         self.batch_processor = batch_processor
         # self.wavlm = self._reload_wavLM_large(device=self.accelerator.device)
         # self.tokenizer = s3tokenizer.load_model("speech_tokenizer_v1", download_root="src/S3Tokenizer/s3tokenizer/ckpts").to(self.accelerator.device)
@@ -143,34 +148,72 @@ class Trainer_LLM:
     @property
     def is_main(self):
         return self.accelerator.is_main_process
-    
+
+    def _frozen_encoder_prefixes(self) -> tuple[str, ...]:
+        model = self.accelerator.unwrap_model(self.model)
+        encoder = getattr(model, "encoder", None)
+        parameters = list(encoder.parameters()) if encoder is not None else []
+        return ("encoder.",) if parameters and not any(parameter.requires_grad for parameter in parameters) else ()
+
+    @staticmethod
+    def _without_prefixes(state_dict, prefixes: tuple[str, ...]):
+        if not prefixes:
+            return state_dict
+        return {key: value for key, value in state_dict.items() if not key.startswith(prefixes)}
+
+    @staticmethod
+    def _load_compact_state(module, state_dict, allowed_missing_prefixes: tuple[str, ...]):
+        incompatible = module.load_state_dict(state_dict, strict=False)
+        disallowed_missing = [
+            key for key in incompatible.missing_keys if not key.startswith(allowed_missing_prefixes)
+        ]
+        if disallowed_missing or incompatible.unexpected_keys:
+            raise RuntimeError(
+                "Checkpoint state mismatch: "
+                f"missing={disallowed_missing[:10]}, unexpected={incompatible.unexpected_keys[:10]}"
+            )
+
     def save_checkpoint(self, update, last=False):
         self.accelerator.wait_for_everyone()
         if self.is_main:
-            checkpoint = dict(
-                model_state_dict=self.accelerator.unwrap_model(self.model).state_dict(),
-                optimizer_state_dict=self.accelerator.unwrap_model(self.optimizer).state_dict(),
-                ema_model_state_dict=self.ema_model.state_dict(),
-                scheduler_state_dict=self.scheduler.state_dict(),
-                update=update,
+            frozen_prefixes = self._frozen_encoder_prefixes()
+            model_state = self._without_prefixes(
+                self.accelerator.unwrap_model(self.model).state_dict(),
+                frozen_prefixes,
+            )
+            ema_state = self._without_prefixes(
+                self.ema_model.state_dict(),
+                tuple(f"ema_model.{prefix}" for prefix in frozen_prefixes),
             )
             if not os.path.exists(self.checkpoint_path):
                 os.makedirs(self.checkpoint_path)
             if last:
+                checkpoint = dict(
+                    model_state_dict=model_state,
+                    optimizer_state_dict=self.optimizer.state_dict(),
+                    ema_model_state_dict=ema_state,
+                    scheduler_state_dict=self.scheduler.state_dict(),
+                    update=update,
+                )
                 self.accelerator.save(checkpoint, f"{self.checkpoint_path}/model_last.pt")
                 print(f"Saved last checkpoint at update {update}")
             else:
                 if self.keep_last_n_checkpoints == 0:
                     return
-                self.accelerator.save(checkpoint, f"{self.checkpoint_path}/model_{update}.pt")
+                from safetensors.torch import save_file
+
+                inference_state = {
+                    key: value.detach().cpu().contiguous()
+                    for key, value in ema_state.items()
+                    if torch.is_tensor(value)
+                }
+                save_file(inference_state, f"{self.checkpoint_path}/model_{update}.safetensors")
                 if self.keep_last_n_checkpoints > 0:
-                    # Updated logic to exclude pretrained model from rotation
                     checkpoints = [
                         f
                         for f in os.listdir(self.checkpoint_path)
                         if f.startswith("model_")
-                        and not f.startswith("pretrained_")  # Exclude pretrained models
-                        and f.endswith(".pt")
+                        and f.endswith((".pt", ".safetensors"))
                         and f != "model_last.pt"
                     ]
                     checkpoints.sort(key=lambda x: int(x.split("_")[1].split(".")[0]))
@@ -179,7 +222,7 @@ class Trainer_LLM:
                         os.remove(os.path.join(self.checkpoint_path, oldest_checkpoint))
                         print(f"Removed old checkpoint: {oldest_checkpoint}")
 
-    def load_checkpoint(self):
+    def load_checkpoint(self, *, scheduler_restart_update: int | None = None):
         if not self.auto_resume:
             return 0
         if (
@@ -227,8 +270,13 @@ class Trainer_LLM:
             if key in checkpoint["ema_model_state_dict"]:
                 del checkpoint["ema_model_state_dict"][key]
 
+        frozen_prefixes = self._frozen_encoder_prefixes()
         if self.is_main:
-            self.ema_model.load_state_dict(checkpoint["ema_model_state_dict"])
+            self._load_compact_state(
+                self.ema_model,
+                checkpoint["ema_model_state_dict"],
+                tuple(f"ema_model.{prefix}" for prefix in frozen_prefixes),
+            )
 
         if "update" in checkpoint or "step" in checkpoint:
             # patch for backward compatibility, with before f992c4e
@@ -243,23 +291,73 @@ class Trainer_LLM:
                 if key in checkpoint["model_state_dict"]:
                     del checkpoint["model_state_dict"][key]
 
-            self.accelerator.unwrap_model(self.model).load_state_dict(checkpoint["model_state_dict"])
-            self.accelerator.unwrap_model(self.optimizer).load_state_dict(checkpoint["optimizer_state_dict"])
-            if self.scheduler:
-                self.scheduler.load_state_dict(checkpoint["scheduler_state_dict"])
+            self._load_compact_state(
+                self.accelerator.unwrap_model(self.model),
+                checkpoint["model_state_dict"],
+                frozen_prefixes,
+            )
+            self.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
             update = checkpoint["update"]
+            restart_scheduler = scheduler_restart_update is not None and update == scheduler_restart_update
+            if self.scheduler and not restart_scheduler:
+                self.scheduler.load_state_dict(checkpoint["scheduler_state_dict"])
+            if restart_scheduler:
+                self._reset_optimizer_learning_rate()
+                if self.is_main:
+                    print(
+                        f"Restarted scheduler at update {update} with learning rate {self.learning_rate:g}",
+                        flush=True,
+                    )
         else:
             checkpoint["model_state_dict"] = {
                 k.replace("ema_model.", ""): v
                 for k, v in checkpoint["ema_model_state_dict"].items()
                 if k not in ["initted", "update", "step"]
             }
-            self.accelerator.unwrap_model(self.model).load_state_dict(checkpoint["model_state_dict"])
+            self._load_compact_state(
+                self.accelerator.unwrap_model(self.model),
+                checkpoint["model_state_dict"],
+                frozen_prefixes,
+            )
             update = 0
 
         del checkpoint
         gc.collect()
         return update
+
+    def _build_scheduler(self, total_updates: int, warmup_updates: int):
+        if total_updates <= 0:
+            raise ValueError(f"Scheduler needs positive total updates, got {total_updates}")
+        if warmup_updates < 0 or warmup_updates >= total_updates:
+            raise ValueError(
+                f"Training needs more total updates than warmup updates: "
+                f"total={total_updates}, warmup={warmup_updates}"
+            )
+        decay_updates = total_updates - warmup_updates
+        if warmup_updates == 0:
+            return LinearLR(self.optimizer, start_factor=1.0, end_factor=1e-8, total_iters=decay_updates)
+        warmup_scheduler = LinearLR(
+            self.optimizer,
+            start_factor=1e-8,
+            end_factor=1.0,
+            total_iters=warmup_updates,
+        )
+        decay_scheduler = LinearLR(
+            self.optimizer,
+            start_factor=1.0,
+            end_factor=1e-8,
+            total_iters=decay_updates,
+        )
+        return SequentialLR(
+            self.optimizer,
+            schedulers=[warmup_scheduler, decay_scheduler],
+            milestones=[warmup_updates],
+        )
+
+    def _reset_optimizer_learning_rate(self):
+        for param_group in self.optimizer.param_groups:
+            param_group["lr"] = self.learning_rate
+            param_group["initial_lr"] = self.learning_rate
     
     def train(self, train_dataset: Dataset | DataLoader, num_workers=16, resumable_with_seed: int = None):
 
@@ -311,20 +409,29 @@ class Trainer_LLM:
         # otherwise by default with split_batches=False, warmup steps change with num_processes
         updates_per_epoch = math.ceil(len(train_dataloader) / self.grad_accumulation_steps)
         total_updates = self.max_updates or (updates_per_epoch * self.epochs)
-        decay_updates = total_updates - warmup_updates
-        if decay_updates <= 0:
+        scheduler_updates = total_updates
+        if self.scheduler_restart_update is not None:
+            scheduler_updates -= self.scheduler_restart_update
+            if scheduler_updates <= 0:
+                raise ValueError(
+                    f"Scheduler restart must precede max_updates: "
+                    f"restart={self.scheduler_restart_update}, max_updates={total_updates}"
+                )
+        if warmup_updates >= scheduler_updates:
             raise ValueError(
-                f"Training needs more total updates than warmup updates: total={total_updates}, warmup={warmup_updates}"
+                f"Training needs more scheduler updates than warmup updates: "
+                f"total={scheduler_updates}, warmup={warmup_updates}"
             )
-        warmup_scheduler = LinearLR(self.optimizer, start_factor=1e-8, end_factor=1.0, total_iters=warmup_updates)
-        decay_scheduler = LinearLR(self.optimizer, start_factor=1.0, end_factor=1e-8, total_iters=decay_updates)
-        self.scheduler = SequentialLR(
-            self.optimizer, schedulers=[warmup_scheduler, decay_scheduler], milestones=[warmup_updates]
-        )
+        self.scheduler = self._build_scheduler(scheduler_updates, warmup_updates)
         train_dataloader, self.scheduler = self.accelerator.prepare(
             train_dataloader, self.scheduler
         )  # actual multi_gpu updates = single_gpu updates / gpu nums
-        start_update = self.load_checkpoint()
+        start_update = self.load_checkpoint(scheduler_restart_update=self.scheduler_restart_update)
+        if self.scheduler_restart_update is not None and start_update < self.scheduler_restart_update:
+            raise ValueError(
+                f"Stage checkpoint predates scheduler restart: "
+                f"checkpoint_update={start_update}, restart={self.scheduler_restart_update}"
+            )
         global_update = start_update
         effective_epochs = max(self.epochs, math.ceil(total_updates / max(1, updates_per_epoch)))
 

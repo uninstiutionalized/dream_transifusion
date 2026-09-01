@@ -89,6 +89,7 @@ def main(cfg):
         model_cfg_dict=OmegaConf.to_container(cfg, resolve=True),
         max_updates=int(cfg.optim.max_updates),
         auto_resume=bool(cfg.ckpts.resume),
+        scheduler_restart_update=cfg.optim.get("scheduler_restart_update"),
         accelerate_kwargs={"mixed_precision": str(cfg.optim.mixed_precision)},
     )
     trainer.batch_processor = LLMOnlineBatchProcessor(

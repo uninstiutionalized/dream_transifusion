@@ -191,6 +191,15 @@ def transcribe(ref_audio, language=None):
 
 
 def load_checkpoint(model, ckpt_path, device: str, dtype=None, use_ema=True):
+    def load_state_allowing_frozen_encoder(state_dict):
+        incompatible = model.load_state_dict(state_dict, strict=False)
+        disallowed_missing = [key for key in incompatible.missing_keys if not key.startswith("encoder.")]
+        if disallowed_missing or incompatible.unexpected_keys:
+            raise RuntimeError(
+                "Checkpoint state mismatch: "
+                f"missing={disallowed_missing[:10]}, unexpected={incompatible.unexpected_keys[:10]}"
+            )
+
     if dtype is None:
         dtype = (
             torch.float16
@@ -227,11 +236,11 @@ def load_checkpoint(model, ckpt_path, device: str, dtype=None, use_ema=True):
             if key in checkpoint["model_state_dict"]:
                 del checkpoint["model_state_dict"][key]
 
-        model.load_state_dict(checkpoint["model_state_dict"])
+        load_state_allowing_frozen_encoder(checkpoint["model_state_dict"])
     else:
         if ckpt_type == "safetensors":
             checkpoint = {"model_state_dict": checkpoint}
-        model.load_state_dict(checkpoint["model_state_dict"])
+        load_state_allowing_frozen_encoder(checkpoint["model_state_dict"])
 
     del checkpoint
     torch.cuda.empty_cache()
