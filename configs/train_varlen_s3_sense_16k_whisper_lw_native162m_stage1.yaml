@@ -26,6 +26,8 @@ target_param_tolerance: 0.01
 
 lr: 2.0e-4
 
+batch_size: 16
+
 wandb_tags:
   - train
   - v2-degradation
