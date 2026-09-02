@@ -1,0 +1,36 @@
+# Native AR baseline matched to Whisper Native DLM 162M Stage 1.
+# Same data, degradation, condition encoder, and step budget; NTP instead of masked DLM.
+
+extends: ../train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml
+
+run_name: train_s3_sense_16k_whisper_layerweighted_native_ar_162m
+output_dir: runs
+
+train_mode: all
+no_text_prompt: true
+
+ar_hidden_size: 768
+ar_num_layers: 19
+ar_num_attention_heads: 12
+ar_num_key_value_heads: 4
+ar_intermediate_size: 3008
+ar_rope_theta: 1000000.0
+ar_attention_dropout: 0.0
+ar_max_position_embeddings: 4096
+token_length_slack: 1.2
+
+lr: 2.0e-4
+batch_size: 16
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage1-balanced-16k
+  - s3_sense
+  - whisper-large-v3-only
+  - whisper-layer-weighting
+  - native-audio-ar
+  - scratch
+  - native-162m
+  - varlen
+  - ntp

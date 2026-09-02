@@ -1,0 +1,30 @@
+# Tiny CPU architecture for debugging Native AR packing / NTP. Not a real experiment.
+
+extends: train_native_audio_ar_162m_stage1.yaml
+
+run_name: train_native_audio_ar_cpu_smoke
+report_to: none
+allow_cpu: true
+max_steps: 2
+batch_size: 1
+num_workers: 0
+save_every: 2
+log_every: 1
+mixed_precision: "no"
+dtype: float32
+trainable_param_dtype: float32
+gradient_checkpointing: false
+
+ar_hidden_size: 32
+ar_num_layers: 2
+ar_num_attention_heads: 4
+ar_num_key_value_heads: 2
+ar_intermediate_size: 64
+ar_max_position_embeddings: 128
+
+condition_mode: mel
+semantic_backbone: none
+fusion_mode: sum
+condition_time_mode: target
+whisper_layer_weighting: false
+target_trainable_params: 0
