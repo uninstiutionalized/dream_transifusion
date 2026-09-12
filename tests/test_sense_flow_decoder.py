@@ -120,12 +120,26 @@ def test_decode_oracle_no_ref_kwargs():
     assert kw["no_token"] is False
     assert kw["steps"] == 8
     assert kw["cfg_strength"] == 0.5
+    assert kw["cfg_null_mode"] == "token_and_noisy"
     assert kw["sway_sampling_coef"] == -1.0
     assert kw["seed"] == 0
     assert torch.equal(kw["text"], codes)
     assert kw["cond"].shape == kw["cond_noisy"].shape
     assert int(kw["lens"][0]) == 0
     assert int(kw["duration"][0]) == kw["cond"].shape[1]
+
+
+def test_decode_passes_cfg_null_mode_token_only():
+    decoder = _make_decoder(cfg_null_mode="token_only")
+    codes = torch.arange(10, dtype=torch.long).unsqueeze(0)
+    noisy = torch.randn(1, 24000)
+    decoder.decode_to_wav(codes, condition_wav=noisy)
+    assert decoder.fm_model.last_kwargs["cfg_null_mode"] == "token_only"
+
+
+def test_decode_rejects_unknown_cfg_null_mode():
+    with pytest.raises(ValueError, match="cfg_null_mode"):
+        _make_decoder(cfg_null_mode="drop_everything")
 
 
 def test_decode_batch_and_rms_match():
@@ -181,6 +195,7 @@ def test_build_sense_flow_decoder_helper(monkeypatch):
         sample_rate=24000,
         sense_nfe_step=4,
         sense_cfg_strength=0.25,
+        sense_cfg_null_mode="token_only",
         sense_sway_sampling_coef=-0.5,
         sense_seed=7,
         sense_match_rms=False,
@@ -189,6 +204,7 @@ def test_build_sense_flow_decoder_helper(monkeypatch):
     assert isinstance(decoder, _FakeDecoder)
     assert captured["nfe_step"] == 4
     assert captured["cfg_strength"] == 0.25
+    assert captured["cfg_null_mode"] == "token_only"
     assert captured["seed"] == 7
     assert captured["match_rms"] is False
 
@@ -484,3 +500,97 @@ def test_sense_cfm_sample_source_honors_duration_tensor():
     assert "inferred_duration = cond_seq_len + noisy_cond_seq_len" in text
     assert "\n        duration = cond_seq_len + noisy_cond_seq_len" not in text
     assert "if torch.is_tensor(duration):" in text
+
+
+def test_cfm_cfg_null_mode_drop_flags():
+    """token_only null keeps noisy; token_and_noisy null drops both."""
+    from enhance_dream.sense_flow_decoder import _bootstrap_sense_inference_modules
+
+    _bootstrap_sense_inference_modules()
+    from sense.model.cfm import CFM
+
+    class _StubMel(torch.nn.Module):
+        n_mel_channels = 4
+
+        def __init__(self):
+            super().__init__()
+            self.register_parameter("dummy", torch.nn.Parameter(torch.zeros(1)))
+
+        def forward(self, wav: torch.Tensor) -> torch.Tensor:
+            raise AssertionError("sample() should receive mel tensors, not raw wav")
+
+    class _StubTx(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.dim = 4
+            self.calls: list[dict[str, bool]] = []
+            self.register_parameter("dummy", torch.nn.Parameter(torch.zeros(1)))
+
+        def forward(self, **kwargs):
+            self.calls.append(
+                {
+                    "drop_text": bool(kwargs["drop_text"]),
+                    "drop_noisy_audio_cond": bool(kwargs["drop_noisy_audio_cond"]),
+                    "drop_audio_cond": bool(kwargs["drop_audio_cond"]),
+                }
+            )
+            return torch.zeros_like(kwargs["x"])
+
+        def clear_cache(self):
+            return None
+
+    def _run(mode: str) -> list[dict[str, bool]]:
+        tx = _StubTx()
+        cfm = CFM(
+            transformer=tx,
+            mel_spec_module=_StubMel(),
+            num_channels=4,
+            odeint_kwargs=dict(method="euler"),
+        )
+        cond = torch.zeros(1, 8, 4)
+        text = torch.zeros(1, 8, dtype=torch.long)
+        cfm.sample(
+            cond=cond,
+            cond_noisy=cond.clone(),
+            text=text,
+            duration=8,
+            lens=torch.zeros(1, dtype=torch.long),
+            steps=1,
+            cfg_strength=1.0,
+            no_ref_audio=True,
+            no_noisy_audio=False,
+            no_token=False,
+            cfg_null_mode=mode,
+            seed=0,
+        )
+        return tx.calls
+
+    both = _run("token_and_noisy")
+    assert len(both) >= 2
+    # ODE step: conditioned pred, then null
+    assert both[0] == {
+        "drop_text": False,
+        "drop_noisy_audio_cond": False,
+        "drop_audio_cond": False,
+    }
+    assert both[1] == {
+        "drop_text": True,
+        "drop_noisy_audio_cond": True,
+        "drop_audio_cond": True,
+    }
+
+    token_only = _run("token_only")
+    assert len(token_only) >= 2
+    assert token_only[0] == {
+        "drop_text": False,
+        "drop_noisy_audio_cond": False,
+        "drop_audio_cond": False,
+    }
+    assert token_only[1] == {
+        "drop_text": True,
+        "drop_noisy_audio_cond": False,
+        "drop_audio_cond": True,
+    }
+
+    with pytest.raises(ValueError, match="cfg_null_mode"):
+        _run("bogus")

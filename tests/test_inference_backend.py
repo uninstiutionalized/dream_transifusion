@@ -651,6 +651,35 @@ def test_restore_waveform_chunks_accepts_winner_strategy():
     assert n_tokens > 0
 
 
+def test_restore_waveform_chunks_allows_16k_source_24k_backend():
+    """16 kHz Dream + 24 kHz WavTokenizer: long clips must chunk+stitch."""
+
+    class _RateAwareCodec(_StubCodec):
+        def decode_codes(self, codes: torch.LongTensor) -> torch.Tensor:
+            # 75 token/s @ 24 kHz → 320 samples/token
+            return torch.zeros(codes.shape[0], int(codes.shape[1]) * 320)
+
+    codec = _RateAwareCodec()
+    backend = resolve_audio_backend(codec=codec)
+    # 12 s @ 16 kHz with 10 s cap / 1 s overlap → 2 chunks
+    out, info = restore_waveform_chunked(
+        torch.zeros(16000 * 12),
+        audio_backend=backend,
+        model=_StubModel(),
+        source_sample_rate=16000,
+        chunk_seconds=10.0,
+        overlap_seconds=1.0,
+        chunk_batch_size=1,
+        steps=1,
+        variable_length=True,
+    )
+    assert info["restore_mode"] == "variable_length_chunked"
+    assert info["num_chunks"] == 2
+    assert info["output_sample_rate"] == 24000
+    assert out.ndim == 1
+    assert out.numel() == 24000 * 12
+
+
 def test_uses_native_varlen_restore_respects_train_cap():
     sr = 24000
     assert uses_native_varlen_restore(240000, sample_rate=sr, max_seconds=10.0, variable_length=True)
