@@ -981,7 +981,6 @@ def restore_waveform_chunked(
     """
     strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
-    backend_sr = int(backend.tokenizer.sample_rate)
     output_sr = int(backend.decoder.sample_rate)
 
     if chunk_seconds <= 0:
@@ -1004,11 +1003,10 @@ def restore_waveform_chunked(
             f"Invalid chunk/hop samples: chunk={chunk_samples}, hop={hop_samples}, "
             f"sr={source_sample_rate}"
         )
-    if source_sample_rate != backend_sr:
-        raise ValueError(
-            "Chunked overlap stitch currently requires source_sample_rate == backend sample_rate "
-            f"(got source={source_sample_rate}, backend={backend_sr})"
-        )
+    # Chunking is planned in source_sample_rate (e.g. Dream 16 kHz). Each chunk is
+    # restored via restore_waveform, which resamples to tokenizer rate (e.g. 24 kHz
+    # WavTokenizer) and returns decoder-rate audio; stitch below scales starts /
+    # lengths to output_sr. source_sample_rate may differ from the tokenizer rate.
 
     total = int(wav_source.numel())
     starts = (

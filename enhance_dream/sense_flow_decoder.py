@@ -30,6 +30,8 @@ DEFAULT_VOCODER_DIR = (
 # Oracle defaults used in SenSE scripts/oracle_token_infer.py
 DEFAULT_NFE_STEP = 8
 DEFAULT_CFG_STRENGTH = 0.5
+# CFG null branch: legacy SenSE drops S3 tokens + noisy wav; token_only drops tokens only.
+DEFAULT_CFG_NULL_MODE = "token_and_noisy"
 DEFAULT_SWAY_SAMPLING_COEF = -1.0
 DEFAULT_SEED = 0
 DEFAULT_ODE_METHOD = "euler"
@@ -329,6 +331,7 @@ class SenseFlowDecoder:
         sample_rate: int = 24000,
         nfe_step: int = DEFAULT_NFE_STEP,
         cfg_strength: float = DEFAULT_CFG_STRENGTH,
+        cfg_null_mode: str = DEFAULT_CFG_NULL_MODE,
         sway_sampling_coef: float = DEFAULT_SWAY_SAMPLING_COEF,
         seed: int | None = DEFAULT_SEED,
         ode_method: str = DEFAULT_ODE_METHOD,
@@ -342,6 +345,12 @@ class SenseFlowDecoder:
         self.sample_rate = int(sample_rate)
         self.nfe_step = int(nfe_step)
         self.cfg_strength = float(cfg_strength)
+        if cfg_null_mode not in ("token_and_noisy", "token_only"):
+            raise ValueError(
+                f"Unknown cfg_null_mode={cfg_null_mode!r}; expected "
+                "'token_and_noisy' or 'token_only'"
+            )
+        self.cfg_null_mode = str(cfg_null_mode)
         self.sway_sampling_coef = float(sway_sampling_coef)
         self.seed = seed
         self.match_rms = bool(match_rms)
@@ -470,6 +479,7 @@ class SenseFlowDecoder:
             no_noisy_audio=False,
             no_token=False,
             seed=self.seed,
+            cfg_null_mode=self.cfg_null_mode,
         )
         return generated
 

@@ -409,6 +409,7 @@ def build_sense_flow_decoder(args: Any):
         sample_rate=int(getattr(args, "sense_output_sample_rate", 24000)),
         nfe_step=int(getattr(args, "sense_nfe_step", 8)),
         cfg_strength=float(getattr(args, "sense_cfg_strength", 0.5)),
+        cfg_null_mode=str(getattr(args, "sense_cfg_null_mode", "token_and_noisy")),
         sway_sampling_coef=float(getattr(args, "sense_sway_sampling_coef", -1.0)),
         seed=getattr(args, "sense_seed", 0),
         match_rms=bool(getattr(args, "sense_match_rms", True)),

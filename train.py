@@ -162,6 +162,15 @@ def _build_parser() -> argparse.ArgumentParser:
     model.add_argument("--sense-vocoder-path", default=None)
     model.add_argument("--sense-nfe-step", type=int, default=8)
     model.add_argument("--sense-cfg-strength", type=float, default=0.5)
+    model.add_argument(
+        "--sense-cfg-null-mode",
+        choices=("token_and_noisy", "token_only"),
+        default="token_and_noisy",
+        help=(
+            "SenSE CFM CFG null branch: drop S3 tokens+noisy (legacy) or tokens only "
+            "(keep noisy wav)."
+        ),
+    )
     model.add_argument("--sense-sway-sampling-coef", type=float, default=-1.0)
     model.add_argument("--sense-seed", type=int, default=0)
     model.add_argument(

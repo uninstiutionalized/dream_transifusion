@@ -478,6 +478,7 @@ def prepare_model(
     *,
     sense_nfe_step: int | None = None,
     sense_cfg_strength: float | None = None,
+    sense_cfg_null_mode: str | None = None,
     sense_seed: int | None = None,
 ):
     for key, default in _LEGACY_RUN_CONFIG_DEFAULTS.items():
@@ -496,6 +497,8 @@ def prepare_model(
             args_ns.sense_nfe_step = int(sense_nfe_step)
         if sense_cfg_strength is not None:
             args_ns.sense_cfg_strength = float(sense_cfg_strength)
+        if sense_cfg_null_mode is not None:
+            args_ns.sense_cfg_null_mode = str(sense_cfg_null_mode)
         if sense_seed is not None:
             args_ns.sense_seed = int(sense_seed)
         if getattr(args_ns, "audio_token_rate", None) is None:
@@ -543,6 +546,15 @@ def _parse_cli() -> argparse.Namespace:
     parser.add_argument("--sense-fm-ckpt", type=Path, default=None)
     parser.add_argument("--sense-nfe-step", type=int, default=None)
     parser.add_argument("--sense-cfg-strength", type=float, default=None)
+    parser.add_argument(
+        "--sense-cfg-null-mode",
+        choices=("token_and_noisy", "token_only"),
+        default=None,
+        help=(
+            "SenSE CFG null branch: token_and_noisy (legacy) or token_only "
+            "(keep noisy wav)."
+        ),
+    )
     parser.add_argument("--sense-seed", type=int, default=None)
     parser.add_argument("--skip-existing", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
@@ -592,6 +604,7 @@ def main() -> None:
         device,
         sense_nfe_step=cli.sense_nfe_step,
         sense_cfg_strength=cli.sense_cfg_strength,
+        sense_cfg_null_mode=cli.sense_cfg_null_mode,
         sense_seed=cli.sense_seed,
     )
     source_sample_rate = int(args_ns.sample_rate)

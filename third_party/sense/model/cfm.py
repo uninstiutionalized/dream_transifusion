@@ -105,8 +105,17 @@ class CFM(nn.Module):
         duplicate_test=False,
         t_inter=0.1,
         edit_mask=None,
+        cfg_null_mode: str = "token_and_noisy",
     ):
         self.eval()
+        # CFG null branch:
+        # - token_and_noisy: drop S3 tokens + noisy wav (+ ref), legacy SenSE default
+        # - token_only: drop S3 tokens only; keep noisy wav as condition
+        if cfg_null_mode not in ("token_and_noisy", "token_only"):
+            raise ValueError(
+                f"Unknown cfg_null_mode={cfg_null_mode!r}; expected "
+                "'token_and_noisy' or 'token_only'"
+            )
         # raw wave
 
         if cond.ndim == 2:
@@ -199,10 +208,22 @@ class CFM(nn.Module):
             if cfg_strength < 1e-5:
                 return pred
 
+            # Null branch for classifier-free guidance.
+            # token_only keeps noisy wav so CFG only pushes on the S3-token axis.
+            null_drop_noisy = cfg_null_mode == "token_and_noisy"
             null_pred = self.transformer(
-                x=x, cond=step_cond, cond_noisy=cond_noisy, text=text, time=t, mask=mask, drop_audio_cond=True, drop_noisy_audio_cond=True, drop_text=True, cache=True
+                x=x,
+                cond=step_cond,
+                cond_noisy=cond_noisy,
+                text=text,
+                time=t,
+                mask=mask,
+                drop_audio_cond=True,
+                drop_noisy_audio_cond=null_drop_noisy,
+                drop_text=True,
+                cache=True,
             )
-            
+
             return pred + (pred - null_pred) * cfg_strength
 
         # noise input
