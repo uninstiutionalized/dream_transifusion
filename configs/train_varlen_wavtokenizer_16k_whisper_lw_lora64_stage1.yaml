@@ -1,0 +1,38 @@
+# WavTokenizer-target counterpart of the 16 kHz Whisper layer-weighting run.
+# - degraded/model input: 16 kHz
+# - condition: frozen Whisper large-v3 at 16 kHz / 50 Hz
+# - clean target: frozen WavTokenizer Large at 24 kHz / 75 Hz
+# - DLM: Dream-v0-Instruct-7B with all-linear LoRA rank 64
+
+extends: train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml
+
+run_name: train_wavtokenizer_16k_whisper_layerweighted_lora64
+
+# The dataloader/degrader and Whisper condition stay at 16 kHz. train.py
+# resamples only the clean target from sample_rate to codec_sample_rate.
+sample_rate: 16000
+whisper_sample_rate: 16000
+condition_rate_hz: 50.0
+
+# WavTokenizer Large target/decode backend.
+audio_backend: wavtokenizer
+codec_sample_rate: 24000
+audio_token_rate: 75.0
+audio_codebook_size: 4096
+wavtokenizer_config: third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
+wavtokenizer_ckpt: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/WavTokenizer-large-speech-75token/wavtokenizer_large_speech_320_v2.ckpt
+wavtokenizer_bandwidth_id: 0
+
+# Preserve approximately the same masked time spans as the S3 50 Hz setup.
+span_mask_min: 5
+span_mask_max: 50
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage1-balanced-16k
+  - wavtokenizer-large
+  - whisper-large-v3-only
+  - whisper-layer-weighting
+  - lora-r64
+  - varlen

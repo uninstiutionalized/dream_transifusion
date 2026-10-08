@@ -1,0 +1,17 @@
+# SenSE CFM trainer layered on the already validated Dream-GSR Ascend image.
+ARG ASCEND_BASE_IMAGE=hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cann8.2-torch2.6
+FROM ${ASCEND_BASE_IMAGE}
+
+SHELL ["/bin/bash", "-lc"]
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+RUN python -m pip install \
+        --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        --no-deps ema-pytorch==0.8.3 \
+    && TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -c \
+        'from importlib.metadata import version; import ema_pytorch, wandb; \
+assert version("ema-pytorch") == "0.8.3"; \
+print("SenSE CFM Ascend dependencies are ready")'
+
+CMD ["bash"]

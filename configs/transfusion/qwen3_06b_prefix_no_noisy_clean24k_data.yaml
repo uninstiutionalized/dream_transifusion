@@ -1,0 +1,9 @@
+# Remove only observed Mel tokens. Whisper/BOS/S3 and the flow segment remain.
+# All omitted settings match qwen3_06b_prefix.yaml through config.py defaults.
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_qwen3_06b_prefix_no_noisy_joint_emilia340
+model:
+  semantic_fm_grad: true
+  noisy_mel_layout: prefix
+  use_noisy_mel: false
+data:
+  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/data_clean24k_ovrl340_emilia.yaml

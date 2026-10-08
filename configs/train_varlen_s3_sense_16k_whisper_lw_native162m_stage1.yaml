@@ -1,0 +1,41 @@
+# 16 kHz Whisper-large-v3 layer-weighting experiment with a scratch Native DLM.
+# This matches the Whisper LoRA-r64 Stage 1 experiment except for the DLM,
+# its trainable parameter budget, and the learning rate required for scratch training.
+
+extends: train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml
+
+run_name: train_s3_sense_16k_whisper_layerweighted_native162m
+
+# Randomly initialized audio-only DLM; Dream and LoRA are not constructed.
+model_arch: native_audio_dlm
+train_mode: all
+no_text_prompt: true
+
+# 161,592,576 Native-backbone parameters, matching the 161.48M Dream LoRA
+# budget to within 0.07%. Including audio I/O and the trainable Whisper
+# layer-mix/projector, the complete trainable model has 169,466,400 parameters.
+native_hidden_size: 768
+native_num_layers: 19
+native_num_attention_heads: 12
+native_num_key_value_heads: 4
+native_intermediate_size: 3008
+native_rope_theta: 1000000.0
+native_attention_dropout: 0.0
+target_trainable_params: 169466400
+target_param_tolerance: 0.01
+
+lr: 2.0e-4
+
+batch_size: 16
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage1-balanced-16k
+  - s3_sense
+  - whisper-large-v3-only
+  - whisper-layer-weighting
+  - native-audio-dlm
+  - scratch
+  - native-162m
+  - varlen

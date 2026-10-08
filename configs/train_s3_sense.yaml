@@ -1,0 +1,51 @@
+# Experimental S3Tokenizer + frozen SenSE CFM backend.
+# Training targets are S3 v1 50 Hz codes; CFM/BigVGAN are inference-only (not loaded in train).
+#
+# Example:
+#   python train.py --config configs/train_s3_sense.yaml
+#
+# Shares dataset mix defaults with train_en75_mls25 via data_config.
+
+extends: train_base.yaml
+data_config: data/en75_mls25.yaml
+
+run_name: train_s3_sense_en75+mls25_lora_24k
+
+batch_size: 12
+
+audio_backend: s3_sense
+audio_token_rate: 50.0
+audio_codebook_size: 4096
+
+# S3Tokenizer v1 (ONNX) — local checkpoint tree (Python package is pip `s3tokenizer`)
+s3tokenizer_model_name: speech_tokenizer_v1
+s3tokenizer_download_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer
+
+# SenSE weights only. CFM/DiT/BigVGAN source is vendored at third_party/sense.
+# Architecture yaml defaults to third_party/sense/configs/SenSE_CFM_Base.yaml.
+sense_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE
+sense_fm_ckpt: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/SenSE/SenSE_Base/SenSE_CFM.safetensors
+sense_vocoder_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/bigvgan_v2_24khz_100band_256x
+sense_nfe_step: 8
+sense_cfg_strength: 0.5
+sense_sway_sampling_coef: -1.0
+sense_seed: 0
+sense_match_rms: true
+# Training does not need CFM; train.py forces sense_load_decoder=false.
+sense_load_decoder: false
+
+# ~same wall-time spans as WavTokenizer 5–50 @ 75 Hz → ~3–33 @ 50 Hz
+span_mask_min: 3
+span_mask_max: 33
+condition_rate_hz: 50.0
+
+fusion_hidden_size: 1024
+fusion_num_layers: 12
+fusion_num_heads: 4
+fusion_ffn_size: 4096
+
+wandb_tags:
+  - train
+  - s3_sense
+  - lora
+  - 24k

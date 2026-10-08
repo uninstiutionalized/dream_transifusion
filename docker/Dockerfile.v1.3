@@ -1,0 +1,25 @@
+# Dream-GSR v1.3: v1.2 + UTMOS22 / NISQA evaluation dependencies.
+# Target image: docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.3
+#
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.v1.3 \
+#     -t docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.3 docker/
+
+FROM docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.2
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
+# requirements.docker.txt deliberately excludes torch/torchaudio so the CUDA
+# build inherited from v1.2 cannot be replaced by PyPI CPU wheels.
+COPY requirements.docker.txt /tmp/requirements.docker.txt
+RUN pip install \
+        -i ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        -r /tmp/requirements.docker.txt \
+    && rm -f /tmp/requirements.docker.txt \
+    && python -c "import librosa, matplotlib, pandas, torch, torchaudio, tqdm; print('UTMOS22/NISQA dependencies ok')"
+
+CMD ["bash"]

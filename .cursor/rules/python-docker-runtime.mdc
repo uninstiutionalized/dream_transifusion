@@ -1,0 +1,36 @@
+---
+description: Run Python via project Docker image on host; run directly inside containers
+alwaysApply: true
+---
+
+# Python Runtime: Docker vs Host
+
+Before running any Python command (`python`, `python3`, `pip`, pytest, training scripts, etc.), first check whether `docker` is available:
+
+```bash
+command -v docker
+```
+
+## Case 1: `docker` is available (on host)
+
+You are on the host. Do **not** run Python directly on the host. Run it inside:
+
+`docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.4`
+
+Requirements:
+
+- Use `--rm` so the container is removed on exit
+- Set `-w` to this project's **absolute** path (root is auto-mounted; do not add bind mounts)
+- Do **not** install missing packages or fix the environment yourself — report dependency/environment problems to the user
+
+Example:
+
+```bash
+docker run --rm -w /absolute/path/to/dream-gsr \
+  docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.4 \
+  python your_script.py
+```
+
+## Case 2: `docker` is not available (already in container)
+
+Run Python commands directly on the current environment. Do not try to nest another Docker run.

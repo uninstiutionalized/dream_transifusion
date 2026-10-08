@@ -1,0 +1,29 @@
+# Independent Qwen3 AR/NAR MoT. Paths and all omitted values resolve in config.py.
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_qwen3_06b
+model:
+  semantic_fm_grad: false  # Historical detached experiment only.
+  noisy_mel_layout: concat  # Historical feature-concat experiment; see qwen3_06b_prefix.yaml.
+  semantic_mode: lora
+  acoustic_mode: full
+  lora_rank: 64
+  lora_alpha: 128
+  lora_dropout: 0.05
+  use_noisy_mel: true
+  gradient_checkpointing: true
+conditioning:
+  pred_condition_prob: 0.2
+  cond_drop_prob: 0.2
+optim:
+  semantic_lr: 5.0e-5
+  acoustic_lr: 1.0e-4
+  semantic_warmup: 1000
+  acoustic_warmup: 1000
+  max_updates: 20000
+  grad_accumulation: 1
+  mixed_precision: bf16
+data:
+  batch_size: 2
+  seconds: 10.0
+inference:
+  steps: 8
+  cfg_strength: 0.5

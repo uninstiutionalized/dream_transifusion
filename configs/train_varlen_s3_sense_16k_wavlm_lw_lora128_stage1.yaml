@@ -1,0 +1,23 @@
+# LoRA-r128 counterpart of the 16 kHz WavLM layer-weighting Stage 1 run.
+# Keep every data/model/training choice aligned with the r64 experiment and
+# preserve alpha/rank = 2 for a clean rank-capacity comparison.
+
+extends: train_varlen_s3_sense_16k_wavlm_lw_lora64_stage1.yaml
+
+run_name: train_s3_sense_16k_wavlm_layerweighted_lora128
+
+lora_r: 128
+lora_alpha: 256
+
+# Match the r64 Stage 1 learning rate.
+lr: 5.0e-5
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage1-balanced-16k
+  - s3_sense
+  - wavlm-only
+  - wavlm-layer-weighting
+  - lora-r128
+  - varlen

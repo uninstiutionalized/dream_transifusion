@@ -1,0 +1,10 @@
+extends: qwen3_06b_prefix_stage2.yaml
+data:
+  seconds: 2.0
+  samples_per_epoch: 32
+optim:
+  schedule_start_update: 1
+  max_updates: 2
+runtime:
+  save_every: 1
+  valid_every: 0

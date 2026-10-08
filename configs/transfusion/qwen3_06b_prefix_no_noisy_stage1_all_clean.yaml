@@ -1,0 +1,5 @@
+# Archived full-clean curriculum before selection of Emilia + MLS.
+extends: qwen3_06b_prefix_stage1_all_clean.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_qwen3_06b_prefix_no_noisy_mixedrate340_stage1
+model:
+  use_noisy_mel: false

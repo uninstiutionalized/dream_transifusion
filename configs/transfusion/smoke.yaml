@@ -1,0 +1,14 @@
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_smoke
+model:
+  semantic_fm_grad: false  # Historical detached experiment only.
+  noisy_mel_layout: concat
+data:
+  batch_size: 1
+  seconds: 2.0
+  samples_per_epoch: 32
+  num_workers: 0
+optim:
+  max_updates: 3
+runtime:
+  valid_every: 0
+  save_every: 3

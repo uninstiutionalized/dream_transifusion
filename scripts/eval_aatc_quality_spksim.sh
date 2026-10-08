@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# AATC quality + two SpkSim for one wav/ dir. No CAcc.
+set -u
+set -o pipefail
+
+WORKDIR=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr
+WAV=${1:?wav dir}
+GPUS=${2:-4,5}
+CLEAN=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/aatc_testset_v1_release/clean
+IMG_Q=docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.3
+IMG_ASR=docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:espnet
+WAVLM_SH="$WORKDIR/evaluation/speaker_sim_wavlm.sh"
+EXPECTED=300
+
+WAV=$(cd "$WAV" && pwd)
+EVALD="$(dirname "$WAV")/eval"
+LOG="$EVALD/_eval_run.log"
+STATUS="$EVALD/_eval_run.status"
+FAILFILE="$EVALD/_eval_run.fail"
+JOBQUEUE="$EVALD/_eval_run.jobs"
+
+mkdir -p "$EVALD"
+exec > >(tee -a "$LOG") 2>&1
+echo "===== START $(date -Is) pid=$$ wav=$WAV ====="
+nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv || true
+
+log() { echo "[$(date -Is)] $*"; }
+set_status() { printf '%s\t%s\n' "$(date -Is)" "$*" >"$STATUS"; }
+metric_done() { [[ -s "$1" ]]; }
+dnsmos_done() { [[ -s "$1" ]] && grep -q '"P808"' "$1"; }
+
+: >"$EVALD/enhanced.scp"
+: >"$EVALD/reference_clean.scp"
+for f in "$WAV"/*.wav "$WAV"/*.flac; do
+  [[ -f "$f" ]] || continue
+  id=$(basename "$f"); id=${id%.*}
+  printf '%s %s\n' "$id" "$f" >>"$EVALD/enhanced.scp"
+done
+for f in "$CLEAN"/*.wav; do
+  [[ -f "$f" ]] || continue
+  id=$(basename "$f" .wav)
+  printf '%s %s\n' "$id" "$f" >>"$EVALD/reference_clean.scp"
+done
+sort -V -o "$EVALD/enhanced.scp" "$EVALD/enhanced.scp"
+sort -V -o "$EVALD/reference_clean.scp" "$EVALD/reference_clean.scp"
+
+missing=0 n=0
+while read -r id path; do
+  n=$((n + 1))
+  [[ -f "$path" ]] || missing=$((missing + 1))
+  grep -q "^${id} " "$EVALD/reference_clean.scp" || missing=$((missing + 1))
+done <"$EVALD/enhanced.scp"
+log "enhanced n=$n expected=$EXPECTED missing=$missing"
+[[ "$n" -eq "$EXPECTED" && "$missing" -eq 0 ]] || exit 1
+
+quality_docker() {
+  local gpu=$1; shift
+  docker run --rm --gpus "device=${gpu}" -e CUDA_VISIBLE_DEVICES=0 -w "$WORKDIR" "$IMG_Q" "$@"
+}
+
+run_dnsmos() {
+  docker run --rm -i --gpus "device=$1" -e CUDA_VISIBLE_DEVICES=0 -w "$WORKDIR" "$IMG_Q" python - <<PY
+import concurrent.futures
+class _Limited(concurrent.futures.ThreadPoolExecutor):
+    def __init__(self, *a, **k):
+        k["max_workers"] = 1
+        super().__init__(*a, **k)
+concurrent.futures.ThreadPoolExecutor = _Limited
+from evaluation.dnsmos import DEFAULT_DNSMOS_PATH, calculate_dnsmos_score
+print("DNSMOS", calculate_dnsmos_score(
+    r"$WAV", dnsmos_path=DEFAULT_DNSMOS_PATH,
+    csv_path=r"$EVALD/_dnsmos.csv", json_path=r"$EVALD/_dnsmos.json"), flush=True)
+PY
+}
+run_nisqa() { quality_docker "$1" python -m evaluation.nisqa -t "$WAV" --device cuda --batch-size 16 --output-dir "$EVALD"; }
+run_utmos() {
+  quality_docker "$1" python -m evaluation.utmos -t "$WAV" --device cuda --output-dir "$EVALD" \
+    --cache-dir "$WORKDIR/evaluation/UTMOS_CACHE"
+}
+run_rawnet3() {
+  docker run --rm --gpus "device=$1" -e CUDA_VISIBLE_DEVICES=0 -w "$WORKDIR" "$IMG_ASR" \
+    python -m evaluation.urgent2026_spksim \
+      --ref-scp "$EVALD/reference_clean.scp" --enhanced-scp "$EVALD/enhanced.scp" \
+      --model-tag /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/espnet/voxcelebs12_rawnet3 --device cuda --output-dir "$EVALD"
+}
+run_wavlm() {
+  bash "$WAVLM_SH" --ref-scp "$EVALD/reference_clean.scp" --enhanced-scp "$EVALD/enhanced.scp" \
+    --output-dir "$EVALD" --gpu "$1"
+}
+
+run_job() {
+  local metric=$1 gpu=$2
+  log "$metric gpu=$gpu"; set_status "RUNNING $metric gpu=$gpu"
+  case "$metric" in
+    dnsmos) dnsmos_done "$EVALD/_dnsmos.json" && { log SKIP; return 0; }; run_dnsmos "$gpu" ;;
+    nisqa) metric_done "$EVALD/_nisqa.json" && { log SKIP; return 0; }; run_nisqa "$gpu" ;;
+    utmos) metric_done "$EVALD/_utmos.json" && { log SKIP; return 0; }; run_utmos "$gpu" ;;
+    rawnet3) metric_done "$EVALD/urgent2026_spksim.json" && { log SKIP; return 0; }; run_rawnet3 "$gpu" ;;
+    wavlm) metric_done "$EVALD/wavlm_large_sim.json" && { log SKIP; return 0; }; run_wavlm "$gpu" ;;
+    *) return 1 ;;
+  esac
+}
+
+take_job() {
+  local line=""
+  { flock 8
+    if [[ -s "$JOBQUEUE" ]]; then
+      line=$(head -n1 "$JOBQUEUE")
+      tail -n +2 "$JOBQUEUE" >"${JOBQUEUE}.tmp"; mv "${JOBQUEUE}.tmp" "$JOBQUEUE"
+    fi
+  } 8>>"${JOBQUEUE}.lock"
+  printf '%s' "$line"
+}
+
+gpu_worker() {
+  local gpu=$1 metric
+  while true; do
+    metric=$(take_job); [[ -z "$metric" ]] && break
+    if ! run_job "$metric" "$gpu"; then log "FAIL $metric"; echo "$metric" >>"$FAILFILE"
+    else log "OK $metric"; fi
+  done
+}
+
+: >"$FAILFILE"; : >"$JOBQUEUE"
+for m in dnsmos nisqa utmos rawnet3 wavlm; do printf '%s\n' "$m" >>"$JOBQUEUE"; done
+IFS=',' read -r -a GPU_LIST <<<"$GPUS"
+log "queue=5 gpus=${GPU_LIST[*]}"
+workers=()
+for gpu in "${GPU_LIST[@]}"; do gpu_worker "$gpu" & workers+=("$!"); done
+fail=0
+for pid in "${workers[@]}"; do wait "$pid" || fail=1; done
+
+echo "===== RESULTS $(date -Is) fail=$fail ====="
+for f in _dnsmos.json _nisqa.json _utmos.json urgent2026_spksim.json wavlm_large_sim.json; do
+  if [[ -s "$EVALD/$f" ]]; then echo "---- $f ----"; cat "$EVALD/$f"; echo
+  else echo "MISSING $f"; fail=1; fi
+done
+set_status "ENDED fail=$fail"
+log "===== END $(date -Is) fail=$fail ====="
+exit "$fail"

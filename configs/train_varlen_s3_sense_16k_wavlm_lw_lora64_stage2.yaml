@@ -1,0 +1,23 @@
+extends: train_varlen_s3_sense_16k_wavlm_lw_lora64_stage1.yaml
+
+# Resume from the Stage 1 50k latest.pt checkpoint.
+run_name: train_s3_sense_16k_wavlm_layerweighted_lora64_stage2
+degradation_pipeline: v2
+degradation_config: configs/degradation/v2_stage2_hard_16k.yaml
+degradation_seed: 42
+
+max_steps: 150000
+lr: 1.0e-5
+lr_schedule_start_step: 50000
+warmup_steps: 0
+save_every: 10000
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage2-hard-tail-16k
+  - s3_sense
+  - wavlm-only
+  - wavlm-layer-weighting
+  - lora-r64
+  - varlen

@@ -1,0 +1,190 @@
+# Clean-speech mix: English 6 / Chinese 1 / MLS multilingual 2 (ratio 6:1:2).
+# Within each group, weights follow natural duration (hours).
+#
+# Attach from a train config with:
+#   data_config: data/en_zh_mls_612.yaml
+#
+# Formula:
+#   w_i = group_share * hours_i / sum(hours in group) * 10000
+# Noise / RIR pools keep the same natural-hour mix as data/base.yaml.
+
+samples_per_epoch: 1000000
+
+# =============================================================================
+# Clean speech
+# English block hours = 950.9756; Chinese block hours = 63.2;
+# MLS block hours = 6027.1
+# =============================================================================
+clean_sources:
+  # --- English (6/9 ≈ 66.67% total); within-group natural hours ---
+  - name: libritts_r
+    type: filelist
+    filelist: configs/manifests/libritts_r.json
+    weight: 3873.7930
+    language: en
+    duration_hours: 552.5824
+
+  - name: dns_read_speech
+    type: filelist
+    filelist: configs/manifests/dns_read_speech.json
+    weight: 1717.5344
+    language: en
+    duration_hours: 245.0
+
+  - name: vctk
+    type: filelist
+    filelist: configs/manifests/vctk.json
+    weight: 290.9293
+    language: en
+    duration_hours: 41.5
+
+  - name: urgent26_seniortalk
+    type: filelist
+    filelist: configs/manifests/urgent26_seniortalk.json
+    weight: 209.6093
+    language: en
+    duration_hours: 29.9
+
+  # ESD is multilingual in content; kept in the English block as in data/base.yaml.
+  - name: esd
+    type: filelist
+    filelist: configs/manifests/esd.json
+    weight: 204.0010
+    language: mixed
+    duration_hours: 29.1
+
+  - name: ljspeech
+    type: filelist
+    filelist: configs/manifests/ljspeech.json
+    weight: 167.5472
+    language: en
+    duration_hours: 23.9
+
+  - name: urgent26_ears
+    type: filelist
+    filelist: configs/manifests/urgent26_ears.json
+    weight: 123.3821
+    language: en
+    duration_hours: 17.6
+
+  - name: expresso
+    type: filelist
+    filelist: configs/manifests/expresso.json
+    weight: 78.9589
+    language: en
+    duration_hours: 11.2632
+
+  - name: dns_emotional
+    type: filelist
+    filelist: configs/manifests/dns_emotional.json
+    weight: 0.4907
+    language: en
+    duration_hours: 0.07
+
+  - name: dns_vocalset
+    type: filelist
+    filelist: configs/manifests/dns_vocalset.json
+    weight: 0.4206
+    language: en
+    duration_hours: 0.06
+
+  # --- Chinese (1/9 ≈ 11.11% total) ---
+  - name: aishell3
+    type: filelist
+    filelist: configs/manifests/aishell3.json
+    weight: 1111.1111
+    language: zh
+    duration_hours: 63.2
+
+  # --- MLS multilingual (2/9 ≈ 22.22% total); within-group natural hours ---
+  - name: mls_german
+    type: filelist
+    filelist: configs/manifests/mls_german.json
+    weight: 725.0585
+    language: de
+    duration_hours: 1966.5
+
+  - name: mls_dutch
+    type: filelist
+    filelist: configs/manifests/mls_dutch.json
+    weight: 573.0414
+    language: nl
+    duration_hours: 1554.2
+
+  - name: mls_french
+    type: filelist
+    filelist: configs/manifests/mls_french.json
+    weight: 396.9479
+    language: fr
+    duration_hours: 1076.6
+
+  - name: mls_spanish
+    type: filelist
+    filelist: configs/manifests/mls_spanish.json
+    weight: 338.3606
+    language: es
+    duration_hours: 917.7
+
+  - name: mls_italian
+    type: filelist
+    filelist: configs/manifests/mls_italian.json
+    weight: 91.2176
+    language: it
+    duration_hours: 247.4
+
+  - name: mls_portuguese
+    type: filelist
+    filelist: configs/manifests/mls_portuguese.json
+    weight: 59.3615
+    language: pt
+    duration_hours: 161.0
+
+  - name: mls_polish
+    type: filelist
+    filelist: configs/manifests/mls_polish.json
+    weight: 38.2347
+    language: pl
+    duration_hours: 103.7
+
+# =============================================================================
+# Noise (same natural-hour mix as data/base.yaml)
+# =============================================================================
+noise_sources:
+  - name: dns_noise
+    type: filelist
+    filelist: configs/manifests/dns_noise.json
+    weight: 177.1
+
+  - name: fsd50k
+    type: filelist
+    filelist: configs/manifests/fsd50k.json
+    weight: 108.6
+
+  - name: demand_48k
+    type: filelist
+    filelist: configs/manifests/demand_48k.json
+    weight: 24.0
+
+  - name: musiccaps
+    type: filelist
+    filelist: configs/manifests/musiccaps.json
+    weight: 15.3
+
+  - name: pointsource_noises
+    type: filelist
+    filelist: configs/manifests/pointsource_noises.json
+    weight: 5.9
+
+  - name: isotropic_noise
+    type: filelist
+    filelist: configs/manifests/isotropic_noise.json
+    weight: 0.76
+
+# =============================================================================
+# RIR (same as data/base.yaml)
+# =============================================================================
+rir_sources:
+  - name: dns_rir
+    type: filelist
+    filelist: configs/manifests/dns_rir.json
+    weight: 16.8

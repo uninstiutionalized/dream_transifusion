@@ -1,0 +1,23 @@
+# Dream-GSR v1.2: v1.1 + ONNX Runtime GPU for DNSMOS / ONNX metrics.
+# Target image: docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.2
+#
+# Build (from repo root):
+#   docker build -f docker/Dockerfile.v1.2 -t docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.2 docker/
+#
+# Pin 1.26.0: last PyPI onnxruntime-gpu built for CUDA 12.8 / cuDNN 9
+# (1.27+ defaults to CUDA 13). Do not also install CPU onnxruntime — it
+# overwrites the GPU native libs. GPU wheel already includes CPU EP.
+
+FROM docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.1
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
+RUN pip install \
+        -i ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        onnxruntime-gpu==1.26.0
+
+CMD ["bash"]

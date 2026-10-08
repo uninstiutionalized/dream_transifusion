@@ -1,0 +1,28 @@
+# Continue the successful 5k native pilot with a memory-efficient large batch.
+extends: train_native_audio_dlm.yaml
+
+run_name: native_audio_dlm_144m_continue_b48
+# At global batch 48, step 30k sees roughly the same number of examples as
+# step 150k at the pilot's global batch 8.
+max_steps: 80000
+lr: 1.0e-4
+lr_schedule: cosine
+lr_schedule_start_step: 5000
+warmup_steps: 0
+min_lr_ratio: 0.1
+save_every: 5000
+
+# One 32 GB GPU; a real forward/backward update used about 24.5 GB.
+batch_size: 48
+grad_accum_steps: 1
+num_workers: 8
+valid_batch_size: 48
+valid_batches: 6
+valid_num_workers: 4
+
+wandb_tags:
+  - native-audio-dlm
+  - continue-5k
+  - 144m
+  - wavlm-large
+  - batch48

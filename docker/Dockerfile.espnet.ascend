@@ -1,0 +1,56 @@
+# Dedicated URGENT 2026 WER/CER/CAcc and speaker-similarity evaluator for
+# Ascend 910B. This image intentionally does not install CUDA or flash-attn.
+#
+# Build with docker/ as the context, after building the main image (the
+# default base can also be overridden with an external image of the same ABI):
+#   docker build --platform linux/arm64 \
+#     -f Dockerfile.espnet.ascend \
+#     --build-arg ASCEND_BASE_IMAGE=dream-gsr:ascend-cann8.2-torch2.6 \
+#     -t dream-gsr:ascend-espnet-cann8.2 .
+#
+# Run on this server:
+#   docker run --rm --runtime=ascend \
+#     -e ASCEND_VISIBLE_DEVICES=2 \
+#     -v "$PWD:/workspace/dream-gsr" -w /workspace/dream-gsr \
+#     dream-gsr:ascend-espnet-cann8.2 bash
+
+ARG ASCEND_BASE_IMAGE=dream-gsr:ascend-cann8.2-torch2.6
+FROM ${ASCEND_BASE_IMAGE}
+
+SHELL ["/bin/bash", "-lc"]
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONUNBUFFERED=1 \
+    NLTK_DATA=/opt/nltk_data
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
+COPY requirements.urgent2026.ascend.txt /tmp/requirements.urgent2026.ascend.txt
+RUN python -m pip install \
+        --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        -r /tmp/requirements.urgent2026.ascend.txt \
+    && python -m pip install \
+        --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        --no-deps espnet==202412 espnet-model-zoo==0.1.7 \
+    && rm -f /tmp/requirements.urgent2026.ascend.txt \
+    && (python -m pip check || echo "pip check reported ESPnet's stale NumPy/librosa metadata constraints")
+
+# Keep this image usable when the optional local NLTK tree is mounted later.
+RUN mkdir -p /opt/nltk_data
+
+# Validate imports without touching an NPU during image build. Runtime NPU
+# validation is performed with ASCEND_VISIBLE_DEVICES in the run command.
+RUN TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -c \
+    'from importlib.metadata import version; import numpy, torch, torchaudio; \
+assert torch.__version__.startswith("2.6.0"), torch.__version__; \
+assert torchaudio.__version__.startswith("2.6.0"), torchaudio.__version__; \
+assert version("transformers") == "4.41.0", version("transformers"); \
+assert version("espnet") == "202412", version("espnet"); \
+assert version("espnet-model-zoo") == "0.1.7", version("espnet-model-zoo"); \
+assert numpy.__version__ == "1.26.0", numpy.__version__; \
+print("URGENT 2026 Ascend evaluator dependencies are ready")'
+
+CMD ["bash"]

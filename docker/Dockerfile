@@ -1,60 +1,54 @@
-# SenSE inference environment
-# Base: F5-TTS stack (SenSE is built on F5-TTS; most deps already present)
-FROM docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-f5tts:v1.0
+# Dream-GSR training / inference image.
+# Base: official PyTorch CUDA image (torch + torchaudio already included).
+# Host tip: this machine has driver 580 / CUDA 12.8-capable GPUs (A800).
 
-WORKDIR /workspace/SenSE
+# Target image: docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.0
+FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel
 
-# Use Tsinghua PyPI mirror for faster installs on HPC
-ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
 
-# f5tts base already provides: torch, torchaudio, transformers, hydra, accelerate,
-# vocos, torchdiffeq, x_transformers, ema_pytorch, librosa, safetensors, etc.
-RUN pip install --no-cache-dir -i ${PIP_INDEX} \
-    openai-whisper \
-    s3tokenizer \
-    s3prl \
-    "wespeaker @ git+https://gitclone.com/github.com/wenet-e2e/wespeaker.git"
+# Audio I/O (soundfile) and common build/runtime libs.
+# Use Tsinghua Ubuntu mirrors; default Ubuntu archives are often slow/unreachable here.
+RUN sed -i \
+        -e 's|http://archive.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' \
+        -e 's|http://security.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' \
+        /etc/apt/sources.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+        libsndfile1 \
+        libsndfile1-dev \
+        ffmpeg \
+        git \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install SenSE without re-resolving deps (eval extras still installed separately if needed)
-COPY pyproject.toml README.md ./
-COPY src ./src
-RUN pip install --no-cache-dir -i ${PIP_INDEX} -e . --no-deps
+WORKDIR /workspace/dream-gsr
 
-# FP16 inference fix for Whisper LayerNorm (see src/sense/infer/REAMD.md)
-RUN python - <<'PY'
-import pathlib
-
-path = pathlib.Path("/opt/conda/lib/python3.11/site-packages/whisper/model.py")
-text = path.read_text()
-
-old = """class LayerNorm(nn.LayerNorm):
-    def forward(self, x: Tensor) -> Tensor:
-        return super().forward(x.float()).type(x.dtype)"""
-
-new = """class LayerNorm(nn.LayerNorm):
-    def forward(self, x: Tensor) -> Tensor:
-        return F.layer_norm(
-            x.float(),
-            self.normalized_shape,
-            self.weight.float() if self.weight is not None else None,
-            self.bias.float() if self.bias is not None else None,
-            self.eps
-        ).type(x.dtype)"""
-
-if old not in text:
-    print("Whisper LayerNorm patch skipped (already patched or upstream changed)")
-else:
-    if "import torch.nn.functional as F" not in text:
-        text = text.replace(
-            "import torch.nn as nn",
-            "import torch.nn as nn\nimport torch.nn.functional as F",
-            1,
-        )
-    path.write_text(text.replace(old, new))
-    print("Patched whisper LayerNorm for FP16 inference")
+# Install project Python deps from Tsinghua PyPI mirror.
+# Do NOT reinstall torch/torchaudio from PyPI (would risk breaking the CUDA build).
+COPY requirements.docker.txt /tmp/requirements.docker.txt
+RUN pip install \
+        -i https://pypi.tuna.tsinghua.edu.cn/simple \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        -r /tmp/requirements.docker.txt \
+    && rm -f /tmp/requirements.docker.txt \
+    && python - <<'PY'
+import torch, torchaudio, transformers, peft, numpy, soundfile, pytest
+print("torch", torch.__version__, "cuda", torch.version.cuda)
+print("torchaudio", torchaudio.__version__)
+print("transformers", transformers.__version__)
+print("peft", peft.__version__)
+print("numpy", numpy.__version__)
+print("pytest", pytest.__version__)
+assert numpy.__version__.startswith("1."), f"expected numpy<2, got {numpy.__version__}"
+print("docker deps ok")
 PY
 
-ENV PYTHONUNBUFFERED=1
+RUN pip install datasets -i https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip install torchcodec==0.7.0 -i https://pypi.tuna.tsinghua.edu.cn/simple
 
-# Default: keep container alive for interactive use on HPC
+# Model weights / datasets should be mounted at runtime, e.g.:
+#   -v /path/to/ckpts:/ckpts -v /path/to/data:/data
 CMD ["bash"]

@@ -1,0 +1,12 @@
+extends: qwen3_06b_prefix_10s_stage1.yaml
+training_stage: 2
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_10s_frames_20261008/stage2
+data:
+  degradation: configs/degradation/v2_stage2_hard.yaml
+optim:
+  max_updates: 300000
+  schedule_start_update: 100000
+  semantic_lr: 1.0e-5
+  acoustic_lr: 2.0e-5
+  semantic_warmup: 0
+  acoustic_warmup: 0

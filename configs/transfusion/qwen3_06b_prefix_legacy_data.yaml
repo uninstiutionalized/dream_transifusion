@@ -1,0 +1,30 @@
+# Reproduce the joint prefix recipe before the 2026-10-08 data update.
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_qwen3_06b_prefix_joint
+model:
+  semantic_fm_grad: true
+  noisy_mel_layout: prefix
+  use_noisy_mel: true
+  semantic_mode: lora
+  acoustic_mode: full
+  lora_rank: 64
+  lora_alpha: 128
+  lora_dropout: 0.05
+  gradient_checkpointing: true
+conditioning:
+  pred_condition_prob: 0.2
+  cond_drop_prob: 0.2
+optim:
+  semantic_lr: 5.0e-5
+  acoustic_lr: 1.0e-4
+  semantic_warmup: 1000
+  acoustic_warmup: 1000
+  max_updates: 20000
+  grad_accumulation: 1
+  mixed_precision: bf16
+data:
+  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/sense_cfm_data_index/data_clean24k_indexed.yaml
+  batch_size: 2
+  seconds: 10.0
+inference:
+  steps: 8
+  cfg_strength: 0.5

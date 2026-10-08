@@ -1,0 +1,8 @@
+# Reproduce the joint prefix ablation before the 2026-10-08 data update.
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_qwen3_06b_prefix_no_noisy_joint
+model:
+  semantic_fm_grad: true
+  noisy_mel_layout: prefix
+  use_noisy_mel: false
+data:
+  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/sense_cfm_data_index/data_clean24k_indexed.yaml

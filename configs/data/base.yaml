@@ -1,0 +1,165 @@
+# Dream GSR data mix (natural duration weights, hours).
+#
+# Attach from a train config with:
+#   data_config: data/base.yaml
+#
+# Three blocks (normalized independently):
+#   clean_sources  -> training clean speech sampler
+#   noise_sources  -> AudioDegrader noise pool
+#   rir_sources    -> AudioDegrader RIR pool
+#
+# Weights are duration hours. Manifests: configs/manifests/*.json
+# LibriTTS-R uses standard wav tree + filelist manifest.
+
+samples_per_epoch: 1000000
+
+# =============================================================================
+# Clean speech
+# =============================================================================
+clean_sources:
+  # --- MLS (train only) ---
+  - name: mls_german
+    type: filelist
+    filelist: configs/manifests/mls_german.json
+    weight: 1966.5
+    language: de
+
+  - name: mls_dutch
+    type: filelist
+    filelist: configs/manifests/mls_dutch.json
+    weight: 1554.2
+    language: nl
+
+  - name: mls_french
+    type: filelist
+    filelist: configs/manifests/mls_french.json
+    weight: 1076.6
+    language: fr
+
+  - name: mls_spanish
+    type: filelist
+    filelist: configs/manifests/mls_spanish.json
+    weight: 917.7
+    language: es
+
+  - name: mls_italian
+    type: filelist
+    filelist: configs/manifests/mls_italian.json
+    weight: 247.4
+    language: it
+
+  - name: mls_portuguese
+    type: filelist
+    filelist: configs/manifests/mls_portuguese.json
+    weight: 161.0
+    language: pt
+
+  - name: mls_polish
+    type: filelist
+    filelist: configs/manifests/mls_polish.json
+    weight: 103.7
+    language: pl
+
+  # --- English / multilingual read & expressive ---
+  - name: libritts_r
+    type: filelist
+    filelist: configs/manifests/libritts_r.json
+    weight: 552.5824
+    language: en
+
+  - name: dns_read_speech
+    type: filelist
+    filelist: configs/manifests/dns_read_speech.json
+    weight: 245.0
+    language: en
+
+  - name: vctk
+    type: filelist
+    filelist: configs/manifests/vctk.json
+    weight: 41.5
+    language: en
+
+  - name: urgent26_seniortalk
+    type: filelist
+    filelist: configs/manifests/urgent26_seniortalk.json
+    weight: 29.9
+    language: en
+
+  - name: esd
+    type: filelist
+    filelist: configs/manifests/esd.json
+    weight: 29.1
+    language: mixed
+
+  - name: ljspeech
+    type: filelist
+    filelist: configs/manifests/ljspeech.json
+    weight: 23.9
+    language: en
+
+  - name: urgent26_ears
+    type: filelist
+    filelist: configs/manifests/urgent26_ears.json
+    weight: 17.6
+    language: en
+
+  - name: expresso
+    type: filelist
+    filelist: configs/manifests/expresso.json
+    weight: 11.2632
+    language: en
+
+  - name: dns_emotional
+    type: filelist
+    filelist: configs/manifests/dns_emotional.json
+    weight: 0.07
+    language: en
+
+  - name: dns_vocalset
+    type: filelist
+    filelist: configs/manifests/dns_vocalset.json
+    weight: 0.06
+    language: en
+
+# =============================================================================
+# Noise (degradation assets)
+# =============================================================================
+noise_sources:
+  - name: dns_noise
+    type: filelist
+    filelist: configs/manifests/dns_noise.json
+    weight: 177.1
+
+  - name: fsd50k
+    type: filelist
+    filelist: configs/manifests/fsd50k.json
+    weight: 108.6
+
+  - name: demand_48k
+    type: filelist
+    filelist: configs/manifests/demand_48k.json
+    weight: 24.0
+
+  - name: musiccaps
+    type: filelist
+    filelist: configs/manifests/musiccaps.json
+    weight: 15.3
+
+  - name: pointsource_noises
+    type: filelist
+    filelist: configs/manifests/pointsource_noises.json
+    weight: 5.9
+
+  - name: isotropic_noise
+    type: filelist
+    filelist: configs/manifests/isotropic_noise.json
+    weight: 0.76
+
+# =============================================================================
+# RIR (degradation assets; DNS5 48 kHz only per DATASETS.md)
+# =============================================================================
+rir_sources:
+  - name: dns_rir
+    type: filelist
+    filelist: configs/manifests/dns_rir.json
+    weight: 16.8

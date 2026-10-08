@@ -1,0 +1,2 @@
+# Current Stage 1 entry; scripts/train_transfusion_two_stage.py runs both stages.
+extends: qwen3_06b_prefix_10s_no_noisy_stage1.yaml

@@ -1,0 +1,10 @@
+# Production architecture and full inventory; one short optimizer update.
+extends: qwen3_06b_prefix_stage1.yaml
+data:
+  seconds: 2.0
+  samples_per_epoch: 32
+optim:
+  max_updates: 1
+runtime:
+  save_every: 1
+  valid_every: 0

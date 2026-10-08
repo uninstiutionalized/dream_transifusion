@@ -1,0 +1,17 @@
+extends: train_varlen_s3_sense_v2_stage1.yaml
+data_config: data/en6_zh1_mls2_with_asr.yaml
+
+run_name: train_s3_sense_v2_stage1_balanced_asr
+asr_probability: 0.20
+asr_max_seconds: 15
+asr_mask_ratio: 1.0
+asr_length_bucket_boundaries_sec: [3, 6, 10, 15]
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage1-balanced
+  - auxiliary-asr
+  - multilingual
+  - s3_sense
+  - varlen

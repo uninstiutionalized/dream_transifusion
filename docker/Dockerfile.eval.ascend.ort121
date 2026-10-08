@@ -1,0 +1,10 @@
+ARG EVAL_BASE_IMAGE=hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:eval-ascend-cann8.2-v2
+FROM ${EVAL_BASE_IMAGE}
+SHELL ["/bin/bash", "-lc"]
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+RUN python -m pip uninstall -y onnxruntime onnxruntime-gpu onnxruntime-cann || true \
+    && python -m pip install --index-url ${PIP_INDEX} --trusted-host pypi.tuna.tsinghua.edu.cn \
+        --no-deps onnxruntime-cann==1.21.1 \
+    && python -c 'import onnxruntime as o; p=o.get_available_providers(); assert "CANNExecutionProvider" in p, p; print(o.__version__, p)'
+WORKDIR /workspace/dream-gsr
+CMD ["bash"]

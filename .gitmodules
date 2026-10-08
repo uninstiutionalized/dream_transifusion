@@ -1,3 +1,0 @@
-[submodule "src/sense/model/vocoder/BigVGAN"]
-	path = src/sense/model/vocoder/BigVGAN
-	url = https://github.com/NVIDIA/BigVGAN.git

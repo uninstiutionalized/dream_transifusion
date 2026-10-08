@@ -1,0 +1,22 @@
+# Extra runtime deps for frozen SenSE CFM + S3Tokenizer on top of dream-gsr:v1.0.
+# Do NOT reinstall torch / torchaudio / transformers / peft here.
+
+# SenSE CFM ODE + DiT backbone
+torchdiffeq
+x_transformers>=1.31.14
+einx
+
+# S3Tokenizer target codes (loads speech_tokenizer_v1.onnx via onnx -> torch)
+s3tokenizer
+onnx
+
+# CFM config loading (OmegaConf / hydra.utils.get_class)
+hydra-core>=1.3.0
+omegaconf>=2.3
+
+# SenSE MelSpec (modules.py) imports librosa.filters.mel
+librosa
+
+# SenSE sense.model.utils imports (CFM dependency chain)
+jieba
+pypinyin

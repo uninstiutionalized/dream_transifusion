@@ -1,0 +1,36 @@
+{
+  "task_generic": [
+    "Transcribe exactly what the speaker says.",
+    "Write down the spoken content.",
+    "Convert this speech into text."
+  ],
+  "task_language": [
+    "Transcribe this {language_name} speech.",
+    "Write down exactly what the speaker says in {language_name}."
+  ],
+  "formats": {
+    "plain": [
+      "Use lowercase text without punctuation.",
+      "Produce a plain lowercase transcript with no punctuation."
+    ],
+    "written": [
+      "Use standard capitalization and punctuation.",
+      "Produce naturally written text with normal capitalization and punctuation."
+    ],
+    "written_upper": [
+      "Use uppercase text with punctuation.",
+      "Produce a punctuated transcript in uppercase."
+    ]
+  },
+  "languages": {
+    "en": "English",
+    "de": "German",
+    "nl": "Dutch",
+    "fr": "French",
+    "es": "Spanish",
+    "it": "Italian",
+    "pt": "Portuguese",
+    "pl": "Polish",
+    "zh": "Chinese"
+  }
+}

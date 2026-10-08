@@ -1,0 +1,16 @@
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_smoke_prefix_joint
+model:
+  semantic_fm_grad: true
+  noisy_mel_layout: prefix
+  use_noisy_mel: true
+data:
+  batch_size: 1
+  seconds: 2.0
+  samples_per_epoch: 64
+  num_workers: 2
+optim:
+  max_updates: 3
+runtime:
+  valid_every: 3
+  valid_batches: 1
+  save_every: 3

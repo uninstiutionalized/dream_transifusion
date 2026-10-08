@@ -1,0 +1,96 @@
+version: 2
+name: v2_stage2_hard_16k
+
+# 16 kHz counterpart of v2_stage2_hard.yaml. It preserves the Stage 2
+# hard-tail distribution while keeping bandwidth and codec choices at or below
+# the 8 kHz Nyquist limit.
+scenarios:
+  identity:
+    probability: 0.08
+    difficulty_weights: {none: 1.0}
+    variants:
+      - {weight: 1.0, effects: []}
+
+  environmental:
+    probability: 0.37
+    difficulty_weights: {easy: 0.15, medium: 0.60, hard: 0.25}
+    variants:
+      - {weight: 0.35, effects: [noise]}
+      - {weight: 0.35, effects: [noise, reverb]}
+      - {weight: 0.15, effects: [noise, dynamic_eq]}
+      - {weight: 0.15, effects: [noise, reverb, dynamic_eq]}
+
+  device:
+    probability: 0.25
+    difficulty_weights: {easy: 0.15, medium: 0.60, hard: 0.25}
+    variants:
+      # In Stage 2, 70% of device variants include noise and 30% also include RIR.
+      - {weight: 0.08, effects: [microphone]}
+      - {weight: 0.05, effects: [dynamic_eq]}
+      - {weight: 0.06, effects: [lowpass]}
+      - {weight: 0.06, effects: [downsample]}
+      - {weight: 0.05, effects: [codec]}
+      - {weight: 0.10, effects: [noise, microphone]}
+      - {weight: 0.10, effects: [noise, lowpass]}
+      - {weight: 0.10, effects: [noise, downsample]}
+      - {weight: 0.10, effects: [noise, codec]}
+      - {weight: 0.10, effects: [noise, reverb, microphone]}
+      - {weight: 0.10, effects: [noise, reverb, lowpass]}
+      - {weight: 0.10, effects: [noise, reverb, codec]}
+
+  communication:
+    probability: 0.22
+    difficulty_weights: {easy: 0.10, medium: 0.60, hard: 0.30}
+    variants:
+      # Stage 2 communication: 70% with noise, including 30% with noise + RIR.
+      - {weight: 0.12, effects: [codec]}
+      - {weight: 0.12, effects: [packet_loss]}
+      - {weight: 0.06, effects: [codec, packet_loss]}
+      - {weight: 0.12, effects: [noise, codec]}
+      - {weight: 0.13, effects: [noise, packet_loss]}
+      - {weight: 0.15, effects: [noise, codec, packet_loss]}
+      - {weight: 0.08, effects: [noise, reverb, codec]}
+      - {weight: 0.10, effects: [noise, reverb, packet_loss]}
+      - {weight: 0.12, effects: [noise, reverb, codec, packet_loss]}
+
+  hard_compound:
+    probability: 0.08
+    difficulty_weights: {hard: 1.0}
+    variants:
+      - {weight: 0.25, effects: [noise, reverb, packet_loss]}
+      - {weight: 0.20, effects: [noise, codec, packet_loss]}
+      - {weight: 0.20, effects: [noise, microphone, packet_loss]}
+      - {weight: 0.20, effects: [noise, reverb, lowpass]}
+      - {weight: 0.15, effects: [noise, clip, packet_loss]}
+
+effect_parameters:
+  snr_db:
+    easy:
+      - {min: 10.0, max: 25.0, weight: 0.75}
+      - {min: 5.0, max: 10.0, weight: 0.25}
+    medium:
+      - {min: 5.0, max: 15.0, weight: 0.70}
+      - {min: 0.0, max: 5.0, weight: 0.30}
+    hard:
+      - {min: 0.0, max: 10.0, weight: 0.70}
+      - {min: -5.0, max: 0.0, weight: 0.30}
+  clip_bound:
+    easy: [0.55, 0.95]
+    medium: [0.30, 0.75]
+    hard: [0.12, 0.50]
+  lowpass_cutoffs:
+    easy: [6000, 7200]
+    medium: [4000, 6000]
+    hard: [2000, 4000]
+  downsample_rates:
+    easy: [12000, 16000]
+    medium: [8000, 12000]
+    hard: [4000, 8000]
+  codec_profiles:
+    easy: [opus_16k, mulaw_16k, pcm_6bit_16k]
+    medium: [opus_16k, mulaw_16k, pcm_6bit_16k]
+    hard: [mulaw_8k, pcm_6bit_16k]
+  packet_loss:
+    easy: {min: 0.02, max: 0.05, max_burst: 2}
+    medium: {min: 0.05, max: 0.10, max_burst: 4}
+    hard: {min: 0.10, max: 0.25, max_burst: 10}

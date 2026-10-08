@@ -1,0 +1,38 @@
+# Dream-GSR evaluation image for Ascend 910B.
+# Includes DNSMOS CANN EP, NISQA, UTMOS22, RawNet3/WavLM and URGENT2026 ASR.
+# Build from docker/ so no checkpoints or runs are sent as build context.
+
+ARG ASCEND_BASE_IMAGE=hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cfm-cann8.2-torch2.6
+FROM ${ASCEND_BASE_IMAGE}
+
+SHELL ["/bin/bash", "-lc"]
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    ASCEND_TOOLKIT_HOME=/usr/local/Ascend/ascend-toolkit/latest \
+    ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg git ca-certificates libsndfile1 libsndfile1-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.eval.ascend.docker.txt /tmp/requirements.eval.ascend.docker.txt
+RUN python -m pip install --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        -r /tmp/requirements.eval.ascend.docker.txt \
+    && rm -f /tmp/requirements.eval.ascend.docker.txt \
+    && python -m pip uninstall -y onnxruntime onnxruntime-gpu onnxruntime-cann || true \
+    && python -m pip install --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        --no-deps onnxruntime-cann==1.23.2
+
+# Fail the build if the wheel was silently replaced by the CPU package.
+RUN TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -c \
+    'import onnxruntime as ort; p=ort.get_available_providers(); assert "CANNExecutionProvider" in p, p; assert "CPUExecutionProvider" in p, p; print("Ascend evaluation ONNX providers:", p)'
+
+WORKDIR /workspace/dream-gsr
+CMD ["bash"]

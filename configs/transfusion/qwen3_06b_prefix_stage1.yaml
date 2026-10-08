@@ -1,0 +1,38 @@
+# The first 50k optimizer updates use the historical balanced 24 kHz policy.
+extends: qwen3_06b_prefix_unified_data.yaml
+seed: 666
+training_stage: 1
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_full_frames_20261008/stage1
+model:
+  semantic_mode: full
+  acoustic_mode: full
+conditioning:
+  pred_condition_prob: 0.0
+  cond_drop_prob: 0.2
+data:
+  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/emilia_mls_ovrl340_duration_lang721.yaml
+  loader: frame_pairs
+  batching: dynamic_frames
+  seconds: 30.0
+  duration_index: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_20261008/index.json
+  degradation: configs/degradation/v2_stage1_balanced.yaml
+batch:
+  frames_per_rank: 76800
+  max_samples: 128
+  max_seconds: 30.0
+  window_samples: 65536
+  reference_world_size: 8
+  micro_frames: 9600
+  micro_max_samples: 16
+inference:
+  chunk_seconds: 30.0
+  overlap_seconds: 1.0
+optim:
+  max_updates: 50000
+  schedule_start_update: 0
+  semantic_lr: 5.0e-5
+  acoustic_lr: 1.0e-4
+  semantic_warmup: 1000
+  acoustic_warmup: 1000
+runtime:
+  save_every: 5000

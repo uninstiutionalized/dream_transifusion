@@ -1,0 +1,115 @@
+# Shared training / model defaults for this repo (no dataset inventory).
+# Dataset mix lives under configs/data/*.yaml and is attached via data_config.
+
+# --- audio I/O / dataloader ---
+# Work at 24 kHz end-to-end (matches WavTokenizer). Do not upsample sources to 48 kHz.
+sample_rate: 24000
+codec_sample_rate: 24000
+seconds: 3.0
+audio_channels: 1
+batch_size: 8
+num_workers: 6
+
+# --- checkpoints (shared local checkpoint root) ---
+# Dual-backend switch. Default keeps the existing WavTokenizer train/infer path.
+audio_backend: wavtokenizer
+audio_token_rate: 75.0
+wavtokenizer_config: third_party/wavtokenizer/configs/wavtokenizer_large_speech_320_24k_4096.yaml
+wavtokenizer_ckpt: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/WavTokenizer-large-speech-75token/wavtokenizer_large_speech_320_v2.ckpt
+wavtokenizer_bandwidth_id: 0
+dream_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/models/Dream-v0-Instruct-7B
+wavlm_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/WavLM-Large.pt
+wavlm_sample_rate: 16000
+
+# --- model / condition ---
+condition_mode: mel_wavlm
+semantic_backbone: wavlm
+fusion_mode: transformer
+condition_time_mode: wavlm_native
+fusion_hidden_size: 1024
+fusion_num_layers: 2
+fusion_num_heads: 8
+fusion_ffn_size: 4096
+condition_dropout: 0.05
+# Mel window/hop kept at ~42 ms / 20 ms (scaled from the old 48 kHz 2048/960 setup).
+mel_n_fft: 1024
+mel_hop_length: 480
+mel_n_mels: 128
+audio_codebook_size: 4096
+dtype: bfloat16
+trainable_param_dtype: float32
+train_mode: lora
+gradient_checkpointing: false
+
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_modules: all-linear
+
+# --- optim / schedule ---
+output_dir: runs
+run_name: null
+max_steps: 150000
+lr: 1.0e-5
+lr_schedule: cosine
+warmup_steps: 1000
+min_lr_ratio: 0.1
+weight_decay: 0.0
+optimizer_foreach: true
+grad_accum_steps: 1
+max_grad_norm: 1.0
+save_every: 10000
+log_every: 10
+progress_every: 8
+seed: 42
+mixed_precision: "no"
+ddp_timeout_minutes: 60
+debug_parameters: false
+
+# --- validation (optional; requires valid_clean_audio in an experiment config) ---
+valid_every: 0
+valid_batches: 8
+valid_batch_size: 2
+valid_num_workers: 2
+valid_mask_ratio: 0.95
+
+# --- online degradation policy (not dataset inventory) ---
+noise_prob: 0.6
+reverb_prob: 0.4
+reverb_loudness_match: true
+clip_prob: 0.3
+lowpass_prob: 0.3
+downsample_prob: 0.2
+dynamic_eq_prob: 0.4
+snr_min: 5.0
+snr_max: 25.0
+clip_min: 0.2
+clip_max: 0.95
+max_degradations: 4
+lowpass_cutoffs: [4000, 8000, 10000, 12000]
+downsample_rates: [8000, 12000, 16000]
+
+# --- masking ---
+mask_ratio_min: 0.15
+mask_ratio_max: 0.95
+mask_full_prob: 0.10
+mask_schedule: cosine
+mask_pattern: mixed
+span_mask_min: 5
+span_mask_max: 50
+
+# --- prompts ---
+prompt_library: online_degrade_pairs/prompt_library.json
+prompt_dropout: 0.1
+prompt_generic_prob: 0.1
+prompt_alt_prob: 0.25
+prompt_professional_prob: 0.2
+prompt_scene_prob: 0.7
+no_text_prompt: false
+
+# --- logging ---
+report_to: wandb
+wandb_project: dream-gsr
+wandb_mode: online
+wandb_tags:
+  - dream-gsr

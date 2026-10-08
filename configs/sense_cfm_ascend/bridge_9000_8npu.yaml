@@ -1,0 +1,55 @@
+run_name: sense_cfm_noisy_to_clean_bridge_ascend8
+seed: 666
+sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/src
+data:
+  data_config: configs/sense_cfm_ascend/data_clean24k.yaml
+  degradation_config: configs/sense_cfm_ascend/v2_unified.yaml
+  sample_rate: 24000
+  min_original_sample_rate: 24000
+  seconds: 10.0
+  variable_length: true
+  samples_per_epoch: 100000
+  batch_size_per_device: 8
+  global_batch_size: 64
+  num_workers: 2
+optim:
+  epochs: 10
+  max_updates: 9000
+  learning_rate: 1.0e-5
+  num_warmup_updates: 1000
+  grad_accumulation_steps: 1
+  max_grad_norm: 1.0
+model:
+  hotstart: true
+  conditioning:
+    clean_mask_ratio: [1.0, 1.0]
+    noisy_mask_ratio: [0.0, 0.0]
+    audio_drop_prob: 0.0
+    cond_drop_prob: 0.0
+  s3:
+    model_name: speech_tokenizer_v1
+    download_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer
+  arch:
+    dim: 1024
+    depth: 22
+    heads: 16
+    ff_mult: 2
+    text_dim: 512
+    text_mask_padding: true
+    qk_norm: null
+    conv_layers: 4
+    pe_attn_head: null
+    checkpoint_activations: false
+  mel_spec:
+    target_sample_rate: 24000
+    n_mel_channels: 100
+    hop_length: 256
+    win_length: 1024
+    n_fft: 1024
+    mel_spec_type: bigvgan
+checkpoints:
+  output_dir: runs/sense_cfm_noisy_to_clean_bridge_ascend8_9000
+  auto_resume: true
+  save_every_updates: 10000
+  save_last_every_updates: 1000
+  keep_last_n_checkpoints: -1

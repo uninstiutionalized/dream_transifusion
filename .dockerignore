@@ -1,8 +1,0 @@
-.git
-ckpts/
-outputs/
-outputs_oracle_gt_token/
-logs/
-**/*.pt
-**/*.safetensors
-**/*.pth

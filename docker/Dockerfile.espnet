@@ -1,0 +1,87 @@
+# Dedicated URGENT 2026 WER/CER evaluator using ESPNet.
+# This image is not intended for Dream-GSR training or other metrics.
+
+FROM docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:v1.3
+
+SHELL ["/bin/bash", "-lc"]
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONUNBUFFERED=1
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG PYTORCH_INDEX=https://download.pytorch.org/whl/cu121
+
+# Keep the original v1.3 environment untouched. Install the official-like
+# URGENT environment separately.
+RUN conda create -y -n urgent2026 \
+        python=3.10 \
+        pip=24.0 \
+    && conda clean -afy
+
+ENV PATH=/opt/conda/envs/urgent2026/bin:${PATH}
+
+# Install the matching GPU builds together first.
+# CUDA 12.1 wheels can run on a CUDA 12.8-capable host driver.
+# RUN python -m pip install \
+        # --index-url ${PYTORCH_INDEX} \
+        # torch==2.2.1+cu121 \
+        # torchaudio==2.2.1+cu121
+COPY ./torch-2.2.1+cu121-cp310-cp310-linux_x86_64.whl /tmp/torch-2.2.1+cu121-cp310-cp310-linux_x86_64.whl
+RUN python -m pip install /tmp/torch-2.2.1+cu121-cp310-cp310-linux_x86_64.whl -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+RUN python -m pip install \
+        --index-url ${PYTORCH_INDEX} \
+        torchaudio==2.2.1+cu121
+
+COPY ./flash_attn-2.7.4.post1+cu12torch2.2cxx11abiFALSE-cp310-cp310-linux_x86_64.whl \
+    /tmp/flash_attn-2.7.4.post1+cu12torch2.2cxx11abiFALSE-cp310-cp310-linux_x86_64.whl
+RUN python -m pip install \
+        /tmp/flash_attn-2.7.4.post1+cu12torch2.2cxx11abiFALSE-cp310-cp310-linux_x86_64.whl
+
+# RUN python -m pip install nltk -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+COPY requirements.urgent2026.txt /tmp/requirements.urgent2026.txt
+COPY nltk_data /opt/nltk_data
+
+ENV NLTK_DATA=/opt/nltk_data
+
+RUN python -m pip install \
+        --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        -r /tmp/requirements.urgent2026.txt \
+    && python -m pip check \
+    && python - <<'PY'
+import numpy
+import soundfile
+import soxr
+import torch
+import torchaudio
+import transformers
+import Levenshtein
+import flash_attn
+import espnet
+import espnet_model_zoo
+
+from espnet2.bin.s2t_inference import Speech2Text
+from espnet2.text.cleaner import TextCleaner
+
+assert torch.__version__.startswith("2.2.1")
+assert torchaudio.__version__.startswith("2.2.1")
+assert transformers.__version__ == "4.41.0"
+assert numpy.__version__ == "1.23.5"
+assert flash_attn.__version__.startswith("2.7.4")
+
+TextCleaner("whisper_basic")
+
+print("torch:", torch.__version__)
+print("CUDA runtime:", torch.version.cuda)
+print("torchaudio:", torchaudio.__version__)
+print("ESPnet:", espnet.__version__)
+print("transformers:", transformers.__version__)
+print("NumPy:", numpy.__version__)
+print("flash_attn:", flash_attn.__version__)
+print("URGENT 2026 evaluation dependencies are ready")
+PY
+
+CMD ["bash"]

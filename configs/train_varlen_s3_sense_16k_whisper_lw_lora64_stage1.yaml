@@ -1,0 +1,52 @@
+# 16 kHz Whisper-large-v3 layer-weighting experiment.
+# - data: DNSMOS-filtered English 6 / Chinese 1 / MLS multilingual 2
+# - degraded/model input: 16 kHz
+# - clean target: frozen S3Tokenizer v1 at its native 16 kHz / 50 Hz
+# - condition: frozen Whisper large-v3 encoder, learned scalar mixture of all 32 layers
+# - adapter: LayerNorm + two-layer MLP projector into Dream space
+# - DLM: Dream-v0-Instruct-7B with all-linear LoRA rank 64
+# - waveform decode: frozen SenSE CFM + BigVGAN at its native 24 kHz
+
+extends: train_varlen_s3_sense_v2_stage1.yaml
+data_config: data/en_zh_mls_612_v2.yaml
+
+run_name: train_s3_sense_16k_whisper_layerweighted_lora64
+
+sample_rate: 16000
+codec_sample_rate: 16000
+sense_output_sample_rate: 24000
+
+# Finer buckets for the en_zh_mls_612_v2 duration distribution.
+length_bucket_boundaries_sec: [3, 4.5, 6, 7.5, 9, 10]
+
+condition_mode: semantic
+semantic_backbone: whisper
+whisper_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/whisper/large-v3.pt
+whisper_sample_rate: 16000
+whisper_layer_weighting: true
+whisper_layer_weighting_init: uniform
+condition_time_mode: semantic_native
+condition_rate_hz: 50.0
+
+# In single-stream semantic mode concat_mlp selects the semantic encoder's
+# LayerNorm -> Linear -> GELU -> Linear projector; no fusion Transformer is built.
+fusion_mode: concat_mlp
+condition_dropout: 0.05
+
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: all-linear
+
+gradient_checkpointing: false
+degradation_config: configs/degradation/v2_stage1_balanced_16k.yaml
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage1-balanced-16k
+  - s3_sense
+  - whisper-large-v3-only
+  - whisper-layer-weighting
+  - lora-r64
+  - varlen

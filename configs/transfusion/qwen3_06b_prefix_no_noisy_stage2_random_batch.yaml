@@ -1,0 +1,4 @@
+extends: qwen3_06b_prefix_stage2_random_batch.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_qwen3_06b_prefix_no_noisy_emilia_mls340_dur05_30_lang721_stage2
+model:
+  use_noisy_mel: false

@@ -1,0 +1,79 @@
+# Dream-GSR training / inference image for Ascend 910B.
+#
+# The base image contains the user-space CANN toolkit, torch 2.6.0+cpu and
+# torch_npu 2.6.0. The Ascend Docker runtime injects the host driver and NPU
+# device nodes at `docker run` time; they must not be copied into this image.
+#
+# Build with docker/ as the context (this avoids sending checkpoints/runs):
+#   docker build --platform linux/arm64 \
+#     -f Dockerfile.ascend \
+#     --build-arg ASCEND_BASE_IMAGE=hub.szaic.com/sjtu-base/sjtu_base-pytorch-for-ascend:cann8.2rc1-torch2.6.0-py3.10 \
+#     -t dream-gsr:ascend-cann8.2-torch2.6 .
+#
+# Run on this server (the value is a physical NPU index):
+#   docker run --rm --runtime=ascend \
+#     -e ASCEND_VISIBLE_DEVICES=2 \
+#     -v "$PWD:/workspace/dream-gsr" -w /workspace/dream-gsr \
+#     dream-gsr:ascend-cann8.2-torch2.6 bash
+
+ARG ASCEND_BASE_IMAGE=hub.szaic.com/sjtu-base/sjtu_base-pytorch-for-ascend:cann8.2rc1-torch2.6.0-py3.10
+FROM ${ASCEND_BASE_IMAGE}
+
+SHELL ["/bin/bash", "-lc"]
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    ASCEND_TOOLKIT_HOME=/usr/local/Ascend/ascend-toolkit/latest \
+    ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
+
+ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
+# Runtime libraries are needed for soundfile/ffmpeg based data and evaluation.
+# CANN and the driver remain supplied by the Ascend base image/runtime.
+RUN sed -i \
+        -e 's|http://archive.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' \
+        -e 's|http://security.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' \
+        /etc/apt/sources.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ffmpeg \
+        git \
+        ca-certificates \
+        libsndfile1 \
+        libsndfile1-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace/dream-gsr
+
+COPY requirements.ascend.docker.txt /tmp/requirements.ascend.docker.txt
+RUN python -m pip install \
+        --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        -r /tmp/requirements.ascend.docker.txt \
+    && rm -f /tmp/requirements.ascend.docker.txt \
+    && python -m pip uninstall -y torchvision
+
+# OpenAI Whisper is pure Python at inference time, but its optional Triton
+# dependency has no matching ARM64 wheel. Install it without dependencies; the
+# Whisper path in this project uses the local model and torch/torchaudio above.
+RUN python -m pip install \
+        --index-url ${PIP_INDEX} \
+        --trusted-host pypi.tuna.tsinghua.edu.cn \
+        --no-deps openai-whisper==20250625 \
+    && (python -m pip check || echo "pip check reported optional metadata conflicts")
+
+# A build-time check must not try to access a host NPU. NPU initialization is
+# checked in the run command documented above, after the Ascend runtime mounts
+# the host driver and selected /dev/davinci device.
+RUN TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -c \
+    'from importlib.metadata import version; import torch, torchaudio, onnxruntime; \
+assert torch.__version__.startswith("2.6.0"), torch.__version__; \
+assert torchaudio.__version__.startswith("2.6.0"), torchaudio.__version__; \
+assert version("transformers") == "4.46.3", version("transformers"); \
+assert version("peft") == "0.10.0", version("peft"); \
+assert "CPUExecutionProvider" in onnxruntime.get_available_providers(); \
+print("Dream-GSR Ascend userspace dependencies are ready")'
+
+CMD ["bash"]

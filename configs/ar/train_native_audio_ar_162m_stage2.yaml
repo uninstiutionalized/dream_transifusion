@@ -1,0 +1,25 @@
+extends: train_native_audio_ar_162m_stage1.yaml
+
+run_name: train_s3_sense_16k_whisper_layerweighted_native_ar_162m_stage2
+degradation_pipeline: v2
+degradation_config: configs/degradation/v2_stage2_hard_16k.yaml
+degradation_seed: 42
+
+max_steps: 150000
+lr: 5.0e-5
+lr_schedule_start_step: 50000
+warmup_steps: 0
+save_every: 10000
+
+wandb_tags:
+  - train
+  - v2-degradation
+  - stage2-hard-tail-16k
+  - s3_sense
+  - whisper-large-v3-only
+  - whisper-layer-weighting
+  - native-audio-ar
+  - scratch
+  - native-162m
+  - varlen
+  - ntp

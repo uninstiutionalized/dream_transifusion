@@ -1,0 +1,23 @@
+# 5090-plus style recipe on the new heterogeneous dataloader.
+# Training/model defaults: train_base.yaml
+# Dataset mix (clean / noise / RIR): data/base.yaml
+
+extends: train_base.yaml
+data_config: data/en75_mls25.yaml
+
+run_name: train_en+mls_lora_24k
+
+# Optional local validation clean dir (legacy path scanner; not weighted mix).
+# valid_clean_audio:
+#   - /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/LJSpeech-1.1/wavs
+
+fusion_hidden_size: 1024
+fusion_num_layers: 12
+fusion_num_heads: 4
+fusion_ffn_size: 4096
+
+wandb_tags:
+  - train
+  - en+mls
+  - lora
+  - 24k

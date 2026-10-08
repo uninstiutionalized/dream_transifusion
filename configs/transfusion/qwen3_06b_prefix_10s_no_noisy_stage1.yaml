@@ -1,0 +1,4 @@
+extends: qwen3_06b_prefix_10s_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_10s_no_noisy_20261008/stage1
+model:
+  use_noisy_mel: false

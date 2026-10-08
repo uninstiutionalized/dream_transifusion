@@ -1,0 +1,55 @@
+# SenSE CFM enhancement data mix, relocated to the current server.
+# Weights and source selection match the original cfm_clean24k experiment.
+root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset
+samples_per_epoch: 100000
+
+clean_sources:
+  - name: libritts_r
+    type: files
+    paths:
+      - LibriTTS-R/train-clean-100/**/*.wav
+      - LibriTTS-R/train-clean-360/**/*.wav
+      - LibriTTS-R/train-other-500/**/*.wav
+    original_sample_rate: 24000
+    weight: 4358.0172
+  - name: dns_read_speech
+    type: files
+    paths: [DNS-Challenge/datasets_fullband/clean_fullband/read_speech/*.wav]
+    original_sample_rate: 48000
+    weight: 1932.2262
+  - name: vctk
+    type: files
+    paths: [VCTK-Corpus/wav48_silence_trimmed/**/*.flac]
+    original_sample_rate: 48000
+    weight: 327.2955
+  - name: expresso
+    type: files
+    paths: [expresso/audio_48khz/**/*.wav]
+    original_sample_rate: 48000
+    weight: 88.8288
+  - name: dns_emotional
+    type: files
+    paths: [DNS-Challenge/datasets_fullband/clean_fullband/emotional_speech/*.wav]
+    original_sample_rate: 48000
+    weight: 0.5521
+  - name: dns_vocalset
+    type: files
+    paths: [DNS-Challenge/datasets_fullband/clean_fullband/VocalSet_48kHz_mono/*.wav]
+    original_sample_rate: 48000
+    weight: 0.4732
+
+noise_sources:
+  - name: dns_noise
+    type: files
+    paths: [DNS-Challenge/datasets_fullband/noise_fullband/*.wav]
+    weight: 177.1
+  - name: demand_48k
+    type: files
+    paths: [DEMAND/48k/**/*.wav]
+    weight: 24.0
+
+rir_sources:
+  - name: dns_rir
+    type: files
+    paths: [DNS-Challenge/datasets_fullband/impulse_responses/**/*.wav]
+    weight: 16.8

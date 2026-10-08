@@ -1,0 +1,16 @@
+# One VC task, four local Accelerate ranks. Exercises spawned workers and validation.
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_smoke_4npu
+model:
+  semantic_fm_grad: false  # Historical detached experiment only.
+  noisy_mel_layout: concat
+data:
+  batch_size: 1
+  seconds: 2.0
+  samples_per_epoch: 64
+  num_workers: 2
+optim:
+  max_updates: 3
+runtime:
+  valid_every: 3
+  valid_batches: 1
+  save_every: 3

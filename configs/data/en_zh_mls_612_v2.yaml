@@ -1,0 +1,200 @@
+# DNSMOS-filtered, train-only clean-speech mix:
+# English 6 / Chinese 1 / MLS multilingual 2 (ratio 6:1:2).
+# Within each group, weights follow retained duration after filtering.
+#
+# Clean manifests and filtering rationale:
+#   configs/manifests/dnsmos_filtered/README.md
+#
+# Noise/RIR pools follow natural duration. WHAM! uses only its official tr split.
+
+# Compared to "configs/data/en_zh_mls_612.yaml":
+# - DNSMOS-filtered
+# - only training set
+# - Add WHAM! noise
+# - Remove human voice in FSD50k
+
+samples_per_epoch: 1000000
+
+# =============================================================================
+# Clean speech
+# English block = 924.871652h; Chinese = 62.416630h; MLS = 5988.047949h
+# =============================================================================
+clean_sources:
+  # --- English (6/9 = 66.67% total) ---
+  - name: libritts_r
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/libritts_r.json
+    weight: 3903.6879
+    language: en
+    duration_hours: 541.561543
+
+  - name: dns_read_speech
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/dns_read_speech.json
+    weight: 1749.6146
+    language: en
+    duration_hours: 242.725344
+
+  - name: vctk
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/vctk.json
+    weight: 296.8902
+    language: en
+    duration_hours: 41.187804
+
+  - name: urgent26_seniortalk
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/urgent26_seniortalk.json
+    weight: 172.1400
+    language: en
+    duration_hours: 23.881113
+
+  # ESD is multilingual in content; retained in the English block for
+  # compatibility with en_zh_mls_612.yaml.
+  - name: esd
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/esd.json
+    weight: 203.0699
+    language: mixed
+    duration_hours: 28.172042
+
+  - name: ljspeech
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/ljspeech.json
+    weight: 171.0468
+    language: en
+    duration_hours: 23.729451
+
+  - name: urgent26_ears
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/urgent26_ears.json
+    weight: 99.0956
+    language: en
+    duration_hours: 13.747611
+
+  - name: expresso
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/expresso.json
+    weight: 70.1775
+    language: en
+    duration_hours: 9.735781
+
+  - name: dns_emotional
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/dns_emotional.json
+    weight: 0.5141
+    language: en
+    duration_hours: 0.071322
+
+  - name: dns_vocalset
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/dns_vocalset.json
+    weight: 0.4299
+    language: en
+    duration_hours: 0.059641
+
+  # --- Chinese (1/9 = 11.11% total) ---
+  - name: aishell3
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/aishell3.json
+    weight: 1111.1111
+    language: zh
+    duration_hours: 62.416630
+
+  # --- MLS multilingual (2/9 = 22.22% total) ---
+  - name: mls_german
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/mls_german.json
+    weight: 725.3690
+    language: de
+    duration_hours: 1954.595094
+
+  - name: mls_dutch
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/mls_dutch.json
+    weight: 574.0192
+    language: nl
+    duration_hours: 1546.764434
+
+  - name: mls_french
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/mls_french.json
+    weight: 396.8060
+    language: fr
+    duration_hours: 1069.241944
+
+  - name: mls_spanish
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/mls_spanish.json
+    weight: 338.0910
+    language: es
+    duration_hours: 911.027340
+
+  - name: mls_italian
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/mls_italian.json
+    weight: 90.8687
+    language: it
+    duration_hours: 244.856694
+
+  - name: mls_portuguese
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/mls_portuguese.json
+    weight: 58.6232
+    language: pt
+    duration_hours: 157.967337
+
+  - name: mls_polish
+    type: filelist
+    filelist: configs/manifests/dnsmos_filtered/mls_polish.json
+    weight: 38.4451
+    language: pl
+    duration_hours: 103.595106
+
+# =============================================================================
+# Noise (natural-duration weights; train-only WHAM! added)
+# =============================================================================
+noise_sources:
+  - name: dns_noise
+    type: filelist
+    filelist: configs/manifests/dns_noise.json
+    weight: 177.1
+
+  - name: fsd50k_no_human_voice
+    type: filelist
+    filelist: configs/manifests/fsd50k_no_human_voice.json
+    weight: 97.7
+
+  - name: wham_noise
+    type: filelist
+    filelist: configs/manifests/wham_noise_train.json
+    weight: 58.0
+
+  - name: demand_48k
+    type: filelist
+    filelist: configs/manifests/demand_48k.json
+    weight: 24.0
+
+  - name: musiccaps
+    type: filelist
+    filelist: configs/manifests/musiccaps.json
+    weight: 15.3
+
+  - name: pointsource_noises
+    type: filelist
+    filelist: configs/manifests/pointsource_noises.json
+    weight: 5.9
+
+  - name: isotropic_noise
+    type: filelist
+    filelist: configs/manifests/isotropic_noise.json
+    weight: 0.76
+
+# =============================================================================
+# RIR
+# =============================================================================
+rir_sources:
+  - name: dns_rir
+    type: filelist
+    filelist: configs/manifests/dns_rir.json
+    weight: 16.8
