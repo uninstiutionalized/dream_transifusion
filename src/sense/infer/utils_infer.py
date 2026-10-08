@@ -30,6 +30,7 @@ from transformers import pipeline
 from vocos import Vocos
 
 from sense.model import CFM
+from sense.inference_defaults import CFG_STRENGTH, NFE_STEPS, ODE_METHOD, SWAY_SAMPLING_COEF
 from sense.model.utils import convert_char_to_pinyin, get_tokenizer
 import s3tokenizer
 
@@ -50,14 +51,10 @@ tempfile_kwargs = {"delete_on_close": False} if sys.version_info >= (3, 12) else
 
 # -----------------------------------------
 
-ode_method = "euler"
-nfe_step = 32  # 16, 32
-cfg_strength = 2.0
-sway_sampling_coef = -1.0
-# ode_method = "euler"
-# nfe_step = 8  # 16, 32
-# cfg_strength = 0.5
-# sway_sampling_coef = -1.0
+ode_method = ODE_METHOD
+nfe_step = NFE_STEPS
+cfg_strength = CFG_STRENGTH
+sway_sampling_coef = SWAY_SAMPLING_COEF
 
 # -----------------------------------------
 
@@ -474,9 +471,9 @@ def infer_batch_process(
     progress=tqdm,
     target_rms=0.1,
     cross_fade_duration=0.15,
-    nfe_step=32,
-    cfg_strength=2.0,
-    sway_sampling_coef=-1,
+    nfe_step=NFE_STEPS,
+    cfg_strength=CFG_STRENGTH,
+    sway_sampling_coef=SWAY_SAMPLING_COEF,
     speed=1,
     fix_duration=None,
     device=None,

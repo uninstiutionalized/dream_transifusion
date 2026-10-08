@@ -7,6 +7,8 @@ import torch
 import torch.nn.functional as F
 import torchaudio.functional as AF
 
+from sense.inference_defaults import CFG_STRENGTH, NFE_STEPS, SEED, SWAY_SAMPLING_COEF
+
 
 def variable_window_starts(num_samples: int, window_samples: int, hop_samples: int) -> list[int]:
     """Return fixed-hop starts; the final variable-length window may be short."""
@@ -149,10 +151,10 @@ def enhance_waveform_chunked(
     no_ref_audio: bool = True,
     no_noisy_audio: bool = False,
     no_token: bool = False,
-    nfe_steps: int = 32,
-    cfg_strength: float = 0.0,
-    sway_sampling_coef: float | None = -1.0,
-    seed: int | None = 0,
+    nfe_steps: int = NFE_STEPS,
+    cfg_strength: float = CFG_STRENGTH,
+    sway_sampling_coef: float | None = SWAY_SAMPLING_COEF,
+    seed: int | None = SEED,
     device: torch.device | str = "cuda",
 ):
     """Enhance arbitrary-length speech with <=10 s SenSE windows and fixed hop."""

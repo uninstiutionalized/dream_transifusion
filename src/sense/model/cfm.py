@@ -18,6 +18,7 @@ from torch import nn
 from torch.nn.utils.rnn import pad_sequence
 from torchdiffeq import odeint
 
+from sense.inference_defaults import CFG_STRENGTH, NFE_STEPS, SWAY_SAMPLING_COEF
 from sense.model.modules import MelSpec
 from sense.model.utils import (
     default,
@@ -99,9 +100,9 @@ class CFM(nn.Module):
         duration: int | int["b"],  # noqa: F821
         *,
         lens: int["b"] | None = None,  # noqa: F821
-        steps=32,
-        cfg_strength=1.0,
-        sway_sampling_coef=None,
+        steps=NFE_STEPS,
+        cfg_strength=CFG_STRENGTH,
+        sway_sampling_coef=SWAY_SAMPLING_COEF,
         seed: int | None = None,
         max_duration=6000,
         vocoder: Callable[[float["b d n"]], float["b nw"]] | None = None,  # noqa: F722

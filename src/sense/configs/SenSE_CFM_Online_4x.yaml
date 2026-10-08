@@ -1,0 +1,57 @@
+# 4x batch experiment; differs from the paper schedule. See docs/cfm_paper_online.md.
+data: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/sense_emilia_selected_20261005/prepared/paper_cfm/data.json
+noise_inventory: filtered  # User choice: label + VAD filtered, 161.1216 h
+s3_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer
+seed: 666
+model:
+  dim: 1024
+  depth: 22
+  heads: 16
+  ff_mult: 2
+  text_dim: 512
+  text_mask_padding: true
+  conv_layers: 4
+  checkpoint_activations: true
+cfm:
+  frac_lengths_mask: [0.7, 1.0]
+  frac_lengths_mask_noisy: [0.5, 1.0]
+  audio_drop_prob: 0.5
+  cond_drop_prob: 0.2
+degradation:
+  reverb_prob: 0.5
+  clip_prob: 0.25
+  clip_range: [0.05, 0.9]
+  bandwidth_prob: 0.5
+  bandwidth_rates: [2000, 4000, 8000, 16000, 22050]
+  noise_prob: 0.9  # User choice: Table 4 (appendix prose conflicts at 0.5)
+  snr_db: [-10.0, 10.0]
+  amplitude_range: [0.3, 1.0]  # Released dataset.py; not specified numerically in paper
+optim:
+  total_updates: 87500
+  warmup_updates: 5000
+  learning_rate: 0.000075
+  betas: [0.9, 0.999]
+  weight_decay: 0.01
+  eps: 0.00000001
+  max_grad_norm: 1.0
+  accumulation: 1
+batch:
+  sampling: duration  # sort by duration, pack frame batches, shuffle batches each epoch
+  global_frames: 614400
+  max_samples: 128  # Short-duration batches may hit this limit before filling the frame budget
+  max_seconds: 30
+runtime:
+  num_workers: 2  # per rank; spawn workers, 1 torch thread each
+  threads: 2
+  mixed_precision: bf16
+  dsp_device: null  # null = same device as CFM; explicit cpu fallback if needed
+  save_every: 5000
+  keep_checkpoints: 2
+  trace_updates: 2
+  profile_memory: true  # Report allocator peaks and device free memory per rank
+wandb:
+  enabled: true
+  project: CFM-SenSE
+  entity: null  # Use the authenticated user's default entity unless overridden
+  name: null  # Default to the experiment output directory name
+  mode: offline  # User choice: keep W&B records local; no remote synchronization

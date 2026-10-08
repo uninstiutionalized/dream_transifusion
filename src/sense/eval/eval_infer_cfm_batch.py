@@ -31,6 +31,7 @@ from sense.infer.utils_infer import (
     get_ssl_features,
 )
 from sense.model import CFM
+from sense.inference_defaults import CFG_STRENGTH, NFE_STEPS, ODE_METHOD, SEED, SWAY_SAMPLING_COEF
 from sense.model.utils import get_tokenizer
 
 accelerator = Accelerator()
@@ -45,12 +46,12 @@ def main():
     parser.add_argument("--fm_ckpt_file", default="ckpts/SenSE_Base_vocos_s3tokenizer_v1_[\'Emilia_ZH_EN\']/model_600000.pt", required=True)
     parser.add_argument("--save_sample_rate", default=24000, type=int)
 
-    parser.add_argument("--seed", default=None, type=int)
+    parser.add_argument("--seed", default=SEED, type=int)
 
-    parser.add_argument("--nfestep", default=32, type=int)
-    parser.add_argument("--odemethod", default="euler")
-    parser.add_argument("--cfg_strength", default=2.0, type=float)
-    parser.add_argument("--swaysampling", default=-1, type=float)
+    parser.add_argument("--nfestep", default=NFE_STEPS, type=int)
+    parser.add_argument("--odemethod", default=ODE_METHOD)
+    parser.add_argument("--cfg_strength", default=CFG_STRENGTH, type=float)
+    parser.add_argument("--swaysampling", default=SWAY_SAMPLING_COEF, type=float)
 
     parser.add_argument("--testset", required=True)
     parser.add_argument("--no_ref_audio", action="store_true", help="To denoise without reference audio, default to False")
@@ -170,7 +171,7 @@ def main():
     # Model
     print(f'Loading FM model {fm_model} from {fm_ckpt_file} ...')
     fm_model = load_fm_model(
-        fm_model_cls, fm_model_arc, mel_spec_cfg, fm_ckpt_file, device=device
+        fm_model_cls, fm_model_arc, mel_spec_cfg, fm_ckpt_file, device=device, ode_method=ode_method
     )
 
     if not os.path.exists(output_dir) and accelerator.is_main_process:

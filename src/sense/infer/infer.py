@@ -12,6 +12,7 @@ from omegaconf import OmegaConf
 import s3tokenizer
 
 from sense.infer.chunked_enhancement import enhance_waveform_chunked
+from sense.inference_defaults import CFG_STRENGTH, NFE_STEPS, ODE_METHOD, SEED, SWAY_SAMPLING_COEF
 from sense.infer.utils_infer import (
     device,
     load_fm_model,
@@ -47,10 +48,10 @@ parser.add_argument("-w", "--output_file", type=str, help="The name of output fi
 parser.add_argument("--save_sample_rate", type=int, default=24000, help="The sample rate of output audio, default 24000")
 parser.add_argument("--load_vocoder_from_local", action="store_true", help="To load vocoder from local dir, default to ../checkpoints/vocos-mel-24khz")
 parser.add_argument("--vocoder_name", type=str, choices=["vocos", "bigvgan"], help="Used vocoder name: vocos | bigvgan")
-parser.add_argument("--nfestep", default=32, type=int)
-parser.add_argument("--odemethod", default="euler")
-parser.add_argument("--cfg_strength", default=2.0, type=float)
-parser.add_argument("--swaysampling", default=-1, type=float)
+parser.add_argument("--nfestep", default=NFE_STEPS, type=int, help="ODE integration steps (default: 8)")
+parser.add_argument("--odemethod", default=ODE_METHOD)
+parser.add_argument("--cfg_strength", default=CFG_STRENGTH, type=float, help="CFG strength (default: 0.5; 0 disables CFG)")
+parser.add_argument("--swaysampling", default=SWAY_SAMPLING_COEF, type=float)
 parser.add_argument("--no_ref_audio", action="store_true", help="To denoise without reference audio, default to False")
 parser.add_argument("--no_noisy_audio", action="store_true", help="To use TTS mode, default to False")
 parser.add_argument("--no_token", action="store_true", help="To ignore the token prompt, default to False")
@@ -83,7 +84,7 @@ output_file = args.output_file or config.get(
 load_vocoder_from_local = args.load_vocoder_from_local or config.get("load_vocoder_from_local", False)
 vocoder_name = args.vocoder_name or config.get("vocoder_name", "bigvgan")
 
-seed = args.seed if args.seed is not None else config.get("seed", 0)
+seed = args.seed if args.seed is not None else config.get("seed", SEED)
 no_ref_audio = args.no_ref_audio or config.get("no_ref_audio", False)
 no_noisy_audio = args.no_noisy_audio or config.get("no_noisy_audio", False)
 no_token = args.no_token or config.get("no_token", False)
@@ -116,7 +117,7 @@ llm_model = load_llm_model(
 )
 print(f'Loading FM model {fm_model} from {fm_ckpt_file} ...')
 fm_model = load_fm_model(
-    fm_model_cls, fm_model_arc, fm_mel_spec_cfg, fm_ckpt_file, device=device
+    fm_model_cls, fm_model_arc, fm_mel_spec_cfg, fm_ckpt_file, device=device, ode_method=args.odemethod
 )
 
 # load vocoder

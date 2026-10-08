@@ -28,14 +28,15 @@ class S3TokenizerEncoder:
             parameter.requires_grad_(False)
         self._resamplers: dict[int, torchaudio.transforms.Resample] = {}
 
-    def _resample(self, waveform: torch.Tensor, source_sample_rate: int) -> torch.Tensor:
+    def _resample(self, waveform: torch.Tensor, source_sample_rate: int, device=None) -> torch.Tensor:
+        device = self.device if device is None else torch.device(device)
         source_sample_rate = int(source_sample_rate)
         if source_sample_rate == self.encoder_sample_rate:
             return waveform
         if source_sample_rate not in self._resamplers:
             self._resamplers[source_sample_rate] = torchaudio.transforms.Resample(
                 source_sample_rate, self.encoder_sample_rate
-            ).to(self.device)
+            ).to(device)
         return self._resamplers[source_sample_rate](waveform)
 
     @torch.inference_mode()
@@ -45,6 +46,7 @@ class S3TokenizerEncoder:
         valid_lengths: torch.Tensor | None = None,
         *,
         sample_rate: int | None = None,
+        mel_device: torch.device | str | None = None,
     ):
         """Return padded codes and valid code lengths for ``waveform [B,T]``.
 
@@ -53,17 +55,18 @@ class S3TokenizerEncoder:
         """
         import s3tokenizer
 
-        waveform = waveform.to(self.device, dtype=torch.float32)
+        mel_device = self.device if mel_device is None else torch.device(mel_device)
+        waveform = waveform.to(mel_device, dtype=torch.float32)
         source_width = waveform.shape[-1]
         source_sample_rate = self.sample_rate if sample_rate is None else int(sample_rate)
-        waveform = self._resample(waveform, source_sample_rate)
+        waveform = self._resample(waveform, source_sample_rate, mel_device)
         if valid_lengths is None:
-            row_limits = torch.full((waveform.shape[0],), waveform.shape[-1], device=self.device, dtype=torch.long)
+            row_limits = torch.full((waveform.shape[0],), waveform.shape[-1], device=mel_device, dtype=torch.long)
         else:
-            row_limits = (valid_lengths.to(self.device).float() * waveform.shape[-1] / source_width).round().long()
+            row_limits = (valid_lengths.to(mel_device).float() * waveform.shape[-1] / source_width).round().long()
             row_limits = row_limits.clamp(min=1, max=waveform.shape[-1])
 
-        mels = [s3tokenizer.log_mel_spectrogram(row[: int(length)], device=self.device) for row, length in zip(waveform, row_limits)]
+        mels = [s3tokenizer.log_mel_spectrogram(row[: int(length)], device=mel_device) for row, length in zip(waveform, row_limits)]
         mel_batch, mel_lengths = s3tokenizer.padding(mels)
         codes, code_lengths = self.model.quantize(mel_batch.to(self.device), mel_lengths.to(self.device))
         codes, code_lengths = codes.long(), code_lengths.long()

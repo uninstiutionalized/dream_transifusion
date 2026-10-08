@@ -36,10 +36,13 @@ def _scan(values: str | Sequence[str], base: Path) -> list[Path]:
     return sorted(set(files))
 
 
-def _manifest_files(path: str | Path, base: Path) -> list[Path]:
+def _manifest_files(path: str | Path, base: Path) -> Sequence[Path]:
     manifest_path = Path(_resolve(str(path), base))
     with manifest_path.open("r", encoding="utf-8") as handle:
         payload = json.load(handle)
+    if payload.get("format") == "packed_paths_v1":
+        from sense.data.packed_manifest import PackedPaths
+        return PackedPaths(manifest_path)
     root = Path(str(payload["root"])).expanduser()
     if not root.is_absolute():
         root = manifest_path.parent / root

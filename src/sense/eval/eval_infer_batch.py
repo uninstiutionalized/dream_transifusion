@@ -17,6 +17,7 @@ from omegaconf import OmegaConf
 from tqdm import tqdm
 
 from sense.infer.chunked_enhancement import enhance_waveform_chunked
+from sense.inference_defaults import CFG_STRENGTH, NFE_STEPS, ODE_METHOD, SEED, SWAY_SAMPLING_COEF
 from sense.model.modules import MelSpec
 
 from sense.eval.utils_eval import (
@@ -46,12 +47,12 @@ def main():
     parser.add_argument("--exp_name", default="exp")
     parser.add_argument("--save_sample_rate", default=24000, type=int)
 
-    parser.add_argument("--seed", default=None, type=int)
+    parser.add_argument("--seed", default=SEED, type=int)
 
-    parser.add_argument("--nfestep", default=32, type=int)
-    parser.add_argument("--odemethod", default="euler")
-    parser.add_argument("--cfg_strength", default=2.0, type=float)
-    parser.add_argument("--swaysampling", default=-1, type=float)
+    parser.add_argument("--nfestep", default=NFE_STEPS, type=int)
+    parser.add_argument("--odemethod", default=ODE_METHOD)
+    parser.add_argument("--cfg_strength", default=CFG_STRENGTH, type=float)
+    parser.add_argument("--swaysampling", default=SWAY_SAMPLING_COEF, type=float)
 
     parser.add_argument("--testset", required=True)
     parser.add_argument("--test_dir", default=None, type=str, help="Path to custom test set directory, required if testset is custom")
@@ -189,7 +190,7 @@ def main():
     )
     print(f'Loading FM model {fm_model} from {fm_ckpt_file} ...')
     fm_model = load_fm_model(
-        fm_model_cls, fm_model_arc, fm_mel_spec_cfg, fm_ckpt_file, device=device
+        fm_model_cls, fm_model_arc, fm_mel_spec_cfg, fm_ckpt_file, device=device, ode_method=ode_method
     )
 
     chunk_llm_mel = MelSpec(

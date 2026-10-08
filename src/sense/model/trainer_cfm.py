@@ -197,7 +197,13 @@ class Trainer_CFM:
             return 0
 
         self.accelerator.wait_for_everyone()
-        if "model_last.pt" in os.listdir(self.checkpoint_path):
+        # A large checkpoint on the shared filesystem can fail when every
+        # local rank opens it at once.  The launcher may stage one validated
+        # copy on node-local storage and provide its absolute path here.
+        staged_checkpoint = os.environ.get("CFM_RESUME_CHECKPOINT")
+        if staged_checkpoint and os.path.isfile(staged_checkpoint):
+            latest_checkpoint = staged_checkpoint
+        elif "model_last.pt" in os.listdir(self.checkpoint_path):
             latest_checkpoint = "model_last.pt"
         else:
             # Updated to consider pretrained models for loading but prioritize training checkpoints
@@ -218,15 +224,22 @@ class Trainer_CFM:
                 # If no training checkpoints, use pretrained model
                 latest_checkpoint = next(f for f in all_checkpoints if f.startswith("pretrained_"))
 
+        checkpoint_file = (
+            latest_checkpoint
+            if os.path.isabs(latest_checkpoint)
+            else f"{self.checkpoint_path}/{latest_checkpoint}"
+        )
         if latest_checkpoint.endswith(".safetensors"):  # always a pretrained checkpoint
             from safetensors.torch import load_file
 
-            checkpoint = load_file(f"{self.checkpoint_path}/{latest_checkpoint}", device="cpu")
+            checkpoint = load_file(checkpoint_file, device="cpu")
             checkpoint = {"ema_model_state_dict": checkpoint}
         elif latest_checkpoint.endswith(".pt"):
             # checkpoint = torch.load(f"{self.checkpoint_path}/{latest_checkpoint}", map_location=self.accelerator.device)  # rather use accelerator.load_state ಥ_ಥ
             checkpoint = torch.load(
-                f"{self.checkpoint_path}/{latest_checkpoint}", weights_only=True, map_location="cpu"
+                checkpoint_file,
+                weights_only=True,
+                map_location="cpu",
             )
 
         # patch for backward compatibility, 305e3ea

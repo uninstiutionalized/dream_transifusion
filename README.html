@@ -139,9 +139,10 @@
         </head>
         <body class="vscode-body vscode-light">
             <h1 id="sense-semantic-aware-high-fidelity-universal-speech-enhancement">SenSE: Semantic-Aware High-Fidelity Universal Speech Enhancement</h1>
-<p><a href="https://arxiv.org/abs/2509.24708"><img src="https://img.shields.io/badge/arXiv-2410.06885-b31b1b.svg?logo=arXiv" alt="arXiv"></a>
+<p><a href="https://arxiv.org/abs/2509.24708"><img src="https://img.shields.io/badge/arXiv-2509.24708-b31b1b.svg?logo=arXiv" alt="arXiv"></a>
 <a href="https://stellanli.github.io/SenSE-demo/"><img src="https://img.shields.io/badge/GitHub-Demo%20page-orange.svg" alt="demo"></a>
 <a href="https://huggingface.co/ASLP-lab/SenSE"><img src="https://img.shields.io/badge/%F0%9F%A4%97-HF%20Space-yellow" alt="hfspace"></a></p>
+<p>当前文档与本地复现实验说明以 <a href="README.md">README.md</a> 为准。单机 8 NPU 正式实验使用全局 614,400 帧、87,500 次更新和离线 W&amp;B。参见 <a href="docs/cfm_paper_online.md">CFM 训练指南</a>、<a href="docs/cfm_validation.md">验证记录</a>和 <a href="src/sense/infer/REAMD.md">推理指南</a>。</p>
 <h2 id="installation">Installation</h2>
 <h3 id="create-a-separate-environment-if-needed">Create a separate environment if needed</h3>
 <pre><code class="language-bash"><span class="hljs-comment"># Create a python 3.10 conda env (you could also use virtualenv)</span>
@@ -162,6 +163,7 @@ pip install -e .
 </code></pre>
 </blockquote>
 <h2 id="inference">Inference</h2>
+<p>通用默认值为 CFG 0.5、8 个 Euler 步、sway -1、seed 0。默认滑窗为 10 秒窗口、9 秒 hop；没有训练无条件分支的 strict enhancement 模型需显式设置 <code>--cfg_strength 0.0</code>。</p>
 <pre><code class="language-bash">accelerate launch src/sense/eval/eval_infer_batch.py \
     --seed 0 \
     --llm_model SenSE_LLM_Base \
@@ -182,7 +184,7 @@ accelerate launch src/sense/train/train_llm.py \
     --config-name SenSE_LLM_Base.yaml
 
 <span class="hljs-comment"># for CFM stage training:</span>
-accelerate launch src/sense/train/train.py \
+accelerate launch src/sense/train/train_cfm.py \
     --config-name SenSE_CFM_Base.yaml
 </code></pre>
 

@@ -44,3 +44,7 @@ Set `ckpts.resume=true` only when `ckpts.save_dir` contains a Trainer checkpoint
 
 Use `no_ref_audio=True`, `no_noisy_audio=False`, and `cfg_strength=0.0`. Strict training never creates an
 unconditional noisy/text branch, so classifier-free guidance should remain disabled for this checkpoint.
+The general inference defaults are now CFG 0.5 and 8 steps for the paper Base model. Pass
+`--cfg_strength 0.0` explicitly for this strict fine-tune recipe, including when calling
+`enhance_waveform_chunked` or `CFM.sample` directly; do not rely on their defaults to disable CFG.
+See the [inference guide](../src/sense/infer/REAMD.md) for parameter overrides.
