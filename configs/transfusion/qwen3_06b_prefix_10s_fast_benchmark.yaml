@@ -1,0 +1,8 @@
+# Exactly one reference batch per physical GPU on a two-GPU torchrun launch.
+# Use --benchmark --stop-after-updates 8; no checkpoint or formal training run.
+extends: qwen3_06b_prefix_10s_fast_stage1.yaml
+output_dir: outputs/transfusion_fast_benchmark/run
+batch:
+  reference_world_size: 2
+wandb:
+  enabled: false

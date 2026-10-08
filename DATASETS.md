@@ -1,5 +1,10 @@
 # Local dataset inventory
 
+**当前训练配方（2026-10-08）**：Whisper / Native DLM / MoT 的 clean speech 仅使用
+Emilia 和 MLS，DNSMOS OVRL 严格 > 3.4，共 8,692,286 条、24,728.011 小时。
+当前清单、语言分布、采样权重和重建方法见 [docs/TRAINING_DATA.md](docs/TRAINING_DATA.md)。
+以下内容是历史磁盘库存及各任务 split 说明，不代表当前 clean speech 采样池。
+
 Counts are recursive audio-file counts. `hours` 为目录内全部音频文件时长合计（按文件 header 的 frames/sample_rate，未按通道加倍）。
 
 ### SE / ASR 训练实际用到的 split

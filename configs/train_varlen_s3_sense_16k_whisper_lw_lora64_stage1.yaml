@@ -1,5 +1,5 @@
 # 16 kHz Whisper-large-v3 layer-weighting experiment.
-# - data: DNSMOS-filtered English 6 / Chinese 1 / MLS multilingual 2
+# - data: Emilia + MLS only, strict DNSMOS OVRL > 3.4; duration-weighted
 # - degraded/model input: 16 kHz
 # - clean target: frozen S3Tokenizer v1 at its native 16 kHz / 50 Hz
 # - condition: frozen Whisper large-v3 encoder, learned scalar mixture of all 32 layers
@@ -8,7 +8,7 @@
 # - waveform decode: frozen SenSE CFM + BigVGAN at its native 24 kHz
 
 extends: train_varlen_s3_sense_v2_stage1.yaml
-data_config: data/en_zh_mls_612_v2.yaml
+data_config: data/emilia_mls_dnsmos_gt34.yaml
 
 run_name: train_s3_sense_16k_whisper_layerweighted_lora64
 
@@ -16,7 +16,7 @@ sample_rate: 16000
 codec_sample_rate: 16000
 sense_output_sample_rate: 24000
 
-# Finer buckets for the en_zh_mls_612_v2 duration distribution.
+# Retain the existing 10-second crop and bucket boundaries.
 length_bucket_boundaries_sec: [3, 4.5, 6, 7.5, 9, 10]
 
 condition_mode: semantic

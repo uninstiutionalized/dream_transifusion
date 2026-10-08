@@ -1,0 +1,320 @@
+"""Dynamic-frame Transfusion training with an invariant effective global batch."""
+from __future__ import annotations
+
+import argparse
+from contextlib import nullcontext
+import json
+import math
+import os
+import random
+import time
+from pathlib import Path
+
+import torch
+
+from .config import load_config, validate, validate_training_resume
+from .runtime import setup_runtime
+
+
+def parser():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--config', required=True)
+    p.add_argument('--output-dir')
+    p.add_argument('--max-updates', type=int)
+    p.add_argument('--stop-after-updates', type=int)
+    p.add_argument('--resume')
+    p.add_argument('--smoke', action='store_true', help='Exercise enabled condition modes only')
+    p.add_argument('--stress', action='store_true', help='Probe extreme duration/frame batches')
+    p.add_argument('--allow-cpu', action='store_true')
+    p.add_argument('--benchmark', action='store_true',
+                   help='Bounded fresh timing run; write metrics but no checkpoints')
+    return p
+
+
+def enabled_modes(cfg):
+    return [0, 2] if cfg['conditioning']['pred_condition_prob'] == 0 else [0, 1, 2]
+
+
+@torch.no_grad()
+def validation(model, batches, accelerator, cfg):
+    model.eval()
+    result = {}
+    for mode in enabled_modes(cfg):
+        values = []
+        for batch in batches:
+            forced = torch.full((batch['codes'].shape[0],), mode, device=accelerator.device)
+            with accelerator.autocast():
+                _, metrics = model(batch, forced_modes=forced)
+            values.append(torch.stack((metrics['ntp_loss'], metrics['fm_loss'])))
+        value = accelerator.reduce(torch.stack(values).mean(0), reduction='mean')
+        name = ('gt', 'predicted', 'drop')[mode]
+        result[f'valid/{name}_ntp'], result[f'valid/{name}_fm'] = value.tolist()
+    model.train()
+    return result
+
+
+def metric_sums(loss, metrics, batch):
+    """Additive statistics: utterance-weighted losses and token-weighted accuracy."""
+    modes, fm = metrics['modes'], metrics['fm_per_sample']
+    count = modes.numel()
+    base = loss.detach().new_tensor
+    values = [base(count), loss.detach() * count, metrics['ntp_loss'] * count,
+              metrics['fm_loss'] * count, metrics['token_accuracy'] * metrics['token_count'],
+              metrics['token_count'], batch['mel_lengths'].sum(), base(batch['audio_seconds']),
+              metrics['generated_lengths'].sum(), metrics['generation_capped'].sum()]
+    for mode in range(3):
+        mask = modes == mode
+        values.extend([mask.sum(), (fm * mask).sum()])
+    return torch.stack([v.float() for v in values])
+
+
+def metric_means(sums):
+    s = sums.tolist()
+    result = dict(samples=int(s[0]), loss=s[1]/s[0], ntp_loss=s[2]/s[0], fm_loss=s[3]/s[0],
+                  token_accuracy=s[4]/s[5], valid_frames=int(s[6]), audio_seconds=s[7],
+                  generated_tokens=int(s[8]), generation_capped=int(s[9]))
+    for i, name in enumerate(('gt', 'predicted', 'drop')):
+        count, loss = s[10+2*i:12+2*i]
+        result['fraction_' + name] = count/s[0]
+        if count:
+            result['fm_' + name] = loss/count
+    return result
+
+
+def main():
+    args = parser().parse_args()
+    if args.benchmark and (args.resume or not args.stop_after_updates or not 1 <= args.stop_after_updates <= 100):
+        raise ValueError('--benchmark requires a fresh run with --stop-after-updates in 1..100')
+    cfg = load_config(args.config)
+    if args.output_dir:
+        cfg['output_dir'] = str(Path(args.output_dir).resolve())
+    if args.max_updates is not None:
+        cfg['optim']['max_updates'] = args.max_updates
+    validate(cfg)
+    if cfg['data']['batching'] != 'dynamic_frames':
+        raise ValueError('Use the dynamic_frames stage configs; fixed-item batching was removed')
+    if args.stress and (args.resume or not args.stop_after_updates or args.stop_after_updates > 6):
+        raise ValueError('Stress mode requires 1..6 fresh diagnostic updates')
+    if not args.resume:
+        validate_training_resume(cfg)
+    # Fail on missing logging dependencies before loading multi-GB base models.
+    from torch.utils.tensorboard import SummaryWriter
+    if cfg['wandb']['enabled']:
+        import wandb
+    setup_runtime(cfg['runtime']['cpu_threads'])
+    from accelerate import Accelerator
+    from accelerate.utils import DistributedDataParallelKwargs
+    from .batching import data_signature, reference_batch_slices
+    from .data import Frontend, create_loader, fixture_batches
+    from .model import build_model
+    from .runtime import (seed_all, make_optimizer, set_learning_rates, save_checkpoint,
+                          load_checkpoint, device_audit, sync, canonical_device)
+    acc = Accelerator(mixed_precision=cfg['optim']['mixed_precision'],
+        kwargs_handlers=[DistributedDataParallelKwargs(broadcast_buffers=False, gradient_as_bucket_view=True)])
+    if acc.device.type == 'cpu' and not args.allow_cpu:
+        raise RuntimeError('Accelerator required; CPU is only allowed explicitly for debugging')
+    if acc.num_processes > 1 and int(os.environ.get('LOCAL_WORLD_SIZE', '1')) != acc.num_processes:
+        raise ValueError('Only single-node distributed training is supported')
+    bspec = cfg['batch']
+    if bspec['micro_frames'] or bspec['micro_max_samples']:
+        raise ValueError('Internal microbatch splitting was removed. Use the 10s stage configs; '
+                         'historical runs must use their frozen source snapshot.')
+    if bspec['reference_world_size'] % acc.num_processes:
+        raise ValueError('Physical world size must divide the reference world size')
+    accumulation = bspec['reference_world_size'] // acc.num_processes
+    seed_all(cfg['seed'])
+    out = Path(cfg['output_dir'])
+    out.mkdir(parents=True, exist_ok=True)
+    if not args.resume and (out / 'latest.json').exists():
+        raise FileExistsError('Use --resume or a new output directory')
+    print('TF_SETUP ' + json.dumps(dict(rank=acc.process_index, device=str(acc.device),
+        world=acc.num_processes, hostname=os.uname().nodename, stage=cfg['training_stage'],
+        frames_per_rank=bspec['frames_per_rank'], accumulation=accumulation,
+        global_frame_cap=bspec['reference_world_size']*bspec['frames_per_rank'],
+        max_seconds=bspec['max_seconds'], internal_batch_splitting=False,
+        max_updates=cfg['optim']['max_updates'])), flush=True)
+    model = build_model(cfg, acc.device)
+    optimizer = make_optimizer(model, cfg['optim'])
+    start, resume_rng = 0, None
+    state = dict(cursor=[0, 0], valid_frames=0, audio_seconds=0., samples=0,
+                 signature=data_signature(cfg), stress=args.stress)
+    if args.resume:
+        saved = load_checkpoint(os.environ.get('TRANSFUSION_RESUME_CHECKPOINT', args.resume),
+            model, optimizer, acc.process_index, expected_config=cfg, world_size=acc.num_processes)
+        start, resume_rng = saved['update'], saved['rng'][acc.process_index]
+        previous = saved['data_state']
+        if previous['signature'] != state['signature'] or previous['stress'] != args.stress:
+            raise ValueError('Resume data signature/stress mode mismatch')
+        state = previous
+        del saved
+        print(f'TF_RESUME update={start} cursor={state["cursor"]}', flush=True)
+    else:
+        seed_all(cfg['seed'] + acc.process_index)
+    if acc.is_main_process:
+        (out / 'config.json').write_text(json.dumps(cfg, indent=2) + '\n')
+        (out / 'runtime.json').write_text(json.dumps(dict(device=str(acc.device),
+            world_size=acc.num_processes, reference_world_size=bspec['reference_world_size'],
+            accumulation=accumulation, batch=bspec, hostname=os.uname().nodename,
+            torch=torch.__version__, smoke=args.smoke, stress=args.stress, benchmark=args.benchmark,
+            attention_backend=cfg['model']['attention_backend'], fused_kernels=cfg['model']['fused_kernels'],
+            gradient_as_bucket_view=True,
+            training_stage=cfg['training_stage'], resume=args.resume), indent=2) + '\n')
+    model, optimizer = acc.prepare(model, optimizer)
+    bare = acc.unwrap_model(model)
+    frontend = Frontend(cfg, acc.device)
+    actual_inputs = {}
+    def observe(name):
+        def hook(module, inputs):
+            if name not in actual_inputs:
+                value = inputs[0]
+                if value.device != canonical_device(acc.device):
+                    raise RuntimeError(f'{name} input misplaced: {value.device}')
+                actual_inputs[name] = dict(device=str(value.device), dtype=str(value.dtype),
+                                           shape=list(value.shape))
+        return hook
+    hooks = [module.register_forward_pre_hook(observe(name)) for name, module in (
+        ('whisper', bare.condition_encoder.whisper.conv1),
+        ('condition_projector', bare.condition_encoder.projector),
+        ('semantic', bare.semantic.layers[0].input_layernorm),
+        ('acoustic', bare.acoustic.layers[0].input_layernorm))]
+    loader = create_loader(cfg, num_processes=acc.num_processes, rank=acc.process_index,
+                           cursor=state['cursor'], stress=args.stress)
+    valid = []
+    if cfg['runtime']['valid_every'] > 0:
+        for raw_valid in fixture_batches(cfg, durations=(2,), count=cfg['runtime']['valid_batches']):
+            valid.append(frontend(raw_valid))
+    writer = tracker = None
+    if acc.is_main_process:
+        writer = SummaryWriter(str(out / 'tensorboard'))
+        if cfg['wandb']['enabled']:
+            tracker = wandb.init(project=cfg['wandb']['project'], mode='offline', dir=str(out),
+                name=f'{out.parent.name}-{out.name}', config=cfg)
+            (out/'wandb_run.json').write_text(json.dumps(dict(id=tracker.id, mode='offline',
+                project=cfg['wandb']['project'], directory=tracker.dir), indent=2)+'\n')
+    iterator = iter(loader)
+    if resume_rng is not None:
+        from .runtime import set_rng_state
+        random.setstate(resume_rng['python'])
+        set_rng_state(resume_rng)
+    print(f'TF_DATA_READY rank={acc.process_index}', flush=True)
+    audit_done = False
+    last_save, update = -1, start
+    target = min(cfg['optim']['max_updates'], start + args.stop_after_updates) if args.stop_after_updates else cfg['optim']['max_updates']
+    model.train()
+    optimizer.zero_grad(set_to_none=True)
+    while update < target:
+        sync(acc.device)
+        begin = time.perf_counter()
+        raw = next(iterator)
+        data_s = time.perf_counter() - begin
+        if update < start + 2:
+            with (out/f'pairs_rank{acc.process_index}.jsonl').open('a') as handle:
+                for row in raw:
+                    meta = row['metadata']
+                    handle.write(json.dumps(dict(update=update+1, path=meta['path'],
+                        source_index=meta['source_index'], draw_seed=meta['draw_seed'],
+                        stage=meta['stage'], cursor=row['cursor'], samples=row['clean'].numel()))+'\n')
+        # Execute each original sampler batch once. Only the explicitly chosen
+        # reference-world/physical-world accumulation remains (2 for 4/8 GPUs).
+        maximum = torch.tensor(math.ceil(max(row['clean'].numel() for row in raw)/256), device=acc.device)
+        if acc.num_processes > 1:
+            torch.distributed.all_reduce(maximum, op=torch.distributed.ReduceOp.MAX)
+        ranges = reference_batch_slices(len(raw), accumulation, int(maximum),
+                                       frame_budget=bspec['frames_per_rank'])
+        if max(row['clean'].numel() for row in raw) > round(bspec['max_seconds'] * 24000):
+            raise ValueError('Decoded audio exceeded the configured crop duration')
+        set_learning_rates(optimizer, cfg['optim'], update)
+        sums = torch.zeros(16, device=acc.device)
+        frontend_s = 0.
+        for index, (left, right) in enumerate(ranges):
+            t0 = time.perf_counter()
+            with acc.autocast():
+                batch = frontend(raw[left:right])
+            frontend_s += time.perf_counter() - t0
+            forced = None
+            if args.smoke:
+                options = torch.tensor(enabled_modes(cfg), device=acc.device)
+                forced = options[(torch.arange(right-left, device=acc.device) + left + update + acc.process_index) % len(options)]
+            context = acc.no_sync(model) if index < len(ranges)-1 else nullcontext()
+            with context:
+                with acc.autocast():
+                    loss, metrics = model(batch, p_pred=cfg['conditioning']['pred_condition_prob'],
+                        p_drop=cfg['conditioning']['cond_drop_prob'], forced_modes=forced,
+                        ntp_weight=cfg['optim']['ntp_weight'], fm_weight=cfg['optim']['fm_weight'])
+                if not bool(loss.isfinite()):
+                    raise FloatingPointError('Nonfinite Transfusion training loss')
+                # Both losses average utterances. DDP averages equal-sized ranks.
+                acc.backward(loss * ((right-left)/len(raw)))
+            sums += metric_sums(loss, metrics, batch)
+            del loss, metrics, batch
+        if not audit_done:
+            report = device_audit(bare, frontend, acc.device, require_grad=True)
+            report['actual_inputs'] = actual_inputs
+            for hook in hooks:
+                hook.remove()
+            (out / f'devices_rank{acc.process_index}.json').write_text(json.dumps(report, indent=2) + '\n')
+            audit_done = True
+        norm = acc.clip_grad_norm_(model.parameters(), cfg['optim']['max_grad_norm'])
+        if not bool(norm.isfinite()):
+            raise FloatingPointError('Nonfinite gradient norm')
+        optimizer.step()
+        optimizer.zero_grad(set_to_none=True)
+        update += 1
+        record = metric_means(acc.reduce(sums, reduction='sum'))
+        for key in ('valid_frames', 'audio_seconds', 'samples'):
+            state[key] += record[key]
+        cursors = {tuple(row['cursor']) for row in raw}
+        if len(cursors) != 1:
+            raise ValueError('Effective batch contains inconsistent sampler cursors')
+        state['cursor'] = list(cursors.pop())
+        sync(acc.device)
+        record.update(update=update, stage=cfg['training_stage'], rank=acc.process_index,
+            stage_update=update-cfg['optim']['schedule_start_update'], step_s=time.perf_counter()-begin,
+            data_s=data_s, frontend_enqueue_s=frontend_s, accumulation_batches=len(ranges),
+            forward_backward_passes=len(ranges),
+            local_samples=len(raw), max_mel_frames=int(maximum), grad_norm=float(norm),
+            consumed_audio_hours=state['audio_seconds']/3600, cursor=state['cursor'],
+            **{f'lr_{g["name"]}': g['lr'] for g in optimizer.param_groups})
+        if acc.device.type == 'cuda':
+            api = getattr(torch, acc.device.type)
+            record.update(peak_allocated_gib=api.max_memory_allocated()/2**30,
+                          peak_reserved_gib=api.max_memory_reserved()/2**30)
+        with (out / f'train_rank{acc.process_index}.jsonl').open('a') as handle:
+            handle.write(json.dumps(record) + '\n')
+        if update % cfg['runtime']['log_every'] == 0:
+            print('TF_STEP ' + json.dumps(record), flush=True)
+        scalars = {'train/' + key: value for key, value in record.items() if isinstance(value, (float, int))}
+        if writer:
+            for key, value in scalars.items():
+                writer.add_scalar(key, value, update)
+        if tracker:
+            tracker.log(scalars, step=update)
+        if valid and update % cfg['runtime']['valid_every'] == 0:
+            result = validation(model, valid, acc, cfg)
+            if writer:
+                for key, value in result.items():
+                    writer.add_scalar(key, value, update)
+            if tracker:
+                tracker.log(result, step=update)
+            print('TF_VALID ' + json.dumps(result), flush=True)
+        if not args.benchmark and update % cfg['runtime']['save_every'] == 0:
+            save_checkpoint(model, optimizer, cfg, update, acc, out, state)
+            last_save = update
+        del raw
+    loader.batch_sampler.close()
+    for _ in iterator:
+        pass
+    if hasattr(iterator, '_shutdown_workers'):
+        iterator._shutdown_workers()
+    if not args.benchmark and last_save != update:
+        save_checkpoint(model, optimizer, cfg, update, acc, out, state)
+    if writer:
+        writer.close()
+    if tracker:
+        tracker.finish()
+    print(f'TF_COMPLETE rank={acc.process_index} update={update}', flush=True)
+    acc.end_training()
+
+
+if __name__ == '__main__':
+    main()

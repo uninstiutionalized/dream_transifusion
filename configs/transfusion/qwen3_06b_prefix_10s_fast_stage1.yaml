@@ -1,0 +1,6 @@
+# Optional optimized CUDA path; validate full two-GPU throughput before a long run.
+extends: qwen3_06b_prefix_10s_stage1.yaml
+output_dir: runs/transfusion_a800_prefix_fast/stage1
+model:
+  attention_backend: flash
+  fused_kernels: true

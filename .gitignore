@@ -54,3 +54,6 @@ evaluation/espnet
 docker/nltk_data*
 docker/*whl
 demos/
+
+# Reference checkout; pinned in dependencies/README.md.
+/dependencies/dream_transifusion/

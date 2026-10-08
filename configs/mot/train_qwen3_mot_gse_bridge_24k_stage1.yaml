@@ -1,0 +1,13 @@
+# Deterministic paired flow: degraded mel -> clean mel, no additive mel input.
+# Two GPUs x 8 examples x accumulation 1 = the reference global batch 16.
+extends: train_qwen3_mot_gse_24k_stage1.yaml
+run_name: train_s3_mot_qwen3_06b_bridge_24k_stage1
+flow_mode: noisy_bridge
+batch_size: 8
+grad_accum_steps: 1
+expected_global_batch: 16
+mot_probe_every: 1000
+mot_probe_steps: 8
+report_to: wandb
+wandb_mode: offline
+wandb_tags: [train, mot-gse, qwen3-06b-dual, noisy-mel-bridge, no-additive-mel, 24k, global-batch-16, stage1]

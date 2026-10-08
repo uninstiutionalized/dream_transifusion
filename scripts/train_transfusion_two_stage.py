@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Run both Transfusion stages on one CUDA node (CUDA_VISIBLE_DEVICES selects GPUs).
+
+--dry-run prints resolved parameters without launching or writing anything.
+--resume continues the available stage checkpoint; completed stages are skipped.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from enhance_transfusion.config import load_config, validate_training_resume
+
+
+def checkpoint_pointer(directory):
+    pointer = directory / 'latest.json'
+    if not pointer.exists():
+        return None
+    info = json.loads(pointer.read_text())
+    target = pointer.parent / info['checkpoint']
+    if not target.is_file():
+        raise FileNotFoundError(f'Incomplete checkpoint pointer: {pointer} -> {target}')
+    return pointer, int(info['update']), target
+
+
+def plan_stages(configs, *, resume, num_processes):
+    first, second = configs
+    if num_processes < 1 or any(c['batch']['reference_world_size'] % num_processes for c in configs):
+        raise ValueError('Process count must divide the reference world size')
+    if first['training_stage'] != 1 or second['training_stage'] != 2:
+        raise ValueError('Expected a Stage 1 config followed by a Stage 2 config')
+    validate_training_resume(second, first, first['optim']['max_updates'])
+    if Path(first['output_dir']).resolve() == Path(second['output_dir']).resolve():
+        raise ValueError('The two stages require separate output directories')
+    result = []
+    for cfg in configs:
+        out = Path(cfg['output_dir'])
+        checkpoint = checkpoint_pointer(out)
+        if checkpoint:
+            if not resume:
+                raise FileExistsError(f'{out} already has a checkpoint; use --resume or a new --output-root')
+            saved = load_config(out / 'config.json')
+            validate_training_resume(cfg, saved, checkpoint[1])
+            runtime = json.loads((out / 'runtime.json').read_text())
+            if runtime['world_size'] != num_processes:
+                raise ValueError('Resume must use the original number of processes')
+            result.append(dict(cfg=cfg, resume=str(checkpoint[0]),
+                               skip=checkpoint[1] == cfg['optim']['max_updates']))
+        else:
+            if out.exists() and any(out.iterdir()):
+                raise FileExistsError(f'{out} is nonempty without a checkpoint; choose a new output directory')
+            parent = str(Path(first['output_dir']) / 'latest.json') if cfg['training_stage'] == 2 else None
+            result.append(dict(cfg=cfg, resume=parent, skip=False))
+    # A Stage 2 checkpoint already contains the Stage 1 model and Adam state.
+    if checkpoint_pointer(Path(second['output_dir'])):
+        result[0]['skip'] = True
+    return result
+
+
+def command(config_path, cfg, processes, resume, smoke):
+    if processes == 1:
+        cmd = [sys.executable, '-m', 'enhance_transfusion.train']
+    else:
+        cmd = [sys.executable, '-m', 'torch.distributed.run', '--standalone',
+               '--nnodes', '1', '--nproc_per_node', str(processes),
+               '-m', 'enhance_transfusion.train']
+    cmd += ['--config', str(config_path), '--output-dir', cfg['output_dir']]
+    if resume:
+        cmd += ['--resume', resume]
+    if smoke:
+        cmd.append('--smoke')
+    return cmd
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--num-processes', type=int, default=4)
+    parser.add_argument('--no-noisy-mel', action='store_true')
+    parser.add_argument('--stage1-config', type=Path)
+    parser.add_argument('--stage2-config', type=Path)
+    parser.add_argument('--output-root', type=Path)
+    parser.add_argument('--resume', action='store_true')
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--smoke', action='store_true')
+    args = parser.parse_args()
+    if args.num_processes < 1:
+        parser.error('--num-processes must be positive')
+    if int(os.environ.get('WORLD_SIZE', '1')) != 1:
+        parser.error('Run this controller once, outside torchrun/accelerate launch')
+    variant = '_no_noisy' if args.no_noisy_mel else ''
+    paths = [getattr(args, f'stage{i}_config') or
+             ROOT / f'configs/transfusion/qwen3_06b_prefix_10s{variant}_stage{i}.yaml' for i in (1, 2)]
+    paths = [path.resolve() for path in paths]
+    configs = [load_config(path) for path in paths]
+    if args.output_root:
+        for i, cfg in enumerate(configs, 1):
+            cfg['output_dir'] = str(args.output_root.resolve() / f'stage{i}')
+    if args.smoke and any(c['optim']['max_updates'] - c['optim']['schedule_start_update'] > 10 for c in configs):
+        parser.error('--smoke requires small stage configs (at most 10 updates per stage)')
+    plan = plan_stages(configs, resume=args.resume, num_processes=args.num_processes)
+    for path, item in zip(paths, plan):
+        cfg = item['cfg']
+        opt = cfg['optim']
+        cmd = command(path, cfg, args.num_processes, item['resume'], args.smoke)
+        print('TF_CURRICULUM_PLAN ' + json.dumps(dict(stage=cfg['training_stage'],
+            skip=item['skip'], resume=item['resume'], degradation=cfg['data']['degradation'],
+            semantic_lr=opt['semantic_lr'], acoustic_lr=opt['acoustic_lr'],
+            semantic_warmup=opt['semantic_warmup'], acoustic_warmup=opt['acoustic_warmup'],
+            cond_drop_prob=cfg['conditioning']['cond_drop_prob'], cfg_strength='not applicable: training',
+            pred_condition_prob=cfg['conditioning']['pred_condition_prob'],
+            start_update=opt['schedule_start_update'], end_update=opt['max_updates'],
+            frames_per_rank=cfg['batch']['frames_per_rank'],
+            accumulation=cfg['batch']['reference_world_size']//args.num_processes,
+            max_seconds=cfg['batch']['max_seconds'], internal_batch_splitting=False,
+            attention_backend=cfg['model']['attention_backend'], fused_kernels=cfg['model']['fused_kernels'],
+            processes=args.num_processes,
+            output=cfg['output_dir'], command=shlex.join(cmd))), flush=True)
+    if args.dry_run:
+        return
+    if configs[0]['batch']['reference_world_size'] % args.num_processes:
+        raise ValueError('Process count must divide the reference world size')
+    for path, item in zip(paths, plan):
+        if item['skip']:
+            continue
+        cfg = item['cfg']
+        cmd = command(path, cfg, args.num_processes, item['resume'], args.smoke)
+        env = os.environ.copy()
+        # Never let a stale parent-shell override select another checkpoint.
+        env.pop('TRANSFUSION_RESUME_CHECKPOINT', None)
+        env['OMP_NUM_THREADS'] = str(cfg['runtime']['cpu_threads'])
+        # Shared A800 paths are readable directly. No automatic multi-GB
+        # checkpoint/base copies into local scratch or the user's quota.
+        subprocess.run(cmd, cwd=ROOT, env=env, check=True)
+        checkpoint = checkpoint_pointer(Path(cfg['output_dir']))
+        if not checkpoint or checkpoint[1] != cfg['optim']['max_updates']:
+            raise RuntimeError(f'Stage {cfg["training_stage"]} did not save its final checkpoint')
+        print(f'TF_CURRICULUM_STAGE_COMPLETE stage={cfg["training_stage"]} update={checkpoint[1]}', flush=True)
+
+
+if __name__ == '__main__':
+    main()

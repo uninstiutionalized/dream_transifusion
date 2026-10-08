@@ -13,7 +13,7 @@ from typing import Any, Sequence
 class FileListManifest:
     name: str
     root: Path
-    files: list[str]
+    files: Sequence[str]
     num_files: int | None = None
     duration_hours: float | None = None
     duration_hours_source: str | None = None
@@ -35,6 +35,9 @@ class FileListManifest:
         return self.root / self.files[index]
 
     def to_dict(self) -> dict[str, Any]:
+        from .packed_paths import PackedRelativePaths
+        if isinstance(self.files, PackedRelativePaths):
+            return dict(self.files.info, root=str(self.root), name=self.name)
         payload: dict[str, Any] = {
             "name": self.name,
             "root": str(self.root),
@@ -64,13 +67,17 @@ def load_filelist_manifest(path: str | Path) -> FileListManifest:
     files = payload.get("files")
     if root is None:
         raise ValueError(f"Manifest missing required 'root': {path}")
-    if not isinstance(files, list) or not files:
+    if payload.get('format') == 'packed_paths_v1':
+        from .packed_paths import PackedRelativePaths
+        normalized_files = PackedRelativePaths(path)
+    elif not isinstance(files, list) or not files:
         raise ValueError(f"Manifest missing non-empty 'files' list: {path}")
-    normalized_files = []
-    for item in files:
-        if not isinstance(item, str) or not item.strip():
-            raise ValueError(f"Manifest {path} has invalid file entry: {item!r}")
-        normalized_files.append(item.replace("\\", "/"))
+    else:
+        normalized_files = []
+        for item in files:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"Manifest {path} has invalid file entry: {item!r}")
+            normalized_files.append(item.replace("\\", "/"))
 
     reserved = {"name", "root", "files", "num_files", "duration_hours", "duration_hours_source"}
     extra = {key: value for key, value in payload.items() if key not in reserved}

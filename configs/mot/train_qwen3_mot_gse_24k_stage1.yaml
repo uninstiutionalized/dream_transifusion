@@ -1,0 +1,15 @@
+# Current MoT experiment: read native-rate files directly at 24 kHz for flow.
+# Whisper and S3 still receive 16 kHz copies; the original corpus/mix is retained.
+extends: train_qwen3_mot_gse_stage1.yaml
+run_name: train_s3_mot_qwen3_06b_whisper_24k_stage1
+# Two GPUs x 8 examples x accumulation 1 = global batch 16.
+batch_size: 8
+grad_accum_steps: 1
+expected_global_batch: 16
+save_every: 10000
+sample_rate: 24000
+codec_sample_rate: 16000
+whisper_sample_rate: 16000
+sense_output_sample_rate: 24000
+degradation_config: configs/degradation/v2_stage1_balanced.yaml
+wandb_tags: [train, mot-gse, qwen3-06b-dual, s3-ntp, mel-flow, whisper, source-to-24k, stage1]

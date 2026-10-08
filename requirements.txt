@@ -4,11 +4,14 @@
 #   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
 torch>=2.1
 torchaudio>=2.1
+# Optional Transfusion A800 optimization: flash-attn==2.8.3 (ABI/torch/CUDA-specific
+# wheel; see docs/TRANSFUSION_OPTIMIZATION.md). Triton comes with the CUDA torch wheel.
 
 # Enhance-Dream / Hugging Face model loading.
 transformers==4.46.3
 accelerate>=0.26
 wandb>=0.16
+tensorboard>=2.14,<3
 safetensors>=0.4
 sentencepiece>=0.1.99
 protobuf>=3.20

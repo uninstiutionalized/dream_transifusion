@@ -192,7 +192,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Load SenSE CFM+BigVGAN. Training forces this off; enable for decode/infer.",
     )
     model.add_argument("--dream-path", default=None)
-    model.add_argument("--model-arch", choices=("dream_lora", "native_audio_dlm"), default="dream_lora")
+    model.add_argument("--model-arch", choices=("dream_lora", "native_audio_dlm", "mot_gse"), default="dream_lora")
+    model.add_argument("--qwen-path", default=None)
+    model.add_argument("--ntp-loss-weight", type=float, default=1.0)
+    model.add_argument("--flow-loss-weight", type=float, default=1.0)
+    model.add_argument("--flow-mode", choices=("gaussian", "noisy_bridge"), default="gaussian")
+    model.add_argument("--mot-probe-every", type=int, default=0,
+                       help="ODE diagnostic on a fixed training example with oracle S3; 0 disables.")
+    model.add_argument("--mot-probe-steps", type=int, default=8)
+    model.add_argument("--expected-global-batch", type=int, default=0)
     model.add_argument("--native-hidden-size", type=int, default=768)
     model.add_argument("--native-num-layers", type=int, default=12)
     model.add_argument("--native-num-attention-heads", type=int, default=12)
@@ -436,6 +444,17 @@ def parse_args() -> argparse.Namespace:
         if not 0.0 < args.asr_mask_ratio <= 1.0:
             parser.error("--asr-mask-ratio must be in (0, 1]")
     backend = str(getattr(args, "audio_backend", "wavtokenizer") or "wavtokenizer").strip().lower()
+    if args.model_arch == "mot_gse":
+        if (backend != "s3_sense" or not args.qwen_path or args.audio_codebook_size != 4096
+                or args.s3tokenizer_model_name != "speech_tokenizer_v1"):
+            parser.error("MoT GSE requires --qwen-path and S3 v1 (s3_sense, 4096 codes)")
+        if args.train_mode != "all":
+            parser.error("MoT GSE currently uses --train-mode all")
+        if min(args.ntp_loss_weight, args.flow_loss_weight) <= 0:
+            parser.error("MoT GSE requires positive NTP and flow loss weights")
+        if args.mot_probe_every < 0 or args.mot_probe_steps < 1:
+            parser.error("Invalid MoT probe interval or solver step count")
+        args.no_text_prompt = True
     required = [
         ("--dream-path", args.dream_path if args.model_arch == "dream_lora" else True),
     ]
@@ -649,6 +668,13 @@ def build_enhancer(args: argparse.Namespace, device_map=None) -> torch.nn.Module
         mel_n_fft=args.mel_n_fft, mel_hop_length=args.mel_hop_length, mel_n_mels=args.mel_n_mels,
         torch_dtype=torch_dtype(args.dtype),
     )
+    if args.model_arch == "mot_gse":
+        from enhance_dream.mot_gse import MoTGSE
+        common.pop("audio_codebook_size")
+        dtype = common.pop("torch_dtype")
+        return MoTGSE(qwen_path=args.qwen_path, condition_kwargs=common, torch_dtype=dtype,
+                      ntp_loss_weight=args.ntp_loss_weight, flow_loss_weight=args.flow_loss_weight,
+                      flow_mode=args.flow_mode)
     if args.model_arch == "native_audio_dlm":
         from enhance_dream.native_audio_dlm import NativeAudioDLM
         return NativeAudioDLM(
@@ -765,6 +791,13 @@ def build_run_metadata(
             "degradation_seed": getattr(args, "degradation_seed", None),
         },
         "models": {
+            "qwen_path": getattr(args, "qwen_path", None),
+            "mot_config": ({**vars(model.model.config), "flow_representation": "bigvgan_log_mel_24k_100band_hop256",
+                            "s3_io": "new_4096_code_embeddings_plus_bos", "time_direction": "source_to_clean",
+                            "acoustic_decoder": "jointly_trained_qwen3_flow",
+                            "noisy_mel_condition": args.flow_mode == "gaussian",
+                            "source_distribution": "degraded_mel" if args.flow_mode == "noisy_bridge" else "standard_gaussian"}
+                           if args.model_arch == "mot_gse" else None),
             "dream_path": args.dream_path,
             "wavlm_path": args.wavlm_path,
             "wavlm_layer_weighting": args.wavlm_layer_weighting,
@@ -849,7 +882,15 @@ def compute_loss_and_metrics(
 ) -> tuple[torch.Tensor, dict[str, float]]:
     from enhance_dream.diffusion_mask import sample_mask_ratio
 
-    if random.random() < mask_full_prob:
+    unwrapped = model
+    while hasattr(unwrapped, "module"):
+        unwrapped = unwrapped.module
+    unwrapped = getattr(unwrapped, "_orig_mod", unwrapped)
+    is_mot = getattr(unwrapped, "is_mot_gse", False)
+
+    if is_mot:
+        mask_ratio = 0.0  # All valid S3 next tokens are supervised.
+    elif random.random() < mask_full_prob:
         mask_ratio = 1.0
     else:
         mask_ratio = sample_mask_ratio(
@@ -926,6 +967,8 @@ def compute_loss_and_metrics(
                 None if se_valid_lengths is None else se_valid_lengths.to(device)
             ),
         }
+        if is_mot:
+            se_batch["clean_audio"] = clean_source_audio.to(device)
 
     asr_batch = None
     if task_indices["asr"]:
@@ -979,6 +1022,12 @@ def compute_loss_and_metrics(
         "task/asr_frac": float(asr_fraction),
         "task/se_frac": float(1.0 - asr_fraction),
     }
+    for key in ("ntp_loss", "flow_loss", "flow_frames", "ntp_tokens"):
+        if key in diagnostics:
+            metrics[key] = float(diagnostics[key])
+    for key, value in diagnostics.items():
+        if key.startswith("flow/"):
+            metrics[key] = float(value)
     for source_key, metric_key in (
         ("se_loss", "ce_se"),
         ("asr_loss", "ce_asr"),
@@ -1244,7 +1293,7 @@ def load_trainable_state(model: torch.nn.Module, state: dict[str, torch.Tensor])
 
 def load_resume_checkpoint(resume_path: str | Path) -> tuple[dict[str, Any], Path]:
     path = Path(resume_path).expanduser()
-    checkpoint = torch.load(path, map_location="cpu")
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
     if "model_trainable" not in checkpoint and "path" in checkpoint:
         pointed = Path(str(checkpoint["path"])).expanduser()
         candidates: list[Path] = []
@@ -1265,7 +1314,7 @@ def load_resume_checkpoint(resume_path: str | Path) -> tuple[dict[str, Any], Pat
                 f"Pointer checkpoint {path} references {checkpoint['path']!r}, "
                 f"but none of these exist: {[str(c) for c in candidates]}"
             )
-        checkpoint = torch.load(pointed_path, map_location="cpu")
+        checkpoint = torch.load(pointed_path, map_location="cpu", weights_only=False)
         return checkpoint, pointed_path
     return checkpoint, path
 
@@ -1369,6 +1418,52 @@ def init_trackers(accelerator: Accelerator, args: argparse.Namespace, output_dir
     )
 
 
+@torch.no_grad()
+def run_mot_flow_probe(accelerator, model, codec, batch, args, output_dir, step):
+    """ODE rollout on one fixed training example, with oracle semantic tokens."""
+    unwrapped = accelerator.unwrap_model(model)
+    was_training = unwrapped.training
+    clean = make_wave_batch(batch["clean"], codec.device)
+    noisy = make_wave_batch(batch["degraded"], accelerator.device)
+    lengths = batch["valid_lengths"].to(codec.device)
+    clean_codec = AF.resample(clean, args.sample_rate, codec.sample_rate)
+    codec_lengths = (lengths.float()*codec.sample_rate/args.sample_rate).round().long().clamp(
+        min=1, max=clean_codec.shape[-1])
+    codes, code_lengths = codec.encode_wav_with_lengths(
+        clean_codec, sample_rate=codec.sample_rate, valid_lengths=codec_lengths)
+    try:
+        unwrapped.eval()
+        devices = [accelerator.device.index] if accelerator.device.type == "cuda" else []
+        with torch.random.fork_rng(devices=devices), accelerator.autocast():
+            torch.manual_seed(args.seed)
+            metrics, mels = unwrapped.flow_probe(
+                source_audio=noisy, clean_audio=clean, clean_codes=codes,
+                source_sample_rate=args.sample_rate, valid_lengths=lengths,
+                code_lengths=code_lengths, steps=args.mot_probe_steps)
+        payload = {f"train_probe_oracle_s3/{key}": value for key, value in metrics.items()}
+        accelerator.log(payload, step=step)
+        probe_dir = output_dir / "flow_probes"
+        probe_dir.mkdir(exist_ok=True)
+        torch.save({"step": step, "metrics": metrics, "mels": mels,
+                    "semantic_condition": "ground_truth_s3", "split": "fixed_training_example"},
+                   probe_dir / f"step_{step:08d}.pt")
+        with (output_dir / "flow_probe_metrics.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"step": step, **payload}) + "\n")
+        if args.report_to in ("wandb", "all"):
+            import wandb
+            tracker = accelerator.get_tracker("wandb", unwrap=True)
+            tracker.log({f"train_probe_oracle_s3/{name}_mel": wandb.Image(
+                ((mel.transpose(0, 1).numpy()+12)*255/16).clip(0, 255).astype("uint8"),
+                caption=f"{name}, fixed training sample, oracle S3, log-mel scale [-12,4]")
+                for name, mel in mels.items()}, step=step)
+        accelerator.print(f"flow probe (fixed train sample, oracle S3) step={step} "
+                          f"noisy_mse={metrics['noisy_mel_mse']:.4f} "
+                          f"sampled_mse={metrics['sampled_mel_mse']:.4f} "
+                          f"improvement_db={metrics['mse_improvement_db']:.2f}")
+    finally:
+        unwrapped.train(was_training)
+
+
 def main() -> None:
     args = parse_args()
     from enhance_dream.audio_backend import build_audio_backend
@@ -1390,6 +1485,9 @@ def main() -> None:
         ],
     )
     stage = StageTimer(accelerator)
+    actual_global_batch = args.batch_size * args.grad_accum_steps * accelerator.num_processes
+    if args.expected_global_batch and actual_global_batch != args.expected_global_batch:
+        raise ValueError(f"Expected global batch {args.expected_global_batch}, got {actual_global_batch}")
     stage.log(
         f"process initialized | rank={accelerator.process_index}/{accelerator.num_processes} "
         f"device={accelerator.device} ddp_timeout={args.ddp_timeout_minutes}min"
@@ -1563,13 +1661,14 @@ def main() -> None:
     stage.log(f"audio backend ready | {audio_backend.metadata()}")
 
     semantic_path = args.whisper_path if args.semantic_backbone == "whisper" else args.wavlm_path
+    backbone_path = args.qwen_path if args.model_arch == "mot_gse" else args.dream_path
     stage.log(
-        f"loading Dream/semantic model | dream={args.dream_path} "
-        f"backbone={args.semantic_backbone} semantic={semantic_path}"
+        f"loading enhancement model | arch={args.model_arch} weights={backbone_path} "
+        f"condition={args.semantic_backbone} condition_weights={semantic_path}"
     )
     set_seed(args.seed)
     model = build_enhancer(args).to(device)
-    stage.log("Dream/semantic model loaded and moved to device")
+    stage.log("enhancement model loaded and moved to device")
 
     if args.gradient_checkpointing and hasattr(model.model, "gradient_checkpointing_enable"):
         model.model.gradient_checkpointing_enable()
@@ -1603,6 +1702,10 @@ def main() -> None:
     start_step = 0
     if args.resume:
         checkpoint, resume_path = load_resume_checkpoint(args.resume)
+        if args.model_arch == "mot_gse" and checkpoint.get("args", {}).get("model_arch") != "mot_gse":
+            raise ValueError("MoT GSE must resume from a MoT GSE checkpoint")
+        if args.model_arch == "mot_gse" and checkpoint.get("args", {}).get("flow_mode", "gaussian") != args.flow_mode:
+            raise ValueError("Cannot resume a checkpoint with a different flow source/conditioning mode")
         ckpt_identity = checkpoint.get("audio_backend") or checkpoint.get("args")
         assert_compatible_audio_backend(ckpt_identity, args, context=f"resume from {resume_path}")
         load_trainable_state(model, checkpoint["model_trainable"])
@@ -1615,6 +1718,7 @@ def main() -> None:
             if torch.cuda.is_available() and rng_state.get("cuda") is not None:
                 torch.cuda.set_rng_state_all(rng_state["cuda"])
         accelerator.print(f"resumed from {resume_path} at step {start_step}")
+        del checkpoint
     set_optimizer_lr(optimizer, learning_rate_for_step(args, start_step))
 
     total_params, trainable_count = count_parameters(model)
@@ -1693,6 +1797,12 @@ def main() -> None:
         "run/global_batch": args.batch_size * accelerator.num_processes * args.grad_accum_steps,
         "run/sample_size": sample_size,
         "run/asr_probability": args.asr_probability,
+        "run/num_processes": accelerator.num_processes,
+        "run/grad_accum_steps": args.grad_accum_steps,
+        "run/trainable_parameters": trainable_count,
+        "run/total_parameters": total_params,
+        "run/max_optimizer_steps": args.max_steps,
+        "run/sample_budget": actual_global_batch * args.max_steps,
     }
     accelerator.log(startup_metrics, step=start_step)
 
@@ -1751,11 +1861,20 @@ def main() -> None:
     micro_step = 0
     first_batch_logged = False
     first_loss_logged = False
+    mot_probe_batch = None
     last_log_time = time.time()
     optimizer.zero_grad(set_to_none=True)
 
     while step < args.max_steps:
         for batch in dataloader:
+            if (args.model_arch == "mot_gse" and args.mot_probe_every > 0
+                    and accelerator.is_main_process and mot_probe_batch is None):
+                mot_probe_batch = {key: batch[key][:1].detach().cpu().clone()
+                                   for key in ("clean", "degraded", "valid_lengths")}
+                if not (output_dir / "flow_probe_input.pt").exists():
+                    torch.save(mot_probe_batch, output_dir / "flow_probe_input.pt")
+                else:
+                    mot_probe_batch = torch.load(output_dir / "flow_probe_input.pt", weights_only=True)
             micro_step += 1
             if not first_batch_logged:
                 accelerator.print("first batch fetched; computing first loss")
@@ -1807,8 +1926,23 @@ def main() -> None:
                     set_optimizer_lr(optimizer, learning_rate_for_step(args, step))
                     if step % args.log_every == 0 or step == 1:
                         elapsed = max(1e-6, time.time() - last_log_time)
+                        # Report both ranks, including metrics whose keys depend
+                        # on the degradations sampled on each rank.
+                        if args.model_arch == "mot_gse" and accelerator.num_processes > 1:
+                            gathered = [None] * accelerator.num_processes
+                            torch.distributed.all_gather_object(gathered, {
+                                "loss": running_loss, "count": running_count,
+                                "sums": running_metric_sums, "counts": running_metric_counts,
+                                "elapsed": elapsed})
+                            running_loss = sum(item["loss"] for item in gathered)
+                            running_count = sum(item["count"] for item in gathered)
+                            elapsed = max(item["elapsed"] for item in gathered)
+                            keys = set().union(*(item["sums"] for item in gathered))
+                            running_metric_sums = {k: sum(item["sums"].get(k, 0.) for item in gathered) for k in keys}
+                            running_metric_counts = {k: sum(item["counts"].get(k, 0) for item in gathered) for k in keys}
                         avg_loss = running_loss / max(1, running_count)
-                        steps_per_sec = running_count / elapsed
+                        rank_factor = accelerator.num_processes if args.model_arch == "mot_gse" else 1
+                        steps_per_sec = running_count / (elapsed * rank_factor)
                         avg_metrics = {
                             key: value / max(1, running_metric_counts.get(key, 0))
                             for key, value in running_metric_sums.items()
@@ -1824,10 +1958,23 @@ def main() -> None:
                             "train/nonfinite_logits": avg_metrics.get("nonfinite_logits", 0.0),
                             "train/task/asr_frac": avg_metrics.get("task/asr_frac", 0.0),
                         }
+                        if args.model_arch == "mot_gse":
+                            log_payload.update({
+                                "train/global_samples_per_sec": steps_per_sec * args.batch_size * accelerator.num_processes,
+                                "train/samples_seen": step * actual_global_batch,
+                                "train/optimizer_steps_per_sec": steps_per_sec / args.grad_accum_steps,
+                                "train/semantic_lr": optimizer.param_groups[0]["lr"],
+                                "train/acoustic_lr": optimizer.param_groups[0]["lr"],
+                            })
+                            if device.type == "cuda":
+                                log_payload["train/gpu_peak_allocated_gb_rank0"] = torch.cuda.max_memory_allocated(device) / 2**30
                         log_payload.update(wavlm_layer_weight_metrics(model))
                         for key, value in avg_metrics.items():
                             if (
                                 key.startswith("degrade/")
+                                or key.startswith("flow/")
+                                or key in ("valid_wav_seconds_mean", "valid_wav_seconds_max", "prediction_entropy")
+                                or key in ("ntp_loss", "flow_loss", "flow_frames", "ntp_tokens")
                                 or key.startswith("ce_")
                                 or key.startswith("asr/")
                                 or key.startswith("se/")
@@ -1837,6 +1984,8 @@ def main() -> None:
                             log_payload["train/grad_norm"] = grad_norm_value
                         accelerator.print(
                             f"step={step} loss={avg_loss:.4f} "
+                            + (f"ntp={avg_metrics['ntp_loss']:.4f} flow={avg_metrics['flow_loss']:.4f} "
+                               if "flow_loss" in avg_metrics else "") +
                             f"acc={log_payload['train/token_acc']:.4f} "
                             f"mask={log_payload['train/mask_ratio']:.3f} "
                             f"nf={log_payload['train/nonfinite_logits']:.2e} "
@@ -1844,11 +1993,21 @@ def main() -> None:
                             f"micro/s={steps_per_sec:.3f}"
                         )
                         accelerator.log(log_payload, step=step)
+                        if accelerator.is_main_process and args.model_arch == "mot_gse":
+                            with (output_dir / "train_metrics.jsonl").open("a", encoding="utf-8") as metrics_file:
+                                metrics_file.write(json.dumps({"step": step, **log_payload}) + "\n")
                         running_loss = 0.0
                         running_metric_sums = {}
                         running_metric_counts = {}
                         running_count = 0
                         last_log_time = time.time()
+
+                    if (args.model_arch == "mot_gse" and args.mot_probe_every > 0
+                            and (step == 1 or step % args.mot_probe_every == 0)):
+                        accelerator.wait_for_everyone()
+                        if accelerator.is_main_process:
+                            run_mot_flow_probe(accelerator, model, codec, mot_probe_batch, args, output_dir, step)
+                        accelerator.wait_for_everyone()
 
                     if valid_dataloader is not None and args.valid_every > 0 and step % args.valid_every == 0:
                         valid_metrics = run_validation(

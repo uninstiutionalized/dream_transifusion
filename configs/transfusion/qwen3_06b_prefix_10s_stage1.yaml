@@ -1,0 +1,45 @@
+# CUDA/A800 port of dream_transifusion@09fd158. New experiment; not legacy MoT.
+seed: 666
+training_stage: 1
+output_dir: runs/transfusion_a800_prefix/stage1
+model:
+  noisy_mel_layout: prefix
+  use_noisy_mel: true
+  semantic_fm_grad: true
+  semantic_mode: full
+  acoustic_mode: full
+  gradient_checkpointing: true
+conditioning:
+  pred_condition_prob: 0.0
+  cond_drop_prob: 0.2
+data:
+  loader: frame_pairs
+  batching: dynamic_frames
+  seconds: 10.0
+  min_original_sample_rate: 0
+  num_workers: 2
+batch:
+  frames_per_rank: 38400
+  max_samples: 128
+  max_seconds: 10.0
+  window_samples: 65536
+  reference_world_size: 8
+  micro_frames: 0
+  micro_max_samples: 0
+optim:
+  max_updates: 100000
+  schedule_start_update: 0
+  semantic_lr: 5.0e-5
+  acoustic_lr: 1.0e-4
+  semantic_warmup: 2000
+  acoustic_warmup: 2000
+  grad_accumulation: 1
+  mixed_precision: bf16
+runtime:
+  save_every: 1000
+  valid_every: 0
+inference:
+  steps: 8
+  cfg_strength: 0.5
+  chunk_seconds: 10.0
+  overlap_seconds: 1.0

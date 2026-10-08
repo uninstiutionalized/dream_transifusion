@@ -1,8 +1,22 @@
 # Dream-GSR：基于 Dream 的语音修复/增强工程
 
-> 更新于 2026-08-05，反映 /root 服务器上的当前工作状态。仓库内其他文档（如
-> MODEL_DOWNLOADS.md、VARIABLE_LENGTH.md）若与本文件或实际 configs 不一致，以本文件、
-> configs/*.yaml 与 runs/*/run_metadata.json 为准。
+> **A800 分支（2026-10-08）**：当前 CUDA 实现与配置见 [Transfusion A800](docs/TRANSFUSION_A800.md)。
+> [FlashAttention 与融合算子优化](docs/TRANSFUSION_OPTIMIZATION.md)已通过两张 A800 的完整训练短跑：
+> 相同负载下约 **9.43→4.84 秒/步**，真实动态 batch 约 **9.15→4.79 秒/步**，梯度累计均为 1。
+> [可共享测速记录](docs/benchmarks/transfusion_a800_20261008.md)包含测试口径、数值检查与复现命令。
+
+> **当前项目说明（2026-09-29）**：请先阅读 [项目总览](PROJECT_SUMMARY.md)、
+> [实验记录与结果](docs/EXPERIMENTS.md)、[Conda 环境说明](docs/ENVIRONMENTS.md) 和
+> [评测清单 CSV](docs/experiment_inventory.csv)。
+> 新文档根据当前代码、19 个训练目录及 107 个评测目录梳理，覆盖 S3/SenSE、Whisper、
+> Native DLM/AR、辅助 ASR、数据筛选、少步解码及 CFG 对照。
+> 新增 [Qwen3 双支路 MoT GSE 联合训练](docs/MOT_TRANSFUSION.md)：复用 Whisper 基线数据，联合训练 S3 NTP 和 Mel flow；包含配置、启动与续训说明。
+> 新增 [noisy Mel 起点的 bridge 对照](docs/MOT_BRIDGE.md)：两卡 batch 8，保持 global batch 16 和 150k 步预算，记录 W&B 与 ODE 诊断。
+> 新增 [参考实现的 Transfusion A800 移植](docs/TRANSFUSION_A800.md)：双 Qwen 全参、noisy Mel 前缀、20% S3 条件丢弃、7:2:1 语言抽样与可恢复动态帧组批；新训练入口为 `scripts/train_transfusion_two_stage.py`。
+>
+> 以下正文保留 **2026-08-05 的历史服务器记录及后续零散补充**，其中路径、默认模型、
+> 部分脚本入口和路线图已过时。历史结果请以对应 `runs/<run>/config.json`、
+> `run_metadata.json` 和原始评测文件为准；当前使用方式见上方项目总览。
 
 ## 1. 项目简介
 
@@ -139,6 +153,12 @@ transformer fusion。
 
 configs/ 下当前存在的配置：
 
+当前 Whisper / Native DLM / MoT（Gaussian、Bridge，两阶段）语音数据已统一为
+**Emilia + MLS，DNSMOS OVRL 严格 > 3.4**，入口是
+[`configs/data/emilia_mls_dnsmos_gt34.yaml`](configs/data/emilia_mls_dnsmos_gt34.yaml)。
+各来源按保留时长采样，噪声和 RIR 沿用之前配置；数据量、路径及重建命令见
+[`docs/TRAINING_DATA.md`](docs/TRAINING_DATA.md)。下表中的其他数据配方为历史实验配置。
+
 | 配置 | 说明 |
 | --- | --- |
 | train_5090_plus.yaml | 主模型默认：Instruct-7B + WavLM-large + 50 Hz transformer fusion + Small tokenizer + LoRA；plus 基线与 stage2 的基础 |
@@ -152,7 +172,7 @@ configs/ 下当前存在的配置：
 | train_varlen_s3_sense_16k_wavlm_lw_lora64_stage1.yaml | 16 kHz S3 Stage 1：冻结 WavLM-Large + 24 层可学习权重 + MLP + Dream LoRA r64；SenSE 仍以 24 kHz 解码 |
 | train_varlen_s3_sense_16k_wavlm_lw_lora64_stage2.yaml | 上述模型的 Stage 2（50k→150k 续训，使用严格 16 kHz 的 hard-tail 退化策略） |
 | train_varlen_s3_sense_v2_stage2.yaml | V2 Stage 2（50k→150k 续训，加入 8% hard tail）；见 [V2_DEGRADATION.md](V2_DEGRADATION.md) |
-| train_en75_mls25.yaml / train_s3_sense.yaml | 当前主实验：en75+mls25；WavTokenizer / S3；可加 `--variable-length` 开变长 |
+| train_en75_mls25.yaml / train_s3_sense.yaml | 历史 en75+mls25 配方；WavTokenizer / S3；可加 `--variable-length` 开变长 |
 
 变长训练开关与注意点见 **[VARIABLE_LENGTH.md](VARIABLE_LENGTH.md)**（默认仍是固定秒数裁剪）。
 

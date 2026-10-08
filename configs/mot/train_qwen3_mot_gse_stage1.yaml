@@ -1,0 +1,27 @@
+# Same corpus, conditioning, degradation, effective batch and step budget as
+# Whisper Native DLM/AR. Joint acoustic training and parameter count differ.
+extends: ../train_varlen_s3_sense_16k_whisper_lw_native162m_stage1.yaml
+model_arch: mot_gse
+qwen_path: /aistor/hpc_stor03/sjtu_home/guanyu.chen/WORK/qwen/Qwen3-0.6B-Base
+run_name: train_s3_mot_qwen3_06b_whisper_stage1
+target_trainable_params: 0
+train_mode: all
+no_text_prompt: true
+ntp_loss_weight: 1.0
+flow_loss_weight: 1.0
+# One GPU: effective batch = 4 * 4 = 16, matching the recorded baseline runs.
+batch_size: 4
+grad_accum_steps: 4
+num_workers: 4
+gradient_checkpointing: true
+trainable_param_dtype: float32
+mixed_precision: bf16
+optimizer_foreach: false
+# Pretrained Qwen decoders: match the pretrained Dream recipe learning rate.
+lr: 5.0e-5
+max_steps: 50000
+save_every: 1000
+log_every: 10
+progress_every: 0
+wandb_mode: offline
+wandb_tags: [train, mot-gse, qwen3-06b-dual, s3-ntp, mel-flow, whisper, matched-data, stage1]

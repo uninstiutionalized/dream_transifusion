@@ -1,0 +1,4 @@
+extends: qwen3_06b_prefix_10s_stage1.yaml
+output_dir: runs/transfusion_a800_no_noisy/stage1
+model:
+  use_noisy_mel: false

@@ -1,0 +1,5 @@
+extends: qwen3_06b_prefix_10s_stage2.yaml
+output_dir: runs/transfusion_a800_prefix_fast/stage2
+model:
+  attention_backend: flash
+  fused_kernels: true

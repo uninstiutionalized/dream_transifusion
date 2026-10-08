@@ -1,0 +1,8 @@
+extends: train_qwen3_mot_gse_stage1.yaml
+run_name: train_s3_mot_qwen3_06b_whisper_stage2
+degradation_config: configs/degradation/v2_stage2_hard_16k.yaml
+max_steps: 150000
+lr: 1.0e-5
+lr_schedule_start_step: 50000
+warmup_steps: 0
+wandb_tags: [train, mot-gse, qwen3-06b-dual, s3-ntp, mel-flow, whisper, matched-data, stage2]
