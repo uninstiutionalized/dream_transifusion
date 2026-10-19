@@ -69,10 +69,12 @@ def main():
     timer = Timer(device)
     counts = {}
     originals = []
+    semantic_method = 'dlm' if cfg['model'].get('semantic_architecture', 'qwen') == 'dream7b' else 'ntp'
+    semantic_label = 'dlm_s' if semantic_method == 'dlm' else 'ntp_s'
     for obj, method, label in (
         (model, 'encode_condition', 'condition_s'),
         (model.condition_encoder, '_extract_features', 'whisper_s'),
-        (model, 'ntp', 'ntp_s'), (model, 'velocity', 'fm_forward_s'),
+        (model, semantic_method, semantic_label), (model, 'velocity', 'fm_forward_s'),
         (frontend.s3, 'quantize', 's3_s'), (frontend.mel, 'forward', 'mel_dsp_s'),
         (frontend, 'whisper_mel', 'whisper_dsp_s'), (frontend, 'transfer', 'h2d_s')):
         original = getattr(obj, method)

@@ -1,6 +1,7 @@
 import argparse
 import concurrent.futures
 import os
+import subprocess
 import threading
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -23,6 +24,8 @@ DEFAULT_DNSMOS_PATH = "/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/audio
 
 
 def _ort_providers():
+    if os.environ.get("DNSMOS_FORCE_CPU", "0").lower() in {"1", "true", "yes"}:
+        return ["CPUExecutionProvider"]
     available = ort.get_available_providers()
     if "CUDAExecutionProvider" in available:
         return ["CUDAExecutionProvider", "CPUExecutionProvider"]
@@ -102,8 +105,21 @@ class ComputeScore:
         return sig_poly, bak_poly, ovr_poly
 
     def __call__(self, fpath, sampling_rate):
-        aud, input_fs = sf.read(fpath)
         fs = sampling_rate
+        try:
+            aud, input_fs = sf.read(fpath)
+        except Exception:
+            # Common Voice is distributed as MP3 while SoundFile only handles
+            # WAV/FLAC in this image.  Decode directly to mono float32 at the
+            # DNSMOS rate so the normal resampling path remains unchanged.
+            proc = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(fpath), "-f", "f32le",
+                 "-ac", "1", "-ar", str(fs), "pipe:1"],
+                check=True,
+                stdout=subprocess.PIPE,
+            )
+            aud = np.frombuffer(proc.stdout, dtype=np.float32)
+            input_fs = fs
         if input_fs != fs:
             audio = librosa.resample(aud, orig_sr=input_fs, target_sr=fs)
         else:

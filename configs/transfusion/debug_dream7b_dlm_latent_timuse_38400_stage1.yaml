@@ -1,0 +1,4 @@
+extends: dream7b_dlm_latent_timuse_lora_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_dlm_latent_38400_20261018/stage1
+batch:
+  frames_per_rank: 38400

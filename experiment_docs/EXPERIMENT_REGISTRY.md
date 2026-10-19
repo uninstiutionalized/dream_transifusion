@@ -67,6 +67,9 @@ SENSE=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE
 
 ## 4. SenSE CFM 训练基线
 
+近期 URGENT 统一 Dream 2 步的 CFM 结果、三组数据管线说明和完整指标见
+[`URGENT_CFM_SUMMARY_20261015.md`](URGENT_CFM_SUMMARY_20261015.md)。专用 smoke 输出已清理；正式 CFM、Transfusion 和正在运行的全噪声 Sense 重训仍保留。
+
 完整 CFM 训练配置在相邻仓库 `SenSE/src/sense/configs/`，当前仓库的 Ascend 版本在 `configs/sense_cfm_ascend/`。
 
 | CFM 基线 | 初始化与训练配置 | 权重/用途 |

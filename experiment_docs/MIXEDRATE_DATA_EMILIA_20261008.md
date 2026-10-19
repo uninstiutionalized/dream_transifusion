@@ -6,7 +6,7 @@
 
 ## 当前入口与统计口径
 
-- 数据配置：[mixedrate_ovrl340_emilia.yaml](../configs/data/mixedrate_ovrl340_emilia.yaml)。
+- 数据配置：[mixedrate_ovrl340_emilia.yaml](../configs/data/archive/mixedrate_ovrl340_emilia.yaml)。
 - 当前模型入口：[prefix](../configs/transfusion/qwen3_06b_prefix.yaml)、
   [prefix_no_noisy](../configs/transfusion/qwen3_06b_prefix_no_noisy.yaml)。
 - 完整清单、采用明细、分数与文件 hash：

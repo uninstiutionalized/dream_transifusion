@@ -146,6 +146,10 @@ def _resample_mono_batch(
     wav = wav.to(device=device, dtype=torch.float32)
     if int(source_sample_rate) == int(target_sample_rate):
         return wav
+    if wav.device.type == "npu":
+        from enhance_dream.npu_spectral import NPUResampler
+
+        return NPUResampler(source_sample_rate, target_sample_rate, wav.device)(wav)
     return torchaudio.functional.resample(wav, source_sample_rate, target_sample_rate)
 
 

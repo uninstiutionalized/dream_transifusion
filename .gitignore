@@ -34,6 +34,8 @@ cache/
 outputs/
 
 # Local demo, smoke-test, and evaluation artifacts
+/extra-info/
+/kernel_meta/
 /_demo_audio_in/
 /_demo_audio_out*/
 /_smoke_*/

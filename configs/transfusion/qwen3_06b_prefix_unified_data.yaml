@@ -25,7 +25,7 @@ optim:
 data:
   loader: legacy_pairs
   min_original_sample_rate: 0
-  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/mixedrate_ovrl340_emilia.yaml
+  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/archive/mixedrate_ovrl340_emilia.yaml
   batch_size: 2
   seconds: 10.0
 inference:

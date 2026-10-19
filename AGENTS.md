@@ -15,7 +15,7 @@ CFM 的输入同时涉及 S3 tokenizer 语义 token、Whisper/文本条件以及
 - 当前硬件是 Ascend 910B4，CANN 8.2.RC1，PyTorch 2.6，`torch_npu` 2.6。
 - 节点之间没有可用的机器间通信。禁止把分布式任务拆成多个跨节点 VC task；跨节点 HCCL 会在初始化或 barrier 阶段失败/卡死。
 - 单机多卡必须使用一个 VC task：`--num-task 1 --gpu-per-task N`，然后在容器内使用 `accelerate launch --num_processes N`。
-- 提交时使用 `--nodelist` 固定节点，并确认 `vc list --job ... --show-all` 中该 task 的 NPU 数量为 N。
+- 默认不指定固定节点，不传 `--nodelist` 或 `-w`，由调度器自动分配。单机八卡使用 `--num-task 1 --gpu-per-task 8`；其他卡数同理。只有用户明确要求固定节点时才增加节点限制。提交后确认 task 的 NPU 数量为 N，启动后确认所有 rank 位于同一节点。
 - VC 不要手动设置 `ASCEND_VISIBLE_DEVICES`；VC 会分配逻辑设备。不要使用 CUDA 的 `--gpus` 或固定物理卡号。
 - 训练前 source `/usr/local/Ascend/ascend-toolkit/set_env.sh`。
 - 推荐每张 NPU 4 个 CPU 线程：`CFM_CPU_THREADS=4`，同时限制 OMP/MKL/OpenBLAS 线程，避免 CPU 争抢。
@@ -147,7 +147,7 @@ CFM_TRAINING_SETUP
 CFM_STEP
 ```
 
-提交多卡任务后必须先检查所有 task/进程是否在同一节点，再查看 master 和 rank 日志。小修改先跑单 NPU smoke；涉及分布式、checkpoint 或数据链路时，再跑单机 4 卡 smoke，确认至少出现一次 `CFM_STEP` 后才启动长任务。
+提交多卡任务后检查所有 task/进程是否在同一节点，并查看 master 和 rank 日志确认正常启动。是否运行单 NPU 或单机 4 卡 smoke，应根据改动风险、已有验证证据和用户要求决定，不作为每次提交的强制前置步骤。复用已运行的训练实现、仅增加数据消融配置时，可以直接提交正式任务；用户明确要求本次不做验证时，不额外运行 smoke 或测试任务。
 
 ## 代码修改原则
 

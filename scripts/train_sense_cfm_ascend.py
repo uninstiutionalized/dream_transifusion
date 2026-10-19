@@ -46,13 +46,11 @@ def _import_npu_backend() -> None:
 
 
 def _configure_cpu_frontend_threads() -> None:
-    """Cap host threads used by the CPU Mel frontend in NPU training.
+    """Cap host threads used by audio decoding and DataLoader workers.
 
-    VC commonly exports OMP/MKL/OpenBLAS thread counts equal to the whole
-    node.  Each distributed rank then inherits that value, so an 8-NPU job
-    can launch hundreds of competing host threads while its Mel frontend is
-    intentionally CPU-backed.  Four threads per rank is the measured default;
-    callers can override it for a controlled benchmark.
+    The waveform frontend now runs on NPU.  DataLoader workers still perform
+    file I/O and stochastic degradation on CPU, so keeping their thread pool
+    bounded avoids host oversubscription without moving model work back to CPU.
     """
     value = int(os.environ.get("CFM_CPU_THREADS", "4"))
     if value < 1:
@@ -132,6 +130,83 @@ class CPUFrontendBatchProcessor:
         )
         self.last_transfer_s = time.perf_counter() - start
         return result
+
+
+class NPUFrontendBatchProcessor:
+    """NPU-native waveform frontend for the SenSE CFM training loop.
+
+    DataLoader workers still decode and degrade audio on the host.  Once a
+    batch reaches this object, waveform resampling, BigVGAN Mel extraction,
+    S3 log-Mel extraction and S3 quantization all stay on the allocated NPU.
+    The CPUFrontendBatchProcessor above remains an explicit reference path for
+    parity checks and CPU-only debugging; it is never selected implicitly.
+    """
+
+    def __init__(self, model_name: str, download_root: str, device: torch.device):
+        import s3tokenizer
+        from enhance_dream.npu_spectral import NPUAudioFrontend
+        from sense.data.s3_tokens import S3TokenizerEncoder
+
+        self.device = torch.device(device)
+        if self.device.type != "npu":
+            raise ValueError(f"NPUFrontendBatchProcessor requires an NPU, got {self.device}")
+        self.s3 = S3TokenizerEncoder(model_name, download_root, self.device)
+        self.frontend = NPUAudioFrontend(self.device)
+        self.last_s3_s = 0.0
+        self.last_mel_s = 0.0
+        self.last_transfer_s = 0.0
+        self._s3_padding = s3tokenizer.padding
+
+    @staticmethod
+    def _mono(waveform: torch.Tensor, device: torch.device) -> torch.Tensor:
+        waveform = waveform.detach().to(device=device, dtype=torch.float32)
+        if waveform.ndim == 3:
+            waveform = waveform.mean(1)
+        if waveform.ndim != 2:
+            raise ValueError(f"Expected [B,C,T] or [B,T], got {tuple(waveform.shape)}")
+        return waveform
+
+    @torch.no_grad()
+    def __call__(self, batch, _model, _device):
+        clean = self._mono(batch["clean"], self.device)
+        degraded = self._mono(batch["degraded"], self.device)
+        valid = batch["valid_lengths"].detach().to(device=self.device, dtype=torch.long)
+
+        if hasattr(torch, "npu"):
+            torch.npu.synchronize()
+        start = time.perf_counter()
+        clean16 = self.frontend.resample(clean, 24000, 16000)
+        source_width = int(clean.shape[-1])
+        row_limits = (valid.float() * clean16.shape[-1] / source_width).round().long()
+        row_limits = row_limits.clamp(min=1, max=int(clean16.shape[-1]))
+        mels = [
+            self.frontend.s3_log_mel(row[: int(length)])
+            for row, length in zip(clean16, row_limits.tolist())
+        ]
+        mel_batch, mel_lengths = self._s3_padding(mels)
+        codes, code_lengths = self.s3.model.quantize(
+            mel_batch.to(self.device), mel_lengths.to(self.device)
+        )
+        if hasattr(torch, "npu"):
+            torch.npu.synchronize()
+        self.last_s3_s = time.perf_counter() - start
+        codes, code_lengths = codes.long(), code_lengths.long()
+        positions = torch.arange(codes.shape[1], device=self.device).unsqueeze(0)
+        codes = codes.masked_fill(positions >= code_lengths.unsqueeze(1), -1)
+
+        if hasattr(torch, "npu"):
+            torch.npu.synchronize()
+        start = time.perf_counter()
+        clean_mel = self.frontend.bigvgan_mel(clean).permute(0, 2, 1)
+        noisy_mel = self.frontend.bigvgan_mel(degraded).permute(0, 2, 1)
+        if hasattr(torch, "npu"):
+            torch.npu.synchronize()
+        self.last_mel_s = time.perf_counter() - start
+        mel_lengths = (valid.float() * clean_mel.shape[1] / clean.shape[-1]).round().long()
+        mel_lengths = mel_lengths.clamp(min=1, max=clean_mel.shape[1])
+
+        self.last_transfer_s = 0.0
+        return clean_mel, noisy_mel, mel_lengths, codes, code_lengths
 
 
 def _build_trainer_class():
@@ -531,14 +606,13 @@ def main() -> None:
             f"Expected {expected_processes} processes for global batch "
             f"{cfg.data.global_batch_size}, got {trainer.accelerator.num_processes}"
         )
-    trainer.batch_processor = CPUFrontendBatchProcessor(
+    trainer.batch_processor = NPUFrontendBatchProcessor(
         str(cfg.model.s3.model_name),
         str(cfg.model.s3.download_root),
-        OmegaConf.to_container(cfg.model.mel_spec, resolve=True),
         trainer.accelerator.device,
     )
     if trainer.is_main:
-        print(f"CFM_FRONTEND_READY s3=cpu mel=cpu model={trainer.accelerator.device}", flush=True)
+        print(f"CFM_FRONTEND_READY s3=npu mel=npu model={trainer.accelerator.device}", flush=True)
 
     output_dir = Path(str(cfg.checkpoints.output_dir))
     if trainer.is_main:

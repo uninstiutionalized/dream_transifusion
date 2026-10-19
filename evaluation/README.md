@@ -86,12 +86,10 @@ and `owsm_utils.py` behavior at commit
 `espnet/owsm_v3.1_ebf`, the oracle ISO 639-2 language ID, beam size 5, 16 kHz
 audio, and ESPnet's `TextCleaner("whisper_basic")`.
 
-This metric has a dedicated, downgraded ESPnet environment and should be run
-with:
-
-```text
-docker.v2.aispeech.com/sjtu/sjtu_yukai-yiweiguo-dream-gsr:espnet
-```
+This metric runs in the dedicated Ascend ESPnet image
+`hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-espnet-cann8.2`. The
+same image is used for all OWSM transcription and scoring jobs; it keeps ASR
+and CAcc on NPU rather than silently falling back to a CUDA or CPU runtime.
 
 Inputs use Kaldi-style whitespace-separated files:
 
@@ -148,6 +146,47 @@ plus normalized reference/hypothesis SCPs, `urgent2026_per_utt.csv`, and
 CER = (replace + delete + insert) / (replace + delete + equal)
 CAcc = 1 - CER
 ```
+
+## Complete URGENT evaluation entry point
+
+`scripts/eval_quality_ascend.py` enables the OWSM stage by default. After
+DNSMOS, UTMOS, and NISQA it builds an enhanced SCP from the official
+`data/non_blind/wav.scp`, uses the matching `text` and `utt2lang` files, and
+writes WER/CER/CAcc under `<eval-dir>/urgent2026/`. Use `--no-asr` only for a
+quality-only diagnostic. The ASR model defaults to
+`/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/espnet/owsm_v3.1_ebf`:
+
+```bash
+python scripts/eval_quality_ascend.py \
+  --wav /path/to/urgent_wav \
+  --eval-dir /path/to/eval_ascend \
+  --dnsmos-dir /path/to/dnsmos \
+  --sig-om /path/to/sig.om \
+  --p808-om /path/to/p808.om \
+  --utmos-cache evaluation/UTMOS_CACHE \
+  --urgent-data-dir /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_with_label/data/non_blind \
+  --asr-model-tag /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/espnet/owsm_v3.1_ebf \
+  --asr-device npu
+```
+
+For the four-output CFM batch, use
+`scripts/run_cfm_quality_4npu.sh <inference-root>`. It evaluates each output
+with DNSMOS/UTMOS/NISQA and then runs four OWSM splits on local NPUs 0--3;
+`RUN_URGENT_ASR=0` is an explicit opt-out for a quality-only rerun. Set
+`ASR_DEVICE_LIST` when the scheduler exposes a different logical device list.
+The script keeps the official 1023-utterance manifest ordering. Because the
+quality and ESPnet runtimes are separate images, the dedicated
+`scripts/run_urgent_asr_4npu.sh <inference-dir>` entry point runs the default
+OWSM/CAcc stage in `ascend-espnet-cann8.2`; use it after the quality stage (or
+use a merged image that contains both environments). It writes
+`eval_ascend/urgent2026/urgent2026_metrics.json` and the per-utterance files.
+
+When quality and ASR stages are submitted as separate VC jobs because their
+images are different, run
+`scripts/run_urgent_asr_4npu.sh <inference-wav-dir> [eval-dir]` in the
+`ascend-espnet-cann8.2` task. It writes the same
+`urgent2026_metrics.json`, `WER.scp`, `CER.scp`, and `RESULTS.txt` files and
+can resume per-split transcript caches.
 
 Official CER tokenization includes whitespace in the normalized text. CAcc is
 not clamped, so it can be negative when insertions make CER greater than 1.

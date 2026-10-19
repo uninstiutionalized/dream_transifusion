@@ -55,9 +55,17 @@ def enhance(wav, model, frontend, vocoder, cfg, device, seed=0):
         with torch.autocast(device_type=device.type, dtype=torch.bfloat16,
                             enabled=cfg['optim']['mixed_precision'] == 'bf16'):
             condition, condition_mask = model.encode_condition(prepared)
-            codes, lengths, context, capped = model.generate(condition, condition_mask, prepared['token_caps'], opts['temperature'])
+            if model.semantic_architecture == 'dream7b':
+                codes, lengths, context, capped = model.generate_dlm(
+                    condition, condition_mask, prepared['token_caps'],
+                    steps=opts.get('semantic_steps', 2), temperature=opts['temperature'])
+                semantic_label = 'dlm_s'
+            else:
+                codes, lengths, context, capped = model.generate(
+                    condition, condition_mask, prepared['token_caps'], opts['temperature'])
+                semantic_label = 'ar_s'
             sync(device)
-            ar_s = time.perf_counter() - began
+            semantic_s = time.perf_counter() - began
             began = time.perf_counter()
             mel = model.sample_mel(prepared['noisy_mel'], prepared['mel_lengths'], context,
                                    steps=opts['steps'], cfg_strength=opts['cfg_strength'], seed=seed + number)
@@ -72,7 +80,10 @@ def enhance(wav, model, frontend, vocoder, cfg, device, seed=0):
         wave = F.pad(wave, (0, max(0, source.numel() - wave.numel())))[:source.numel()]
         outputs.append(wave)
         records.append({'start': start, 'samples': source.numel(), 'semantic_tokens': int(lengths[0]),
-                        'generation_capped': bool(capped[0]), 'ar_s': ar_s, 'flow_s': flow_s,
+                        'generation_capped': bool(capped[0]), semantic_label: semantic_s,
+                        'semantic_fm_conditioning': getattr(model, 'semantic_fm_conditioning', 'gt_clean'),
+                        'semantic_steps': opts.get('semantic_steps', 2) if model.semantic_architecture == 'dream7b' else None,
+                        'flow_steps': opts['steps'], 'flow_s': flow_s,
                         'vocoder_s': time.perf_counter() - began})
     return stitch(outputs, starts, wav.numel()), records
 
@@ -84,6 +95,8 @@ def main():
     p.add_argument('--output-dir')
     p.add_argument('--device', default='auto')
     p.add_argument('--steps', type=int)
+    p.add_argument('--semantic-steps', type=int,
+                   help='Override Dream masked-DLM decoding steps; FM --steps is separate')
     p.add_argument('--cfg-strength', type=float)
     p.add_argument('--temperature', type=float)
     p.add_argument('--chunk-seconds', type=float, help='Override the saved maximum inference window')
@@ -100,7 +113,8 @@ def main():
     saved = torch.load(resolve_checkpoint(args.checkpoint), map_location='cpu', weights_only=False)
     cfg = saved['config']
     del saved
-    for key, value in (('steps', args.steps), ('cfg_strength', args.cfg_strength),
+    for key, value in (('steps', args.steps), ('semantic_steps', args.semantic_steps),
+                       ('cfg_strength', args.cfg_strength),
                        ('temperature', args.temperature), ('chunk_seconds', args.chunk_seconds),
                        ('overlap_seconds', args.overlap_seconds)):
         if value is not None:

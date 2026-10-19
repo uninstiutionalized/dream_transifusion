@@ -11,6 +11,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from enhance_transfusion.config import load_config, validate
+from enhance_cfm.step_plans import apply_transfusion_plan
 
 
 def main():
@@ -18,6 +19,7 @@ def main():
     p.add_argument('--output', required=True, type=Path)
     p.add_argument('--reference-world-size', type=int, default=8)
     p.add_argument('--smoke-updates', type=int, default=0)
+    p.add_argument('--step-plan', help='Record/apply 20k_40k or 30k_60k in the snapshot')
     args = p.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -34,6 +36,8 @@ def main():
     shutil.copytree(ROOT/'configs', source/'configs')
     for stage in (1,2):
         cfg = load_config(ROOT/f'configs/transfusion/qwen3_06b_prefix_10s_stage{stage}.yaml')
+        if args.step_plan:
+            apply_transfusion_plan(cfg, args.step_plan)
         cfg['output_dir'] = str(out/f'stage{stage}')
         cfg['batch']['reference_world_size'] = args.reference_world_size
         if args.smoke_updates:
@@ -41,7 +45,7 @@ def main():
             cfg['optim']['schedule_start_update'] = args.smoke_updates*(stage-1)
             cfg['runtime']['valid_every'] = args.smoke_updates
             cfg['runtime']['save_every'] = args.smoke_updates
-        recipe = source/'configs/data/emilia_mls_ovrl340_duration_lang721.yaml'
+        recipe = source/'configs/data/archive/emilia_mls_ovrl340_duration_lang721.yaml'
         cfg['data']['config'] = str(recipe)
         cfg['data']['degradation'] = str(source/cfg['data']['degradation'])
         validate(cfg)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -82,7 +83,12 @@ def load_local_espnet_model_arguments(model_root: str | Path) -> dict[str, str]:
     if not isinstance(yaml_files, dict) or not isinstance(model_files, dict):
         raise ValueError(f"Expected yaml_files/files mappings in {meta_path}")
 
-    cache_key = hashlib.sha256(str(model_root).encode("utf-8")).hexdigest()[:16]
+    # Each OWSM worker prepares its own YAML copy.  A shared destination lets
+    # concurrent NPU workers truncate/read the same large YAML and produces
+    # intermittent PyYAML ``\\x00`` parse failures.
+    cache_key = hashlib.sha256(
+        f"{model_root}:{os.getpid()}".encode("utf-8")
+    ).hexdigest()[:16]
     prepared_root = (
         Path(tempfile.gettempdir())
         / "dream-gsr-metric-cache"

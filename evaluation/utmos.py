@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import argparse
 import math
+import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 import pandas as pd
@@ -61,17 +62,122 @@ class UTMOS22Predictor:
                 ) from exc
         self.model = model.to(self.device).eval()
 
-    def __call__(self, audio_path: str | Path) -> float:
-        audio, sample_rate = sf.read(str(audio_path), dtype="float32", always_2d=True)
-        audio = np.mean(audio, axis=1, dtype=np.float32)
+    @staticmethod
+    def _read_audio(audio_path: str | Path) -> tuple[np.ndarray, int]:
+        try:
+            audio, sample_rate = sf.read(str(audio_path), dtype="float32", always_2d=True)
+            audio = np.mean(audio, axis=1, dtype=np.float32)
+        except Exception:
+            # SoundFile cannot decode the MP3 files used by the Common Voice
+            # inventory. Decode through ffmpeg and use a fixed rate so files
+            # can be batched with other MP3s.
+            proc = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(audio_path), "-f", "f32le",
+                 "-ac", "1", "-ar", "16000", "pipe:1"],
+                check=True,
+                stdout=subprocess.PIPE,
+            )
+            audio = np.frombuffer(proc.stdout, dtype=np.float32).copy()
+            sample_rate = 16000
         if audio.size == 0:
             raise ValueError(f"Empty audio file: {audio_path}")
+        return np.asarray(audio, dtype=np.float32), int(sample_rate)
+
+    @staticmethod
+    def _conv_length(length: int) -> int:
+        # UTMOS's Wav2Vec2 feature extractor has no padding.
+        for kernel, stride in ((10, 5), (3, 2), (3, 2), (3, 2),
+                               (3, 2), (2, 2), (2, 2)):
+            length = (length - kernel) // stride + 1
+        return max(0, length)
+
+    def __call__(self, audio_path: str | Path) -> float:
+        audio, sample_rate = self._read_audio(audio_path)
         waveform = self.torch.from_numpy(audio).unsqueeze(0).to(self.device)
         with self.torch.inference_mode():
             score = float(self.model(waveform, int(sample_rate)).reshape(-1)[0].cpu())
         if not math.isfinite(score):
             raise ValueError(f"UTMOS22 returned a non-finite score for {audio_path}")
         return score
+
+    def score_files_batched(
+        self, files: Sequence[str | Path], *, batch_size: int = 8
+    ) -> pd.DataFrame:
+        """Score files in padded batches while masking padded feature frames.
+
+        Files are grouped by decoded sample rate and sorted by waveform length
+        to keep padding low.  The feature extractor and Transformer run once
+        per batch; the final frame average uses each file's valid Wav2Vec2
+        length, so padding cannot contribute to its MOS.
+        """
+        if batch_size < 1:
+            raise ValueError("batch_size must be at least 1")
+        paths = [Path(path).expanduser().resolve() for path in files]
+        loaded = [(path, *self._read_audio(path)) for path in paths]
+        # Keep padding within roughly one second.  This preserves the
+        # reference score at the end of the bidirectional sequence while
+        # still allowing useful NPU batches.
+        groups: dict[tuple[int, int], list[tuple[int, Path, np.ndarray]]] = {}
+        for index, (path, audio, sample_rate) in enumerate(loaded):
+            duration_bucket = len(audio) // max(1, sample_rate)
+            groups.setdefault((sample_rate, duration_bucket), []).append((index, path, audio))
+        scores: list[float | None] = [None] * len(paths)
+        torch = self.torch
+        for (sample_rate, _duration_bucket), group in groups.items():
+            group.sort(key=lambda item: len(item[2]))
+            for start in range(0, len(group), batch_size):
+                batch = group[start : start + batch_size]
+                try:
+                    max_samples = max(len(item[2]) for item in batch)
+                    wave = torch.zeros((len(batch), max_samples), dtype=torch.float32, device=self.device)
+                    sample_lengths: list[int] = []
+                    for row, (_, _, audio) in enumerate(batch):
+                        sample_lengths.append(len(audio))
+                        wave[row, : len(audio)] = torch.from_numpy(audio).to(self.device)
+                    frame_lengths = [self._conv_length(length) for length in sample_lengths]
+                    max_frames = max(frame_lengths)
+                    frame_mask = torch.arange(max_frames, device=self.device)[None, :] >= torch.tensor(
+                        frame_lengths, dtype=torch.long, device=self.device
+                    )[:, None]
+                    with torch.inference_mode():
+                        wav2vec = self.model.wav2vec2
+                        features = wav2vec.feature_extractor(wave).transpose(1, 2)
+                        features = wav2vec.layer_norm(features)
+                        features = wav2vec.post_extract_proj(features)
+                        unit_series = wav2vec.encoder(features, padding_mask=frame_mask)
+                        bsz, frames, _ = unit_series.size()
+                        domain = self.model.domain_emb.unsqueeze(1).expand(bsz, frames, -1)
+                        judge = self.model.judge_emb.unsqueeze(1).expand(bsz, frames, -1)
+                        cat = torch.cat([unit_series, domain, judge], dim=2)
+                        # Pack before the bidirectional LSTM.  Without this,
+                        # the reverse direction would read right-padding and
+                        # change valid-frame scores for short utterances.
+                        from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
+                        packed = pack_padded_sequence(
+                            cat, frame_lengths, batch_first=True, enforce_sorted=False
+                        )
+                        packed_scores = self.model.projection(self.model.blstm(packed)[0].data).squeeze(-1)
+                        frame_scores, _ = pad_packed_sequence(
+                            torch.nn.utils.rnn.PackedSequence(
+                                packed_scores.unsqueeze(-1), packed.batch_sizes,
+                                packed.sorted_indices, packed.unsorted_indices
+                            ), batch_first=True, total_length=frames
+                        )
+                        frame_scores = frame_scores.squeeze(-1)
+                        valid = (~frame_mask[:, :frames]).to(frame_scores.dtype)
+                        batch_scores = ((frame_scores * valid).sum(dim=1) /
+                                        valid.sum(dim=1).clamp_min(1.0)) * 2 + 3
+                    for (original_index, _, _), value in zip(batch, batch_scores.detach().cpu().tolist()):
+                        value = float(value)
+                        if not math.isfinite(value):
+                            raise ValueError("UTMOS22 returned a non-finite score")
+                        scores[original_index] = value
+                except Exception:
+                    # A backend may reject a padded batch; preserve correctness
+                    # by retrying that small group through the reference path.
+                    for original_index, path, _ in batch:
+                        scores[original_index] = self(path)
+        return pd.DataFrame({"filename": [str(path) for path in paths], "UTMOS": scores})
 
 
 def calculate_utmos_score(

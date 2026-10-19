@@ -1,0 +1,67 @@
+seed: 666
+world_size: 8
+sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/sense_src
+s3_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer
+data:
+  recipe: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/data_recipe.yaml
+  duration_index: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/duration_index.json
+model:
+  dim: 1024
+  depth: 22
+  heads: 16
+  ff_mult: 2
+  text_dim: 512
+  text_mask_padding: true
+  conv_layers: 4
+  checkpoint_activations: true
+cfm:
+  frac_lengths_mask:
+  - 1.0
+  - 1.0
+  frac_lengths_mask_noisy:
+  - 0.0
+  - 0.0
+  audio_drop_prob: 0.0
+  cond_drop_prob: 0.2
+batch:
+  frames_per_rank: 76800
+  max_samples: 128
+  max_seconds: 30.0
+  window_samples: 65536
+stages:
+- name: balanced
+  target_updates: 30000
+  learning_rate: 7.5e-05
+  warmup_updates: 5000
+  degradation: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/degradation_balanced.yaml
+- name: hard
+  target_updates: 90000
+  learning_rate: 1.5e-05
+  warmup_updates: 0
+  degradation: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/degradation_hard.yaml
+reference_budget:
+  sense_updates: 350000
+  sense_global_frames: 153600
+  sense_nominal_audio_frames: 53760000000
+  estimated_valid_frames_per_update: 580364.1681818182
+runtime:
+  threads: 4
+  num_workers: 4
+  mixed_precision: bf16
+  dsp_device: null
+  save_every: 10000
+  trace_updates: 2
+  memory_every: 100
+  log_every: 10
+  smoke_stage_updates: 0
+wandb:
+  enabled: true
+  project: Dream-GSR-CFM
+  mode: offline
+  entity: null
+  name: null
+inference:
+  max_seconds: 30.0
+  overlap_seconds: 1.0
+  steps: 8
+  cfg_strength: 0.5

@@ -45,12 +45,12 @@ def label(name, rel, language):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'runs/mixedrate_training_data_20261008')
-    parser.add_argument('--config-output', type=Path, default=ROOT / 'configs/data/mixedrate_ovrl340_emilia.yaml')
+    parser.add_argument('--config-output', type=Path, default=ROOT / 'configs/data/archive/mixedrate_ovrl340_emilia.yaml')
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     (out / 'packed').mkdir()
-    old_config_path = ROOT / 'configs/data/en_zh_mls_612_v2.yaml'
+    old_config_path = ROOT / 'configs/data/archive/en_zh_mls_612_v2.yaml'
     old_config = yaml.safe_load(old_config_path.read_text())
     current_path = ROOT / 'configs/transfusion/data_clean24k_ovrl340_emilia.yaml'
     current = yaml.safe_load(current_path.read_text())

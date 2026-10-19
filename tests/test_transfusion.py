@@ -9,7 +9,7 @@ from torch.nn import functional as F
 
 from enhance_transfusion.config import DEFAULTS, merge, validate
 from enhance_transfusion.layers import QwenSpec, attention
-from enhance_transfusion.model import Transfusion, sample_modes, valid_mask
+from enhance_transfusion.model import Transfusion, load_timuse_lora, sample_modes, valid_mask
 from enhance_transfusion.runtime import (make_optimizer, set_learning_rates, save_checkpoint,
     load_checkpoint, export_checkpoint)
 
@@ -206,6 +206,56 @@ def test_generation_adapter_merge_is_temporary_and_refreshes():
     module.train()
     module(x).sum().backward()
     assert module.lora_b.grad is not None
+
+
+def test_timuse_lora_import_maps_only_dream_adapters(tmp_path):
+    from enhance_transfusion.layers import LoRALinear, set_branch_mode
+
+    class FakeBranch(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.decoder = torch.nn.Module()
+            layers = []
+            for _ in range(28):
+                layer = torch.nn.Module()
+                layer.self_attn = torch.nn.Module()
+                layer.mlp = torch.nn.Module()
+                for name in ('q_proj', 'k_proj', 'v_proj', 'o_proj'):
+                    setattr(layer.self_attn, name, torch.nn.Linear(4, 4, bias=False))
+                for name in ('gate_proj', 'up_proj', 'down_proj'):
+                    setattr(layer.mlp, name, torch.nn.Linear(4, 4, bias=False))
+                layers.append(layer)
+            self.decoder.layers = torch.nn.ModuleList(layers)
+
+        @property
+        def layers(self):
+            return self.decoder.layers
+
+    branch = FakeBranch()
+    set_branch_mode(branch, 'lora', rank=2, alpha=4, dropout=0.0)
+    source = {}
+    for index, layer in enumerate(branch.layers):
+        for block, projections in (('self_attn', ('q_proj', 'k_proj', 'v_proj', 'o_proj')),
+                                   ('mlp', ('gate_proj', 'up_proj', 'down_proj'))):
+            for projection in projections:
+                module = getattr(getattr(layer, block), projection)
+                for letter, value in (('A', module.lora_a), ('B', module.lora_b)):
+                    source[
+                        f'model.base_model.model.model.layers.{index}.{block}.{projection}.'
+                        f'lora_{letter}.default.weight'
+                    ] = torch.full_like(value, index + (1 if letter == 'A' else 2))
+    source['condition_encoder.output_norm.weight'] = torch.ones(4)
+    path = tmp_path / 'timuse.pt'
+    torch.save({'model_trainable': source}, path)
+
+    info = load_timuse_lora(branch, path)
+    assert info['adapters'] == 28 * 7
+    assert info['ignored_tensors'] == 1
+    for name, module in branch.named_modules():
+        if isinstance(module, LoRALinear):
+            assert module.lora_a.requires_grad and module.lora_b.requires_grad
+            assert module.lora_a.unique().numel() == 1
+            assert module.lora_b.unique().numel() == 1
 
 
 @pytest.mark.parametrize('use_noisy_mel', [True, False])

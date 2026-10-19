@@ -122,9 +122,15 @@ def load_checkpoint(path, model, optimizer=None, rank=0, *, expected_config=None
     if optimizer is not None and world_size is not None and len(payload.get('rng', [])) != world_size:
         raise ValueError('Exact RNG resume requires the original world size')
     saved_model = payload['config']['model']
+    if saved_model.get('semantic_architecture', 'qwen') != getattr(model, 'semantic_architecture', 'qwen'):
+        raise ValueError('Checkpoint semantic architecture mismatch; use the matching Dream/Qwen config')
     if saved_model.get('semantic_fm_grad', False) != model.semantic_fm_grad:
         raise ValueError('Checkpoint semantic_fm_grad mismatch; joint FM training '
                          'must be an explicit new experiment, not a silent resume change')
+    saved_conditioning = saved_model.get('semantic_fm_conditioning', 'gt_clean')
+    if saved_conditioning != getattr(model, 'semantic_fm_conditioning', 'gt_clean'):
+        raise ValueError('Checkpoint semantic_fm_conditioning mismatch; use the matching '
+                         'DLM latent/predicted-token experiment')
     saved_layout = saved_model.get('noisy_mel_layout', 'concat')
     if (saved_layout != model.noisy_mel_layout or
             saved_model['use_noisy_mel'] != model.use_noisy_mel):
@@ -166,6 +172,11 @@ def device_audit(model, frontend, device, require_grad=False):
             raise RuntimeError('S3 encoder is not on the training accelerator')
     if require_grad:
         for branch, entries in model.named_branch_parameters().items():
+            # An acoustic-only ablation intentionally has no trainable
+            # semantic parameters.  Empty groups are valid and must not make
+            # the device/gradient audit fail before the acoustic update.
+            if not entries:
+                continue
             if not any(p.grad is not None for _, p in entries):
                 raise RuntimeError(f'{branch} has no gradients')
             for name, p in entries:
@@ -207,7 +218,9 @@ class Timer:
 
 
 def metric_record(metrics):
-    result = {key: float(metrics[key]) for key in ('ntp_loss', 'fm_loss', 'token_accuracy')}
+    semantic = metrics.get('semantic_loss', metrics['ntp_loss'])
+    result = {key: float(metrics[key]) for key in ('fm_loss', 'token_accuracy')}
+    result.update(ntp_loss=float(semantic), semantic_loss=float(semantic), dlm_loss=float(semantic))
     modes = metrics['modes']
     for value, label in enumerate(('gt', 'predicted', 'drop')):
         selected = modes == value

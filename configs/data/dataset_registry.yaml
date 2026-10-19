@@ -1,0 +1,60 @@
+version: 1
+status: canonical_future_training
+training_recipe: configs/data/emilia_ovrl340_noise_full.yaml
+dataset_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset
+sampling:
+  method: dynamic_frames
+  source_weight: retained_duration_hours
+  duration_index: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_emilia_full_20261018/index.json
+  max_training_chunk_seconds: 10.0
+  language_duration_hours:
+    de: 294.434235
+    en: 10390.585479
+    fr: 223.731408
+    ja: 296.243224
+    ko: 40.722898
+    zh: 12428.674611
+
+clean:
+  - id: emilia_selected
+    role: clean_speech
+    source: sense_emilia_selected_20261005
+    manifest_directory: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008
+    languages: [de, en, fr, ja, ko, zh]
+    quality_filter: DNSMOS calibrated OVRL '> 3.40'
+    duration_filter: '0.5 s <= duration <= 30 s'
+    files: 8553229
+    hours: 23674.391855
+
+noise:
+  combined_manifest: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/noise_full_20261015/noise_all_no_esc50.json
+  esc50: excluded
+  sources:
+    - id: dns_noise
+      manifest: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/nonvocal_noise_final_20261008/dns_noise.json
+      files: 54341
+      hours: 150.832622
+      screening: metadata labels plus Silero VAD
+    - id: demand_48k
+      manifest: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/nonvocal_noise_final_20261008/demand_48k.json
+      files: 96
+      hours: 8.000107
+      screening: human-scene exclusion plus Silero VAD
+    - id: esc_us
+      manifest: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/ESC-US/esc_us_no_speech.json
+      files: 210651
+      hours: 292.570833
+      screening: explicit speech/voice/talking/conversation/spoken/announcement metadata exclusion
+    - id: sound_of_traffic
+      manifest: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/Sound_of_Traffic/sound_of_traffic_field.json
+      files: 15013
+      hours: 250.216667
+      screening: traffic field-recording inventory; current manifest has no waveform VAD certification
+
+rir:
+  - id: dns_rir
+    manifest: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/sense_cfm_data_index/rir_sources_dns_rir.json
+    files: 60248
+    hours: 16.788471
+
+historical_recipes: configs/data/archive/

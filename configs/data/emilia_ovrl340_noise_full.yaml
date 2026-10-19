@@ -1,0 +1,133 @@
+# Canonical future-training recipe. Keep new CFM/Bridge/Transfusion jobs on
+# this Emilia-only clean inventory and the single combined noise manifest.
+# Clean membership is retained by the calibrated DNSMOS OVRL > 3.40 pipeline;
+# the packed manifests preserve the strict 0.5 s <= duration <= 30 s inventory
+# used by the current CFM sampler. New training uses the CFM dynamic frame
+# sampler: each source is selected in proportion to its retained duration, then
+# files are drawn with replacement, sorted into a duration bucket, and shuffled.
+# The source weights below are retained hours from the canonical duration index,
+# rather than file counts or the historical 7:2:1 language draw rule.
+samples_per_epoch: 100000
+sampling:
+  method: dynamic_frames
+  source_weight: retained_duration_hours
+  max_seconds: 10.0
+  duration_index: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_emilia_full_20261018/index.json
+clean_sources:
+- name: emilia_de_sr24000
+  type: filelist
+  language: de
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_de_sr24000.packed.json
+  weight: 111.696631315483
+  original_sample_rate: 24000
+  category: in_the_wild_speech
+- name: emilia_de_sr32000
+  type: filelist
+  language: de
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_de_sr32000.packed.json
+  weight: 182.737603798376
+  original_sample_rate: 32000
+  category: in_the_wild_speech
+- name: emilia_en_sr24000
+  type: filelist
+  language: en
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_en_sr24000.packed.json
+  weight: 9305.777889201574
+  original_sample_rate: 24000
+  category: in_the_wild_speech
+- name: emilia_en_sr32000
+  type: filelist
+  language: en
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_en_sr32000.packed.json
+  weight: 1084.79863048825
+  original_sample_rate: 32000
+  category: in_the_wild_speech
+- name: emilia_en_sr44100
+  type: filelist
+  language: en
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_en_sr44100.packed.json
+  weight: 0.008959722386
+  original_sample_rate: 44100
+  category: in_the_wild_speech
+- name: emilia_fr_sr24000
+  type: filelist
+  language: fr
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_fr_sr24000.packed.json
+  weight: 221.700794046058
+  original_sample_rate: 24000
+  category: in_the_wild_speech
+- name: emilia_fr_sr32000
+  type: filelist
+  language: fr
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_fr_sr32000.packed.json
+  weight: 2.030613892277
+  original_sample_rate: 32000
+  category: in_the_wild_speech
+- name: emilia_ja_sr24000
+  type: filelist
+  language: ja
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_ja_sr24000.packed.json
+  weight: 296.225821965734
+  original_sample_rate: 24000
+  category: in_the_wild_speech
+- name: emilia_ja_sr32000
+  type: filelist
+  language: ja
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_ja_sr32000.packed.json
+  weight: 0.017401944266
+  original_sample_rate: 32000
+  category: in_the_wild_speech
+- name: emilia_ko_sr24000
+  type: filelist
+  language: ko
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_ko_sr24000.packed.json
+  weight: 40.563208879431
+  original_sample_rate: 24000
+  category: in_the_wild_speech
+- name: emilia_ko_sr32000
+  type: filelist
+  language: ko
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_ko_sr32000.packed.json
+  weight: 0.159689166877
+  original_sample_rate: 32000
+  category: in_the_wild_speech
+- name: emilia_zh_sr24000
+  type: filelist
+  language: zh
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_zh_sr24000.packed.json
+  weight: 1144.021347978976
+  original_sample_rate: 24000
+  category: in_the_wild_speech
+- name: emilia_zh_sr32000
+  type: filelist
+  language: zh
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_mls_duration_20261008/packed/emilia_zh_sr32000.packed.json
+  weight: 9468.231694837743
+  original_sample_rate: 32000
+  category: in_the_wild_speech
+- name: emilia_zh_sr44100
+  type: filelist
+  language: zh
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_emilia_packed_20261008/emilia_zh_sr44100.packed.json
+  weight: 1816.421567988859
+  original_sample_rate: 44100
+  category: in_the_wild_speech
+
+# DNS/DEMAND/ESC-US/Sound-of-Traffic combined noise inventory.  The component
+# manifests record their human-voice screening methods; ESC-50 is intentionally
+# excluded. Do not silently add another noise source to this recipe.
+noise_sources:
+- name: dns_demand_escus_traffic_no_speech
+  type: filelist
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/noise_full_20261015/noise_all_no_esc50.json
+  weight: 701.6202287847223
+  language: not_applicable
+  category: noise_sources
+
+rir_sources:
+- name: dns_rir
+  type: filelist
+  filelist: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/sense_cfm_data_index/rir_sources_dns_rir.json
+  weight: 16.8
+  language: not_applicable
+  category: rir_sources

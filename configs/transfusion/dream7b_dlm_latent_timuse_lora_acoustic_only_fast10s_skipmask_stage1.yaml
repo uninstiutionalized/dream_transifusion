@@ -1,0 +1,11 @@
+# Diagnostic variant: avoid materializing the full semantic B1SS mask when
+# every Dream DLM row is valid, allowing unmasked BNSD FlashAttention.
+extends: dream7b_dlm_latent_timuse_lora_acoustic_only_fast10s_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_fast10s_audit_local8_skipmask_20261019
+model:
+  a800_fast_path: true
+  varlen_attention: true
+  gradient_checkpointing: true
+  dream_skip_full_mask: true
+data:
+  spectral_device: npu

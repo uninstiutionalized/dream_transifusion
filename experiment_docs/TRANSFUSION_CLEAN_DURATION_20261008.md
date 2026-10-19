@@ -48,7 +48,7 @@ DNS RIR 共 60,248 条 / 16.788471 小时，其清单与权重均保持原样，
 
 ## 配置、产物与验证
 
-当前入口：[emilia_mls_ovrl340_duration.yaml](../configs/data/emilia_mls_ovrl340_duration.yaml)。
+当前入口：[emilia_mls_ovrl340_duration.yaml](../configs/data/archive/emilia_mls_ovrl340_duration.yaml)。
 Stage 1/2 和输入/不输入 noisy Mel 的四个生产配置及两个默认别名均引用该入口。
 输出目录为 `runs/transfusion_qwen3_06b_prefix[_no_noisy]_emilia_mls340_dur05_30_stage{1,2}`。
 50k + 100k 更新、学习率、warmup、条件概率、模型结构和两阶段退化策略均未改变。

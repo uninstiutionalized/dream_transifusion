@@ -9,7 +9,7 @@ Examples (inside the Dream-GSR container)::
 
   # 4 visible GPUs, 8 threads each
   CUDA_VISIBLE_DEVICES=0,1,2,3 python scripts/score_dnsmos_multigpu.py \\
-    --data-config configs/data/en75_mls25.yaml \\
+    --data-config configs/data/archive/en75_mls25.yaml \\
     --out-dir /tmp/dnsmos_en75 \\
     --gpus 0,1,2,3 \\
     --workers 8

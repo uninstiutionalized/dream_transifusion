@@ -59,7 +59,8 @@ def main():
     timer = Timer(acc.device)
     timer.wrap(bare, 'encode_condition', 'condition_s')
     timer.wrap(bare.condition_encoder, '_extract_features', 'whisper_encoder_s')
-    timer.wrap(bare, 'ntp', 'ntp_s')
+    semantic_method = 'dlm' if cfg['model'].get('semantic_architecture', 'qwen') == 'dream7b' else 'ntp'
+    timer.wrap(bare, semantic_method, 'dlm_s' if semantic_method == 'dlm' else 'ntp_s')
     timer.wrap(bare, 'generate', 'ar_generation_s')
     timer.wrap(bare, 'velocity', 'fm_forward_s')
     timer.wrap(frontend.s3, 'quantize', 's3_encoder_s')

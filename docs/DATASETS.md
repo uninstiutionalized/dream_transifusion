@@ -1,6 +1,23 @@
 # Local dataset inventory
 
-2026-10-08 最新 Transfusion clean 已按用户要求限定为 Emilia 和 MLS，
+后续训练唯一有效数据入口是
+[`configs/data/emilia_ovrl340_noise_full.yaml`](../configs/data/emilia_ovrl340_noise_full.yaml)。
+数据规模、筛选规则和历史配方归档见[当前数据集总览](DATASET_INVENTORY_20261016.md)及
+[`configs/data/dataset_registry.yaml`](../configs/data/dataset_registry.yaml)。
+
+本页后面的 clean/noise/ASR 表是本地库存登记，不表示会自动加入后续训练；旧 data
+recipe 已移到 `configs/data/archive/`。
+
+2026-10-15 作者澄清：SenSE 未执行额外字符或 ASR/WER/CER 训练数据筛选，
+见[筛选澄清记录](../experiment_docs/SENSE_DATA_FILTERING_CLARIFICATION_20261015.md)。
+噪声来源还包括全量 ESC 与 Sound of Traffic；补充下载及完整性状态见
+[噪声库更正记录](../experiment_docs/SOUND_OF_TRAFFIC_ESC_UPDATE_20261015.md)，
+下载中的数据尚未接入当前训练配置。
+ESC-US 最终进入噪声池时仅按源元数据排除明确出现
+`speech`、`voice`、`talking`、`conversation`、`spoken`、`announcement` 的
+片段；`people`/`human`/`crowd` 等场景词保留。
+
+2026-10-08 的 Transfusion clean 配方曾限定为 Emilia 和 MLS，
 按原始时长索引保留 0.5–30 秒（含端点），共 8,942,841 条 / 25,288.681410 小时。
 英语/中文/其他语言按 7:2:1 抽样、组内文件等概率，
 见[当前清单和采样方式](../experiment_docs/TRANSFUSION_LANGUAGE_SAMPLING_20261008.md)。

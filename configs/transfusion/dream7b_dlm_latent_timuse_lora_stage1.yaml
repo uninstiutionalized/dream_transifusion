@@ -1,0 +1,28 @@
+# Dream DLM-latent Transfusion initialized from the TIMUSE Dream-7B LoRA.
+# Only Dream decoder LoRA A/B tensors are imported; the custom S3/FM heads,
+# Whisper condition path, and acoustic branch start from this Transfusion
+# architecture and remain trainable where configured below.
+extends: dream7b_native_kv_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_dlm_latent_timuse_lora/stage1
+model:
+  semantic_fm_conditioning: dlm_latent
+  timuse_lora_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt
+conditioning:
+  pred_condition_prob: 0.0
+  cond_drop_prob: 0.2
+data:
+  # Existing Emilia inventory screened at DNSMOS OVRL > 3.40.
+  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/emilia_ovrl340_noise_full.yaml
+  loader: frame_pairs
+  batching: dynamic_frames
+  seconds: 10.0
+  duration_index: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_emilia_full_20261018/index.json
+  degradation: configs/degradation/v2_stage1_balanced.yaml
+optim:
+  max_updates: 20000
+  semantic_lr: 5.0e-5
+runtime:
+  save_every: 10000
+batch:
+  micro_frames: 0
+  micro_max_samples: 0

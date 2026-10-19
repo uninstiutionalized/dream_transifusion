@@ -32,8 +32,11 @@ MusicCaps、RIRS_NOISES、WHAM!、Expresso、URGENT 训练仿真集、AATC、Com
 和 GigaSpeech。此前报告训练语料缺失，是因为第一轮迁移错误地把清单根目录写成了
 `CGY_WORK/bench`。
 
-例外：`urgent2026_test/track1/nonblind_with_label` 当前只有空目录，非盲评测数据
-仍需补传；这不影响当前在线退化训练使用的 URGENT 仿真 clean 子集。
+`urgent2026_test/track1/nonblind_with_label` 在迁移时只有空目录；2026-10-14 已从
+官方比赛页面提供的标签包补齐。`simulation_non_blind/clean/0` 含 1023 条配对 clean，
+文件 ID/时长与 `nonblind_test_noisy` 全部对应；标签包中的 noisy 与现有 noisy 逐文件
+SHA256 完全一致。数据来源和 clean-S3 诊断见
+[实验记录](../experiment_docs/URGENT_CLEAN_S3_CFM_20261014.md)。
 
 2026-09-17 已将 SE manifests、ASR JSONL、duration index、数据构建脚本和运行输入
 中这些数据集的路径修正到 `CGY_WORK/dataset`。对每份 SE manifest 的首、中、尾
@@ -124,4 +127,4 @@ WavTokenizer/Whisper: job-178961679012091552854-chenguanyu
 通过带统一日志、逐 rank 日志和控制器日志的回归检查。
 
 诊断脚本：`scripts/ascend_training_smoke.py`；复现调度命令见
-[docker/README.ascend.md](docker/README.ascend.md#full-model-startup-diagnostics)。
+[docker/README.ascend.md](../docker/README.ascend.md#full-model-startup-diagnostics)。

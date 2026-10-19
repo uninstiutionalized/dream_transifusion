@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=ROOT / 'configs/data/emilia_mls_ovrl340_duration_lang721.yaml')
+    parser.add_argument('--config', type=Path, default=ROOT / 'configs/data/archive/emilia_mls_ovrl340_duration_lang721.yaml')
     parser.add_argument('--inventory', type=Path, default=ROOT / 'runs/transfusion_emilia_mls_lang721_20261008/summary.json')
     parser.add_argument('--output', type=Path, default=ROOT / 'runs/transfusion_clean_durations_20261008')
     args = parser.parse_args()

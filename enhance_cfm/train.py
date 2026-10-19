@@ -10,6 +10,7 @@ import time
 
 import yaml
 from .batching import FrameSampler, learning_rate, stage_for_progress, training_finished
+from .step_plans import StepPlanRequired, apply_cfm_plan, select_step_plan
 from enhance_transfusion.batching import load_duration_tables
 
 
@@ -39,12 +40,18 @@ def signature(config, world, stress):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', required=True)
+    p.add_argument('--step-plan', help='Required curriculum: 20k_40k or 30k_60k')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--resume', type=Path)
     p.add_argument('--stop-after-updates', type=int)
     p.add_argument('--stress', action='store_true')
     args = p.parse_args()
     cfg = load_config(args.config)
+    try:
+        step_plan = select_step_plan(args.step_plan)
+    except (StepPlanRequired, ValueError) as exc:
+        p.error(str(exc))
+    apply_cfm_plan(cfg, step_plan, update_targets=not args.stress)
     if args.stress and (args.resume or not args.stop_after_updates or args.stop_after_updates > 6):
         raise ValueError('Stress testing requires 1..6 fresh diagnostic updates')
     target_key = 'target_updates' if 'target_updates' in cfg['stages'][0] else 'target_frames'
@@ -58,7 +65,15 @@ def main():
     from accelerate.utils import DistributedDataParallelKwargs, set_seed
     from ema_pytorch import EMA
     from torch.utils.data import DataLoader
-    from torch.utils.tensorboard import SummaryWriter
+    # TensorBoard is an optional local visualization sink.  The production
+    # tracker is W&B offline and metrics.jsonl remains authoritative, so a
+    # minimal training image without tensorboard must still be able to train.
+    try:
+        from torch.utils.tensorboard import SummaryWriter
+    except ModuleNotFoundError as exc:
+        if exc.name != 'tensorboard':
+            raise
+        SummaryWriter = None
     from .data import Pairs, collate_pairs, worker_init
     sys.path.insert(0, cfg['sense_src'])
     from sense.model import CFM, DiT
@@ -149,6 +164,8 @@ def main():
         dsp_device=str(frontend.dsp_device), parameters=sum(p.numel() for p in bare.parameters()),
         torch_version=torch.__version__, torch_npu_version=torch_npu.__version__,
         start_update=update, audio_frames=frames, signature=sig,
+        step_plan=cfg.get('step_plan'),
+        stage_targets=[s[target_key] for s in cfg['stages']],
         frames_per_rank=cfg['batch']['frames_per_rank'], max_samples=cfg['batch']['max_samples'],
         total_memory=api.get_device_properties(device).total_memory, initialization='random CFM/DiT' if not args.resume else str(args.resume))
     (out/f'runtime_rank{acc.process_index}.json').write_text(json.dumps(info, indent=2)+'\n')
@@ -156,7 +173,9 @@ def main():
     if acc.is_main_process:
         (out/'resolved_config.yaml').write_text(yaml.safe_dump(cfg, sort_keys=False))
         tracker = start_wandb(cfg, out, info, resume=bool(args.resume))
-        writer = SummaryWriter(str(out/'tensorboard'))
+        writer = SummaryWriter(str(out/'tensorboard')) if SummaryWriter else None
+        if writer is None:
+            print('CFM_TENSORBOARD_DISABLED reason=package_missing', flush=True)
     print('CFM_TRAINING_SETUP '+json.dumps(info), flush=True)
     print(f'CFM_DATALOADER_PREPARE_END rank={acc.process_index} stage={stage}', flush=True)
     acc.wait_for_everyone()

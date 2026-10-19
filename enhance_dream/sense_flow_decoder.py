@@ -9,6 +9,7 @@ Mirrors the Oracle no-ref path:
 from __future__ import annotations
 
 import importlib.util
+import _pickle
 import sys
 import types
 from pathlib import Path
@@ -214,7 +215,17 @@ def _load_ema_checkpoint(model: torch.nn.Module, ckpt_path: str | Path, device: 
             if k not in ("initted", "step")
         }
     else:
-        checkpoint = torch.load(str(path), map_location=device, weights_only=True)
+        # Training checkpoints produced by the Ascend CFM runner contain a
+        # small amount of trusted numpy metadata alongside the state dict.
+        # PyTorch 2.6's restricted ``weights_only`` unpickler rejects that
+        # metadata before we can reach ``ema_model_state_dict``.  Prefer the
+        # restricted path, then fall back for these local, user-owned files.
+        try:
+            checkpoint = torch.load(str(path), map_location=device, weights_only=True)
+        except (_pickle.UnpicklingError, RuntimeError) as exc:
+            if "weights_only" not in str(exc) and "Unsupported global" not in str(exc):
+                raise
+            checkpoint = torch.load(str(path), map_location=device, weights_only=False)
         if "ema_model_state_dict" in checkpoint:
             state = {
                 k.replace("ema_model.", ""): v
@@ -377,7 +388,7 @@ class SenseFlowDecoder:
         if self.fm_variant not in {"standard", "hotstart", "legacy_hotstart"}:
             raise ValueError(f"Unsupported CFM inference variant: {self.fm_variant}")
         self.sense_ckpt_root = Path(sense_root) if sense_root is not None else DEFAULT_SENSE_ROOT
-        self._resamplers: dict[tuple[int, int], torchaudio.transforms.Resample] = {}
+        self._resamplers: dict[tuple[int, int], Any] = {}
 
         if fm_model is None or vocoder is None or mel_spec is None:
             _bootstrap_sense_inference_modules()
@@ -426,15 +437,20 @@ class SenseFlowDecoder:
         self.vocoder.eval()
         self.mel_spec.eval()
 
-    def _get_resampler(self, source_rate: int) -> torchaudio.transforms.Resample | None:
+    def _get_resampler(self, source_rate: int) -> Any | None:
         if source_rate == self.cfm_sample_rate:
             return None
         key = (source_rate, self.cfm_sample_rate)
         resampler = self._resamplers.get(key)
         if resampler is None:
-            resampler = torchaudio.transforms.Resample(source_rate, self.cfm_sample_rate).to(
-                self.device
-            )
+            if self.device.type == "npu":
+                from enhance_dream.npu_spectral import NPUResampler
+
+                resampler = NPUResampler(source_rate, self.cfm_sample_rate, self.device)
+            else:
+                resampler = torchaudio.transforms.Resample(source_rate, self.cfm_sample_rate).to(
+                    self.device
+                )
             self._resamplers[key] = resampler
         return resampler
 

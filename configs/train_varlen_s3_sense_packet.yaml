@@ -4,7 +4,7 @@
 # WavTokenizer varlen: python train.py --config configs/train_en75_mls25.yaml --variable-length
 
 extends: train_base.yaml
-data_config: data/en75_mls25.yaml
+data_config: data/archive/en75_mls25.yaml
 
 run_name: train_s3_sense_en75+mls25_varlen_packet_lora_24k
 

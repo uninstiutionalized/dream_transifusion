@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from enhance_transfusion.config import load_config, validate_training_resume
+from enhance_cfm.step_plans import (StepPlanRequired, apply_transfusion_plan,
+                                    plan_details, select_step_plan)
 
 
 def checkpoint_pointer(directory):
@@ -64,7 +66,7 @@ def plan_stages(configs, *, resume, num_processes):
     return result
 
 
-def command(config_path, cfg, processes, resume, smoke):
+def command(config_path, cfg, processes, resume, smoke, step_plan):
     if processes == 1:
         cmd = [sys.executable, '-m', 'enhance_transfusion.train']
     else:
@@ -76,6 +78,7 @@ def command(config_path, cfg, processes, resume, smoke):
         cmd += ['--resume', resume]
     if smoke:
         cmd.append('--smoke')
+    cmd += ['--step-plan', step_plan]
     return cmd
 
 
@@ -85,6 +88,7 @@ def main():
     parser.add_argument('--no-noisy-mel', action='store_true')
     parser.add_argument('--stage1-config', type=Path)
     parser.add_argument('--stage2-config', type=Path)
+    parser.add_argument('--step-plan', help='Required curriculum: 20k_40k or 30k_60k')
     parser.add_argument('--output-root', type=Path)
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--dry-run', action='store_true')
@@ -94,11 +98,18 @@ def main():
         parser.error('--num-processes must be positive')
     if int(os.environ.get('WORLD_SIZE', '1')) != 1:
         parser.error('Run this controller once inside a VC task, outside accelerate launch')
+    try:
+        step_plan = select_step_plan(args.step_plan)
+    except (StepPlanRequired, ValueError) as exc:
+        parser.error(str(exc))
+    step_plan_info = plan_details(step_plan)
     variant = '_no_noisy' if args.no_noisy_mel else ''
     paths = [getattr(args, f'stage{i}_config') or
              ROOT / f'configs/transfusion/qwen3_06b_prefix_10s{variant}_stage{i}.yaml' for i in (1, 2)]
     paths = [path.resolve() for path in paths]
     configs = [load_config(path) for path in paths]
+    for cfg in configs:
+        apply_transfusion_plan(cfg, step_plan, update_targets=not args.smoke)
     if args.output_root:
         for i, cfg in enumerate(configs, 1):
             cfg['output_dir'] = str(args.output_root.resolve() / f'stage{i}')
@@ -108,8 +119,12 @@ def main():
     for path, item in zip(paths, plan):
         cfg = item['cfg']
         opt = cfg['optim']
-        cmd = command(path, cfg, args.num_processes, item['resume'], args.smoke)
+        cmd = command(path, cfg, args.num_processes, item['resume'], args.smoke, step_plan)
         print('TF_CURRICULUM_PLAN ' + json.dumps(dict(stage=cfg['training_stage'],
+            step_plan=step_plan,
+            plan_stage_new_updates=step_plan_info[f"stages"][f"stage{cfg['training_stage']}"]["new_updates"],
+            plan_stage_nominal_frames=step_plan_info[f"stages"][f"stage{cfg['training_stage']}"]["nominal_frames"],
+            plan_stage_estimated_valid_frames=step_plan_info[f"stages"][f"stage{cfg['training_stage']}"]["estimated_valid_frames"],
             skip=item['skip'], resume=item['resume'], degradation=cfg['data']['degradation'],
             semantic_lr=opt['semantic_lr'], acoustic_lr=opt['acoustic_lr'],
             semantic_warmup=opt['semantic_warmup'], acoustic_warmup=opt['acoustic_warmup'],
@@ -137,11 +152,23 @@ def main():
         else:
             shutil.copyfile(original, local)
         os.environ[variable] = str(local)
+    # A TIMUSE checkpoint is a multi-gigabyte zip even though Transfusion
+    # consumes only its Dream LoRA tensors.  Copy it once before launching
+    # ranks so every rank reads the same node-local file instead of hammering
+    # the shared filesystem concurrently.
+    timuse_lora_path = configs[0]['model'].get('timuse_lora_path')
+    if timuse_lora_path:
+        original = Path(timuse_lora_path)
+        if not original.is_file():
+            raise FileNotFoundError(f'TIMUSE LoRA checkpoint not found: {original}')
+        local = cache / original.name
+        shutil.copyfile(original, local)
+        os.environ['TRANSFUSION_TIMUSE_LORA_PATH'] = str(local)
     for path, item in zip(paths, plan):
         if item['skip']:
             continue
         cfg = item['cfg']
-        cmd = command(path, cfg, args.num_processes, item['resume'], args.smoke)
+        cmd = command(path, cfg, args.num_processes, item['resume'], args.smoke, step_plan)
         env = os.environ.copy()
         # Never let a stale parent-shell override select another checkpoint.
         env.pop('TRANSFUSION_RESUME_CHECKPOINT', None)

@@ -11,15 +11,19 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from enhance_cfm.train import load_config
+from enhance_cfm.step_plans import apply_cfm_plan
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', default='configs/sense_cfm_ascend/emilia_mls_two_stage_8npu.yaml')
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--step-plan', help='Record/apply 20k_40k or 30k_60k in the snapshot')
     p.add_argument('--set', nargs='*', default=[])
     args = p.parse_args()
     cfg = load_config(args.config)
+    if args.step_plan:
+        apply_cfm_plan(cfg, args.step_plan)
     for assignment in args.set:
         key, value = assignment.split('=',1)
         target = cfg
@@ -36,6 +40,8 @@ def main():
     # Only source files, never audio, weights, .git, or previous experiment output.
     for package in ('enhance_cfm', 'online_degrade_pairs'):
         shutil.copytree(ROOT/package, source/package, ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+    (source/'configs').mkdir()
+    shutil.copy2(ROOT/'configs'/'training_step_plans.yaml', source/'configs'/'training_step_plans.yaml')
     (source/'enhance_transfusion').mkdir()
     for name in ('__init__.py','batching.py'):
         shutil.copy2(ROOT/'enhance_transfusion'/name, source/'enhance_transfusion'/name)
@@ -60,6 +66,7 @@ def main():
     (out/'source_sha256.json').write_text(json.dumps(checksums,indent=2)+'\n')
     print(json.dumps(dict(output=str(out), config=str(out/'config.yaml'), source=str(source),
         world_size=cfg['world_size'], frames_per_rank=cfg['batch']['frames_per_rank'],
+        step_plan=cfg.get('step_plan'),
         max_samples=cfg['batch']['max_samples'], stages=cfg['stages'],
         cond_drop_prob=cfg['cfm']['cond_drop_prob'], cfg_strength='not applicable: training',
         wandb=cfg['wandb']),indent=2))

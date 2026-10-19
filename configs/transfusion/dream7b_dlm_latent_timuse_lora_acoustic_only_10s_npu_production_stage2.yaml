@@ -1,0 +1,15 @@
+# Production Dream Transfusion Stage 2 path for the 30k + 60k curriculum.
+# The controller rewrites the cumulative targets to update 30,000 and 90,000.
+extends: dream7b_dlm_latent_timuse_lora_acoustic_only_stage2.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_30k60k_10s_npu/stage2
+model:
+  a800_fast_path: false
+  varlen_attention: true
+  gradient_checkpointing: true
+  dream_skip_full_mask: false
+data:
+  spectral_device: npu
+  batching: dynamic_frames
+  seconds: 10.0
+batch:
+  max_seconds: 10.0

@@ -1,0 +1,11 @@
+# Dream predicted-token-KV Transfusion ablation.
+# DLM first predicts discrete S3 ids; FM consumes a differentiable re-encoding
+# of those ids in both training and inference.  The non-null training rows are
+# therefore predicted-token conditioned, with token-only CFG dropout.
+extends: dream7b_native_kv_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_predicted_token_kv/stage1
+model:
+  semantic_fm_conditioning: predicted_token_kv
+conditioning:
+  pred_condition_prob: 0.8
+  cond_drop_prob: 0.2

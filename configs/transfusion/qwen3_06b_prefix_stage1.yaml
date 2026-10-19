@@ -1,4 +1,5 @@
-# The first 50k optimizer updates use the historical balanced 24 kHz policy.
+# The first 50k optimizer updates use the balanced policy with the canonical
+# Emilia/noise recipe and CFM dynamic frame sampler.
 extends: qwen3_06b_prefix_unified_data.yaml
 seed: 666
 training_stage: 1
@@ -10,22 +11,22 @@ conditioning:
   pred_condition_prob: 0.0
   cond_drop_prob: 0.2
 data:
-  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/emilia_mls_ovrl340_duration_lang721.yaml
+  config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/emilia_ovrl340_noise_full.yaml
   loader: frame_pairs
   batching: dynamic_frames
-  seconds: 30.0
-  duration_index: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_20261008/index.json
+  seconds: 10.0
+  duration_index: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_emilia_full_20261018/index.json
   degradation: configs/degradation/v2_stage1_balanced.yaml
 batch:
   frames_per_rank: 76800
   max_samples: 128
-  max_seconds: 30.0
+  max_seconds: 10.0
   window_samples: 65536
   reference_world_size: 8
-  micro_frames: 9600
-  micro_max_samples: 16
+  micro_frames: 0
+  micro_max_samples: 0
 inference:
-  chunk_seconds: 30.0
+  chunk_seconds: 10.0
   overlap_seconds: 1.0
 optim:
   max_updates: 50000

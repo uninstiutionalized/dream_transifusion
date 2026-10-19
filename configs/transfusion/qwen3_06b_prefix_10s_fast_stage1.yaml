@@ -1,0 +1,11 @@
+# Ascend implementation of a800@ead5fdd fast paths; original configs preserved.
+extends: qwen3_06b_prefix_10s_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_a800_aligned/stage1
+model:
+  a800_fast_path: true
+  varlen_attention: true
+data:
+  spectral_device: npu
+runtime:
+  gradient_as_bucket_view: true
+  save_every: 10000

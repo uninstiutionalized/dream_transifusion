@@ -26,6 +26,19 @@ from x_transformers.x_transformers import apply_rotary_pos_emb
 
 mel_basis_cache = {}
 hann_window_cache = {}
+_npu_frontend_cache = {}
+
+
+def _get_npu_frontend(device):
+    """Reuse fixed NPU DSP constants across MelSpec calls."""
+    key = str(device)
+    frontend = _npu_frontend_cache.get(key)
+    if frontend is None:
+        from enhance_dream.npu_spectral import NPUAudioFrontend
+
+        frontend = NPUAudioFrontend(device)
+        _npu_frontend_cache[key] = frontend
+    return frontend
 
 
 def get_bigvgan_mel_spectrogram(
@@ -160,6 +173,21 @@ def get_vocos_mel_spectrogram(
     hop_length=256,
     win_length=1024,
 ):
+    if waveform.device.type == "npu":
+        frontend = _get_npu_frontend(waveform.device)
+        if len(waveform.shape) == 3:
+            waveform = waveform.squeeze(1)
+        mel = frontend.mel_spectrogram(
+            waveform,
+            sample_rate=target_sample_rate,
+            n_fft=n_fft,
+            hop_length=hop_length,
+            win_length=win_length,
+            n_mels=n_mel_channels,
+            power=1.0,
+            center=True,
+        )
+        return mel.clamp_min(1e-5).log()
     mel_stft = torchaudio.transforms.MelSpectrogram(
         sample_rate=target_sample_rate,
         n_fft=n_fft,
@@ -188,6 +216,21 @@ def get_conformer_mel_spectrogram(
     hop_length=160,
     win_length=400,
 ):
+    if waveform.device.type == "npu":
+        frontend = _get_npu_frontend(waveform.device)
+        if len(waveform.shape) == 3:
+            waveform = waveform.squeeze(1)
+        mel = frontend.mel_spectrogram(
+            waveform,
+            sample_rate=target_sample_rate,
+            n_fft=n_fft,
+            hop_length=hop_length,
+            win_length=win_length,
+            n_mels=n_mel_channels,
+            power=1.0,
+            center=True,
+        )
+        return mel.clamp_min(1e-5).log()
     mel_stft = torchaudio.transforms.MelSpectrogram(
         sample_rate=target_sample_rate,
         n_fft=n_fft,
@@ -216,6 +259,12 @@ def get_whisper_mel_spectrogram(
     hop_length=None,
     win_length=None,
 ):
+    if waveform.device.type == "npu":
+        if len(waveform.shape) == 3:
+            waveform = waveform.squeeze(1)
+        return _get_npu_frontend(waveform.device).whisper_log_mel(
+            waveform, n_mels=int(n_mel_channels or 128)
+        )
     from sense.model.encoder.whisper.whisper_encoder import preprocess_audio
 
     if len(waveform.shape) == 3:
@@ -262,7 +311,7 @@ class MelSpec(nn.Module):
         if self.dummy.device != wav.device:
             self.to(wav.device)
 
-        mel = self.extractor(
+        kwargs = dict(
             waveform=wav,
             n_fft=self.n_fft,
             n_mel_channels=self.n_mel_channels,
@@ -270,6 +319,13 @@ class MelSpec(nn.Module):
             hop_length=self.hop_length,
             win_length=self.win_length,
         )
+        if wav.device.type == "npu":
+            # Mel/STFT is a reference FP32 frontend; model-level BF16
+            # autocast must not silently alter its numerical definition.
+            with torch.autocast(device_type="npu", enabled=False):
+                mel = self.extractor(**kwargs)
+        else:
+            mel = self.extractor(**kwargs)
 
         return mel
 

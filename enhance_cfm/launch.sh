@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Invoke inside one VC task; all ranks use its allocated logical NPUs.
+# Pass --step-plan 20k_40k or --step-plan 30k_60k; the training module
+# prompts only on an interactive terminal and rejects an omitted plan in VC.
 set -eo pipefail
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 set -u

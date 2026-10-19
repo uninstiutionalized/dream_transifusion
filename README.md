@@ -11,21 +11,40 @@ Stage 1、Stage 2、推理和评测概括了当前主线及核心参数。
 项目说明集中在 `docs/`；实验登记、CFM 训练记录和已完成评测结果集中在
 `experiment_docs/`。其中当前 URGENT CFM/Bridge 输出见
 [experiment_docs/RESULTS_SUMMARY_URGENT_20260922.md](experiment_docs/RESULTS_SUMMARY_URGENT_20260922.md)。
+最新两组 CFM 70k 与 Transfusion 30k 的 URGENT 推理、评分和作业记录见
+[2026-10-14 评测记录](experiment_docs/URGENT_70K_TRANSFUSION_30K_20261014.md)。
+同三组 CFM 的 clean-S3 条件诊断见
+[clean-S3 对照记录](experiment_docs/URGENT_CLEAN_S3_CFM_20261014.md)。
 
-当前 Transfusion clean 仅采用 Emilia 和 MLS，按原始时长索引保留 0.5–30 秒（含端点），
-英语/中文/其他语言按 7:2:1 抽样、组内文件等概率，见
-[当前数据记录](experiment_docs/TRANSFUSION_LANGUAGE_SAMPLING_20261008.md)；旧来源和情感基线保存在
-[前一版数据整理](experiment_docs/MIXEDRATE_DATA_EMILIA_20261008.md)。
-Transfusion 已接入 balanced → hard 两阶段训练；当前正式实验因速度问题按用户要求于
-2026-10-08 停止在 update 185，尚无正式 checkpoint。配置与停止记录见
-[10 秒动态帧训练与 4/8 卡步数记录](experiment_docs/TRANSFUSION_10S_DIRECT_BATCH_20261008.md)。
-两阶段均复用 CFM 动态帧采样，长语音随机裁至 10 秒，每次单卡 batch 上限 38,400 帧；
-4 卡只累积两份原始 batch，已取消内部微批拆分，训练 100,000 + 200,000 次更新。
-总有效帧数估计比此前 76,800 帧 / 50,000 + 100,000 步方案多约 2.9%，语言概率仍为 7:2:1。
+新的 CFM、Bridge 和 Transfusion 训练入口统一使用
+[`configs/data/emilia_ovrl340_noise_full.yaml`](configs/data/emilia_ovrl340_noise_full.yaml)：
+clean 为 DNSMOS OVRL >3.40 的 Emilia，噪声为 DNS、DEMAND、ESC-US 和 Sound of Traffic，
+并使用 DNS RIR。数据登记和历史配方归档见
+[`docs/DATASET_INVENTORY_20261016.md`](docs/DATASET_INVENTORY_20261016.md)与
+[`configs/data/README.md`](configs/data/README.md)。2026-10-08 之前的 Emilia+MLS、旧 clean
+和噪声配方仅保留在实验文档中用于复现。
+Dream-7B Transfusion 已于 2026-10-19 启动单机 8 NPU 的 balanced → hard 正式训练：
+Stage 1 为 30,000 次更新，Stage 2 新增 60,000 次更新，累计 90,000 次。
+当前使用 acoustic-only 配置，冻结 Dream/TIMUSE 语义分支，训练 28 层声学分支。
+正式配置、FlashAttention 算子审计、NPU 前端放置和测速结果见
+[Dream 30k/60k 训练记录](experiment_docs/TRANSFUSION_DREAM7B_30K60K_10S_NPU_20261019.md)。
+两阶段均复用 CFM 的数据集和动态帧采样器：clean source 按 canonical duration index
+的保留时长加权，源内文件有放回采样，长语音随机裁至 10 秒；每个 65,536 条采样窗口
+按时长排序、按含 padding 的帧预算组 batch，再打乱 batch 和批内顺序。
+当前 Dream 每卡上限 38,400 帧、128 条样本，标准 CFM/Qwen 配置每卡上限 76,800 帧；
+这个显存适配差异意味着相同步数的音频预算不同。当前 8 卡不做梯度累积或内部微批拆分。
+2026-10-08 停止于 update 185 的早期 Transfusion 实验保留在
+[历史训练记录](experiment_docs/TRANSFUSION_10S_DIRECT_BATCH_20261008.md)。
 
-原始 CFM 也已接入同一 Emilia/MLS 数据及 balanced → hard 退化流程，采用最长30秒的
-时长排序动态帧 batch、30000+60000步调度和离线 W&B，见
-[8卡 CFM 配方与运行记录](experiment_docs/CFM_CURRICULUM_20261008.md)。
+原始 CFM 也已接入 canonical Emilia 数据及 balanced → hard 退化流程，采用最长 10 秒的
+时长排序动态帧 batch，配置和登记见
+[Emilia + full-noise CFM 记录](experiment_docs/CFM_EMILIA_ESCUS_TRAFFIC_28X1024_20261018.md)。
+更早的 Emilia+MLS 和逐条等概率抽样 CFM 配方仅保留作历史复现。
+
+后续双阶段训练必须选择 `20k_40k`（Stage 1 20k + Stage 2 新增 40k）或
+`30k_60k`（Stage 1 30k + Stage 2 新增 60k）。代码会在交互终端询问；VC
+非交互任务必须显式传 `--step-plan`。两套方案的各阶段名义/有效帧数及不同卡数
+适配公式见 [`experiment_docs/TRAINING_STEP_PLANS_20261019.md`](experiment_docs/TRAINING_STEP_PLANS_20261019.md)。
 
 ## 1. 项目简介
 

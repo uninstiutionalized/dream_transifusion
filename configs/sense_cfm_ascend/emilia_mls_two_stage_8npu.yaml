@@ -4,7 +4,7 @@ world_size: 8
 sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/src
 s3_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer
 data:
-  recipe: configs/data/emilia_mls_ovrl340_duration_lang721.yaml
+  recipe: configs/data/archive/emilia_mls_ovrl340_duration_lang721.yaml
   duration_index: runs/transfusion_clean_durations_20261008/index.json
 model:
   dim: 1024

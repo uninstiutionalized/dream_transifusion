@@ -23,7 +23,10 @@ def _add_input_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_asr_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda", "npu", "npu:0"), default="auto")
+    # Keep the value open-ended so one local VC task can bind each worker to a
+    # different logical Ascend device (for example ``npu:3``). CUDA and CPU
+    # aliases remain accepted by resolve_device().
+    parser.add_argument("--device", default="auto")
     parser.add_argument("--model-tag", default=DEFAULT_MODEL_TAG)
     parser.add_argument("--beam-size", type=int, default=DEFAULT_BEAM_SIZE)
     parser.add_argument(

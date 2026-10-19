@@ -67,8 +67,11 @@ def test_incremental_ar_cache_matches_full_history_on_npu():
     assert lengths.eq(4).all()
     assert torch.equal(cached.mask, full_mask)
     for (ck, cv), (fk, fv) in zip(cached.kv, full):
-        torch.testing.assert_close(ck.float(), fk.float(), atol=.03, rtol=.03)
-        torch.testing.assert_close(cv.float(), fv.float(), atol=.03, rtol=.03)
+        # Packing deliberately skips invalid queries. Their later-layer K/V
+        # are unspecified and masked for every consumer, including the cache.
+        selected = full_mask[:, None, :, None].expand_as(ck)
+        torch.testing.assert_close(ck[selected].float(), fk[selected].float(), atol=.03, rtol=.03)
+        torch.testing.assert_close(cv[selected].float(), fv[selected].float(), atol=.03, rtol=.03)
 
 
 @pytest.mark.parametrize('dtype', [torch.float32, torch.bfloat16])

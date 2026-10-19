@@ -1,0 +1,14 @@
+[
+  {
+    "name": "official_base",
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/SenSE/SenSE_Base/SenSE_CFM.safetensors"
+  },
+  {
+    "name": "guxiaoyu_emilia_uniform_70k",
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/model_70000.pt"
+  },
+  {
+    "name": "sense_emilia_70k",
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/runs/cfm_emilia_4x_8npu_20261008/resume_10000_keepall_20261009/model_70000.pt"
+  }
+]

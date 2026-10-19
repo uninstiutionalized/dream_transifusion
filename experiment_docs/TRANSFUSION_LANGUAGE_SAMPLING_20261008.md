@@ -24,7 +24,7 @@
 
 ## 实现与入口
 
-当前数据配置为 [emilia_mls_ovrl340_duration_lang721.yaml](../configs/data/emilia_mls_ovrl340_duration_lang721.yaml)。
+当前数据配置为 [emilia_mls_ovrl340_duration_lang721.yaml](../configs/data/archive/emilia_mls_ovrl340_duration_lang721.yaml)。
 为复用既有采样器和打包索引，无需把数百万路径复制合并：
 每个物理来源的权重设置为 `P(语种组) × 该来源文件数 / 组内总文件数`。
 旧采样器随后在来源内均匀抽文件，因此每个文件的最终概率恰好是

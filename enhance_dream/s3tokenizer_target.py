@@ -59,6 +59,7 @@ class S3TokenizerTarget:
         self.codebook_size = int(codebook_size)
         self.token_rate = float(token_rate)
         self._resamplers: dict[tuple[int, int], torchaudio.transforms.Resample] = {}
+        self._npu_frontend = None
 
         if model is not None:
             self.model = model.to(self.device)
@@ -95,6 +96,14 @@ class S3TokenizerTarget:
         return wav.to(device=self.device, dtype=torch.float32)
 
     def _resample_to_encoder_rate(self, wav: torch.Tensor, source_rate: int) -> torch.Tensor:
+        if int(source_rate) == self.encoder_sample_rate:
+            return wav
+        if self.device.type == "npu":
+            if self._npu_frontend is None:
+                from enhance_dream.npu_spectral import NPUAudioFrontend
+
+                self._npu_frontend = NPUAudioFrontend(self.device)
+            return self._npu_frontend.resample(wav, source_rate, self.encoder_sample_rate)
         resampler = self._get_resampler(source_rate)
         if resampler is None:
             return wav
@@ -135,14 +144,27 @@ class S3TokenizerTarget:
                 scaled = scaled * float(wav.shape[-1]) / float(input_samples)
             row_limits = torch.clamp(scaled.round().long(), min=1, max=wav.shape[-1])
 
-        # The frozen target encoder stays on NPU; complex-magnitude DSP runs on CPU.
-        frontend_wav = wav.cpu() if self.device.type == "npu" else wav
-        frontend_device = frontend_wav.device
+        # Keep the frozen encoder and its real-STFT frontend on the NPU.  The
+        # CPU path remains available for portable preprocessing and serves as
+        # the numerical reference in parity tests.
+        npu_frontend = None
+        if self.device.type == "npu":
+            if self._npu_frontend is None:
+                from enhance_dream.npu_spectral import NPUAudioFrontend
+
+                self._npu_frontend = NPUAudioFrontend(self.device)
+            npu_frontend = self._npu_frontend
+            frontend_wav = wav
+        else:
+            frontend_wav = wav.cpu()
         mels = []
         for index, row in enumerate(frontend_wav):
             if row_limits is not None:
                 row = row[: int(row_limits[index])]
-            mel = s3tokenizer.log_mel_spectrogram(row, device=frontend_device)
+            if npu_frontend is not None:
+                mel = npu_frontend.s3_log_mel(row)
+            else:
+                mel = s3tokenizer.log_mel_spectrogram(row, device=frontend_wav.device)
             if mel.dim() != 2 or mel.shape[0] != 128:
                 raise ValueError(f"Unexpected S3 mel shape: {tuple(mel.shape)}")
             mels.append(mel)

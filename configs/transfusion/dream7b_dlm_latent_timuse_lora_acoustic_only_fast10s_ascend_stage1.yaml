@@ -1,0 +1,11 @@
+# Recommended Ascend 910B4 diagnostic/long-run starting point after the
+# 2026-10-18 local 8-NPU audit.  The production fast10s config is preserved.
+extends: dream7b_dlm_latent_timuse_lora_acoustic_only_fast10s_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_dlm_latent_timuse_lora_acoustic_only_fast10s_ascend/stage1
+model:
+  a800_fast_path: true
+  varlen_attention: true
+  gradient_checkpointing: true
+  dream_skip_full_mask: false
+data:
+  spectral_device: npu

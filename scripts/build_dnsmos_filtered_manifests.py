@@ -50,7 +50,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--data-config",
         type=Path,
-        default=REPO_ROOT / "configs/data/en_zh_mls_612.yaml",
+        default=REPO_ROOT / "configs/data/archive/en_zh_mls_612.yaml",
         help="Data YAML whose clean_sources define the parent manifests.",
     )
     parser.add_argument(

@@ -3,7 +3,7 @@
 # Dataset mix (clean / noise / RIR): data/base.yaml
 
 extends: train_base.yaml
-data_config: data/en75_mls25.yaml
+data_config: data/archive/en75_mls25.yaml
 
 run_name: train_en+mls_lora_24k
 

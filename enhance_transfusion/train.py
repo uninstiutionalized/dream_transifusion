@@ -14,22 +14,32 @@ import torch
 
 from .config import load_config, validate, validate_training_resume
 from .runtime import setup_runtime
+from enhance_cfm.step_plans import StepPlanRequired, apply_transfusion_plan, select_step_plan
 
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', required=True)
+    p.add_argument('--step-plan', help='Required curriculum: 20k_40k or 30k_60k')
     p.add_argument('--output-dir')
     p.add_argument('--max-updates', type=int)
     p.add_argument('--stop-after-updates', type=int)
     p.add_argument('--resume')
     p.add_argument('--smoke', action='store_true', help='Exercise enabled condition modes only')
     p.add_argument('--stress', action='store_true', help='Probe extreme duration/frame batches')
+    p.add_argument('--benchmark', action='store_true',
+                   help='Bounded fresh timing run; skip checkpoint writes (cannot resume)')
     p.add_argument('--allow-cpu', action='store_true')
     return p
 
 
 def enabled_modes(cfg):
+    if (cfg['model'].get('semantic_architecture', 'qwen') == 'dream7b' and
+            cfg['model'].get('semantic_fm_conditioning', 'gt_clean') == 'predicted_token_kv'):
+        # The predicted-token experiment re-encodes a generated sequence for
+        # every non-null row; validating mode 0 would only duplicate that same
+        # path under a misleading "gt" label.
+        return [1, 2]
     return [0, 2] if cfg['conditioning']['pred_condition_prob'] == 0 else [0, 1, 2]
 
 
@@ -43,10 +53,15 @@ def validation(model, batches, accelerator, cfg):
             forced = torch.full((batch['codes'].shape[0],), mode, device=accelerator.device)
             with accelerator.autocast():
                 _, metrics = model(batch, forced_modes=forced)
-            values.append(torch.stack((metrics['ntp_loss'], metrics['fm_loss'])))
+            semantic = metrics.get('semantic_loss', metrics['ntp_loss'])
+            values.append(torch.stack((semantic, metrics['fm_loss'])))
         value = accelerator.reduce(torch.stack(values).mean(0), reduction='mean')
         name = ('gt', 'predicted', 'drop')[mode]
-        result[f'valid/{name}_ntp'], result[f'valid/{name}_fm'] = value.tolist()
+        result[f'valid/{name}_semantic'], result[f'valid/{name}_fm'] = value.tolist()
+        # Keep the historical validation key for dashboards/checks written for
+        # Qwen NTP runs; Dream runs additionally get the explicit DLM name.
+        result[f'valid/{name}_ntp'] = result[f'valid/{name}_semantic']
+        result[f'valid/{name}_dlm'] = result[f'valid/{name}_semantic']
     model.train()
     return result
 
@@ -56,7 +71,8 @@ def metric_sums(loss, metrics, batch):
     modes, fm = metrics['modes'], metrics['fm_per_sample']
     count = modes.numel()
     base = loss.detach().new_tensor
-    values = [base(count), loss.detach() * count, metrics['ntp_loss'] * count,
+    semantic_loss = metrics.get('semantic_loss', metrics['ntp_loss'])
+    values = [base(count), loss.detach() * count, semantic_loss * count,
               metrics['fm_loss'] * count, metrics['token_accuracy'] * metrics['token_count'],
               metrics['token_count'], batch['mel_lengths'].sum(), base(batch['audio_seconds']),
               metrics['generated_lengths'].sum(), metrics['generation_capped'].sum()]
@@ -68,7 +84,9 @@ def metric_sums(loss, metrics, batch):
 
 def metric_means(sums):
     s = sums.tolist()
-    result = dict(samples=int(s[0]), loss=s[1]/s[0], ntp_loss=s[2]/s[0], fm_loss=s[3]/s[0],
+    semantic = s[2]/s[0]
+    result = dict(samples=int(s[0]), loss=s[1]/s[0], ntp_loss=semantic,
+                  semantic_loss=semantic, dlm_loss=semantic, fm_loss=s[3]/s[0],
                   token_accuracy=s[4]/s[5], valid_frames=int(s[6]), audio_seconds=s[7],
                   generated_tokens=int(s[8]), generation_capped=int(s[9]))
     for i, name in enumerate(('gt', 'predicted', 'drop')):
@@ -80,8 +98,18 @@ def metric_means(sums):
 
 
 def main():
-    args = parser().parse_args()
+    args_parser = parser()
+    args = args_parser.parse_args()
+    if args.benchmark and (args.resume or not args.stop_after_updates or not 1 <= args.stop_after_updates <= 100):
+        raise ValueError('--benchmark requires a fresh run with --stop-after-updates in 1..100')
     cfg = load_config(args.config)
+    # A production run must declare its exposure budget.  Smoke runs still
+    # record the choice while preserving their intentionally tiny targets.
+    try:
+        step_plan = select_step_plan(args.step_plan)
+    except (StepPlanRequired, ValueError) as exc:
+        args_parser.error(str(exc))
+    apply_transfusion_plan(cfg, step_plan, update_targets=not args.smoke)
     if args.output_dir:
         cfg['output_dir'] = str(Path(args.output_dir).resolve())
     if args.max_updates is not None:
@@ -102,7 +130,9 @@ def main():
     from .runtime import (seed_all, make_optimizer, set_learning_rates, save_checkpoint,
                           load_checkpoint, device_audit, sync, canonical_device)
     acc = Accelerator(mixed_precision=cfg['optim']['mixed_precision'],
-        kwargs_handlers=[DistributedDataParallelKwargs(broadcast_buffers=False)])
+        kwargs_handlers=[DistributedDataParallelKwargs(
+            broadcast_buffers=False,
+            gradient_as_bucket_view=cfg['runtime'].get('gradient_as_bucket_view', True))])
     if acc.device.type == 'cpu' and not args.allow_cpu:
         raise RuntimeError('Accelerator required; CPU is only allowed explicitly for debugging')
     if acc.num_processes > 1 and int(os.environ.get('LOCAL_WORLD_SIZE', '1')) != acc.num_processes:
@@ -121,6 +151,7 @@ def main():
         raise FileExistsError('Use --resume or a new output directory')
     print('TF_SETUP ' + json.dumps(dict(rank=acc.process_index, device=str(acc.device),
         world=acc.num_processes, hostname=os.uname().nodename, stage=cfg['training_stage'],
+        step_plan=cfg.get('step_plan'),
         frames_per_rank=bspec['frames_per_rank'], accumulation=accumulation,
         global_frame_cap=bspec['reference_world_size']*bspec['frames_per_rank'],
         max_seconds=bspec['max_seconds'], internal_batch_splitting=False,
@@ -147,7 +178,7 @@ def main():
         (out / 'runtime.json').write_text(json.dumps(dict(device=str(acc.device),
             world_size=acc.num_processes, reference_world_size=bspec['reference_world_size'],
             accumulation=accumulation, batch=bspec, hostname=os.uname().nodename,
-            torch=torch.__version__, smoke=args.smoke, stress=args.stress,
+            torch=torch.__version__, smoke=args.smoke, stress=args.stress, benchmark=args.benchmark,
             training_stage=cfg['training_stage'], resume=args.resume), indent=2) + '\n')
     model, optimizer = acc.prepare(model, optimizer)
     bare = acc.unwrap_model(model)
@@ -175,8 +206,18 @@ def main():
             valid.append(frontend(raw_valid))
     writer = tracker = None
     if acc.is_main_process:
-        from torch.utils.tensorboard import SummaryWriter
-        writer = SummaryWriter(str(out / 'tensorboard'))
+        # TensorBoard is optional; W&B offline and train_rank*.jsonl are the
+        # authoritative logs for Ascend runs.  Keep training usable in the
+        # minimal image when tensorboard is not installed.
+        try:
+            from torch.utils.tensorboard import SummaryWriter
+        except ModuleNotFoundError as exc:
+            if exc.name != 'tensorboard':
+                raise
+            SummaryWriter = None
+        writer = SummaryWriter(str(out / 'tensorboard')) if SummaryWriter else None
+        if writer is None:
+            print('TF_TENSORBOARD_DISABLED reason=package_missing', flush=True)
         if cfg['wandb']['enabled']:
             import wandb
             tracker = wandb.init(project=cfg['wandb']['project'], mode='offline', dir=str(out),
@@ -289,16 +330,20 @@ def main():
             if tracker:
                 tracker.log(result, step=update)
             print('TF_VALID ' + json.dumps(result), flush=True)
-        if update % cfg['runtime']['save_every'] == 0:
+        if not args.benchmark and update % cfg['runtime']['save_every'] == 0:
             save_checkpoint(model, optimizer, cfg, update, acc, out, state)
             last_save = update
         del raw
     loader.batch_sampler.close()
-    for _ in iterator:
-        pass
+    # A bounded benchmark must stop at its requested update count. Draining
+    # the worker iterator would scan the remainder of the epoch and can make
+    # a two-step diagnostic look like a full data pass.
+    if not args.benchmark:
+        for _ in iterator:
+            pass
     if hasattr(iterator, '_shutdown_workers'):
         iterator._shutdown_workers()
-    if last_save != update:
+    if not args.benchmark and last_save != update:
         save_checkpoint(model, optimizer, cfg, update, acc, out, state)
     if writer:
         writer.close()

@@ -1,0 +1,52 @@
+version: 1
+# Frame accounting uses the canonical dynamic-frame budget shared by the new
+# CFM and Transfusion recipes.  These are reference values for adapting the
+# same exposure budget to another NPU count or per-rank frame cap.
+reference:
+  world_size: 8
+  frames_per_rank: 76800
+  nominal_global_frames_per_update: 614400
+  estimated_valid_frames_per_update: 580364.1681818182
+  historical_cfm_90k:
+    updates: 90000
+    nominal_total_frames: 55296000000
+    estimated_valid_total_frames: 52232775136.36364
+plans:
+  20k_40k:
+    label: Stage 1 20k + Stage 2 40k (60k cumulative)
+    stage1_updates: 20000
+    stage2_new_updates: 40000
+    cumulative_updates: 60000
+    stages:
+      stage1:
+        new_updates: 20000
+        cumulative_end_update: 20000
+        nominal_frames: 12288000000
+        estimated_valid_frames: 11607283363.636364
+      stage2:
+        new_updates: 40000
+        cumulative_end_update: 60000
+        nominal_frames: 24576000000
+        estimated_valid_frames: 23214566727.272728
+    total:
+      nominal_frames: 36864000000
+      estimated_valid_frames: 34821850090.90909
+  30k_60k:
+    label: Stage 1 30k + Stage 2 60k (90k cumulative)
+    stage1_updates: 30000
+    stage2_new_updates: 60000
+    cumulative_updates: 90000
+    stages:
+      stage1:
+        new_updates: 30000
+        cumulative_end_update: 30000
+        nominal_frames: 18432000000
+        estimated_valid_frames: 17410925045.454544
+      stage2:
+        new_updates: 60000
+        cumulative_end_update: 90000
+        nominal_frames: 36864000000
+        estimated_valid_frames: 34821850090.90909
+    total:
+      nominal_frames: 55296000000
+      estimated_valid_frames: 52232775136.36364

@@ -217,9 +217,12 @@ Stage 2 不是重新训练一个模型，而是从 Stage 1 的 50k checkpoint �
 
 ## 5. 阶段 0：数据准备
 
-当前主线数据配置是 `configs/data/en_zh_mls_612_v2.yaml`。clean speech 经过 DNSMOS
-筛选，并且只使用训练 split；采样比例约为英语 6、中文 1、MLS 多语种 2。噪声池包含
-DNS、FSD50K 非人声、WHAM、DEMAND 等数据，RIR 用于生成混响。
+新的 CFM、Bridge 和 Transfusion 训练入口统一使用
+`configs/data/emilia_ovrl340_noise_full.yaml`。clean 仅使用 DNSMOS OVRL >3.40
+的 Emilia（原始时长 0.5–30 秒，训练 chunk 最长 10 秒）；噪声使用 DNS、DEMAND、
+ESC-US 和 Sound of Traffic 的统一清单，RIR 使用 DNS RIR。clean source 按保留时长
+加权，经 CFM 的动态时长分桶后随机组 batch。旧的 MLS/FSD50K/WHAM 等配方已移到
+`configs/data/archive/`，只用于历史实验复现。
 
 核心参数如下：
 

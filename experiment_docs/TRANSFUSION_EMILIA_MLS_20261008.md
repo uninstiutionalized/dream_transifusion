@@ -4,7 +4,7 @@
 当前采用量与训练入口见[时长筛选记录](TRANSFUSION_CLEAN_DURATION_20261008.md)；本页保留筛选前统计。
 
 按用户要求，将当前两阶段 Transfusion 的 clean 来源限定为 Emilia 和 MLS。
-数据入口为 [emilia_mls_ovrl340.yaml](../configs/data/emilia_mls_ovrl340.yaml)，完整采用信息和语种统计为
+数据入口为 [emilia_mls_ovrl340.yaml](../configs/data/archive/emilia_mls_ovrl340.yaml)，完整采用信息和语种统计为
 `runs/transfusion_emilia_mls_20261008/summary.json`。
 
 | clean 数据集 | 文件数 | 小时 | 抽到该数据集的概率 |

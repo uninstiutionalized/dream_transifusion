@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import math
-from copy import deepcopy
-from functools import cached_property
 from pathlib import Path
 
 import torch
@@ -94,20 +92,44 @@ class MelAcousticEncoder(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(d_model, hidden_size),
         )
+        self._npu_frontends = {}
 
-    @cached_property
-    def _cpu_mel(self):
-        # Keep the frontend copy out of registered buffers for NPU/DDP placement.
-        return deepcopy(self.mel).cpu()
+    def _get_npu_frontend(self, device: torch.device):
+        key = str(device)
+        frontend = self._npu_frontends.get(key)
+        if frontend is None:
+            from enhance_dream.npu_spectral import NPUAudioFrontend
+
+            frontend = NPUAudioFrontend(device)
+            self._npu_frontends[key] = frontend
+        return frontend
 
     def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
         audio = _to_mono(audio).to(dtype=torch.float32)
+        frontend = self._get_npu_frontend(audio.device) if audio.device.type == "npu" else None
         if sample_rate != self.sample_rate:
-            audio = AF.resample(audio, sample_rate, self.sample_rate)
+            audio = (
+                frontend.resample(audio, sample_rate, self.sample_rate)
+                if frontend is not None
+                else AF.resample(audio, sample_rate, self.sample_rate)
+            )
 
-        # CANN supports STFT but not the complex magnitude used by torchaudio.
+        # CANN's real STFT path is numerically equivalent to torchaudio's
+        # power spectrogram and keeps the full waveform on the accelerator.
         if audio.device.type == "npu":
-            mel = self._cpu_mel(audio.cpu()).to(self.projector[0].weight.device)
+            assert frontend is not None
+            mel = frontend.mel_spectrogram(
+                audio,
+                sample_rate=self.sample_rate,
+                n_fft=self.mel.n_fft,
+                hop_length=self.mel.hop_length,
+                win_length=self.mel.win_length,
+                n_mels=self.mel.n_mels,
+                f_min=self.mel.mel_scale.f_min,
+                f_max=self.mel.mel_scale.f_max,
+                power=2.0,
+                center=True,
+            )
         else:
             mel = self.mel(audio)
         mel = mel.clamp_min(self.log_eps).log()
@@ -349,6 +371,17 @@ class WhisperSemanticEncoder(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(d_model, hidden_size),
         )
+        self._npu_frontends = {}
+
+    def _get_npu_frontend(self, device: torch.device):
+        key = str(device)
+        frontend = self._npu_frontends.get(key)
+        if frontend is None:
+            from enhance_dream.npu_spectral import NPUAudioFrontend
+
+            frontend = NPUAudioFrontend(device)
+            self._npu_frontends[key] = frontend
+        return frontend
 
     def freeze_backbone(self) -> None:
         for param in self.whisper.parameters():
@@ -381,15 +414,28 @@ class WhisperSemanticEncoder(nn.Module):
 
     def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
         audio = _to_mono(audio).to(dtype=torch.float32)
+        frontend = self._get_npu_frontend(audio.device) if audio.device.type == "npu" else None
         if sample_rate != self.whisper_sample_rate:
-            audio = AF.resample(audio, sample_rate, self.whisper_sample_rate)
+            audio = (
+                frontend.resample(audio, sample_rate, self.whisper_sample_rate)
+                if frontend is not None
+                else AF.resample(audio, sample_rate, self.whisper_sample_rate)
+            )
 
         whisper_param = next(self.whisper.parameters())
         audio = audio.to(device=whisper_param.device, dtype=torch.float32)
+        if audio.device.type == "npu" and frontend is None:
+            frontend = self._get_npu_frontend(audio.device)
         self.whisper.eval()
         with torch.no_grad():
-            frontend_audio = audio.cpu() if audio.device.type == "npu" else audio
-            mel = self._log_mel_spectrogram(frontend_audio, n_mels=self.n_mels)
+            if audio.device.type == "npu":
+                # OpenAI Whisper's log-Mel is real STFT + per-utterance
+                # dB-clamping.  The shared implementation uses the same
+                # 400/160 parameters and filter bank without a host copy.
+                assert frontend is not None
+                mel = frontend.whisper_log_mel(audio, n_mels=self.n_mels)
+            else:
+                mel = self._log_mel_spectrogram(audio, n_mels=self.n_mels)
             mel = mel.to(device=whisper_param.device, dtype=whisper_param.dtype)
             features = self._extract_features(mel)
 

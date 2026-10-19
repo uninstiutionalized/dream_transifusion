@@ -103,18 +103,17 @@ Offline W&B and TensorBoard contain global sample-weighted losses and both learn
 JSONL training metrics are retained separately for every rank. Validation
 metrics are reduced across all ranks.
 
-As of 2026-10-08, both current prefix configs explicitly use
-[`emilia_mls_ovrl340_duration_lang721.yaml`](../configs/data/emilia_mls_ovrl340_duration_lang721.yaml):
-only the six-language Emilia package and seven MLS training languages.
-Emilia uses the already quality-filtered package; MLS uses calibrated DNSMOS **OVRL > 3.40**.
-Both retain indexed original durations in **[0.5, 30] seconds**, including the endpoints;
-this excludes two Emilia files and leaves 8,942,841 clean files / 25,288.681410 hours.
-Other clean sources, including emotional/expressive corpora, are excluded from the current recipe.
-The repository's old mixed-rate pair sampler resamples decoded audio to 24 kHz;
-clean draws follow **English:Chinese:all other languages = 7:2:1**, with uniform
-file probability inside each group. Source weights compile this rule as
-`P(group) * source_file_count / group_file_count`; they no longer represent hours.
-The ratio describes expected draw counts, not audio seconds or exact per-batch quotas.
+As of 2026-10-18, new prefix configs use
+[`emilia_ovrl340_noise_full.yaml`](../configs/data/emilia_ovrl340_noise_full.yaml):
+only the six-language Emilia package is used for clean speech, with calibrated DNSMOS
+**OVRL > 3.40** and indexed original durations in **[0.5, 30] seconds**. The active recipe
+has 8,553,229 clean files / 23,674.391855 hours. MLS and other clean sources are historical
+alternatives under `configs/data/archive/`.
+The repository's active sampler resamples decoded audio to 24 kHz and reuses CFM's
+`dynamic_frames` path. Source weights are retained hours from the canonical duration
+index; files are drawn with replacement, sorted by `min(duration, 10 s)`, and then
+shuffled into batches. The language mix therefore follows retained audio duration
+rather than the historical English:Chinese:all-other `7:2:1` file-count rule.
 Noise and RIR retain the same inventories as the preceding recipe.
 See [the current inventory and sampling record](../experiment_docs/TRANSFUSION_LANGUAGE_SAMPLING_20261008.md).
 Training now reuses CFM's dynamic `FrameSampler` and online `Pairs` pipeline:
@@ -233,7 +232,9 @@ python -m enhance_transfusion.profile --config configs/transfusion/qwen3_06b_pre
   --modes gt drop --warmup 3 --iterations 10
 ```
 
-Only spectral DSP is CPU-based. Whisper/S3 transformer computation, both Qwen
+Legacy configs compute spectral DSP on CPU. The A800-aligned Ascend configs
+`qwen3_06b_prefix_10s_fast_stage{1,2}.yaml` select `data.spectral_device: npu`
+for numerically checked FP32 resampling, STFT and Mel extraction. Whisper/S3 transformer computation, both Qwen
 branches, trainable projections, and BigVGAN must execute on allocated NPUs.
 The profiler audits module and actual input devices, reports stage timings,
 generated tokens and memory, and optionally exports an operator trace. Its
@@ -249,7 +250,10 @@ no-grad AR generation, LoRA weights are temporarily merged on the NPU and freed
 afterward; training parameters and their gradients remain separate. The merged
 weights are refreshed for every generation, including after optimizer updates.
 Single-token, no-grad BF16 AR attention uses CANN's incremental inference
-kernel with native GQA; trainable attention uses the backward-capable SDPA path.
+kernel with native GQA; trainable attention uses backward-capable CANN fusion
+attention, with TND packing for padding and CFG holes. The A800-aligned fast
+path also uses causal TND for fully valid semantic sequences, custom packing
+gradients and a RoPE backward that only computes input gradients.
 Cached token embeddings use the same dtype as the Whisper/BOS prefix and the
 teacher-forced sequence, keeping BF16 residual computation consistent while
 the trainable embedding parameters remain FP32.
@@ -272,3 +276,11 @@ The new prefix layout has its own
 The corrected joint-gradient path is validated separately in
 [the joint-training record](../experiment_docs/TRANSFUSION_JOINT_ASCEND_20261007.md).
 Short smoke checkpoints establish execution correctness, not enhancement quality.
+
+The A800-aligned implementation and measured speed are recorded in
+[the Ascend alignment benchmark](../experiment_docs/TRANSFUSION_A800_ALIGNMENT_20261008.md).
+Select its two configs explicitly through the existing controller's
+`--stage1-config` and `--stage2-config` arguments. Original configs and outputs
+remain available for reproduction. A bounded fresh diagnostic can use
+`python -m enhance_transfusion.train --config CONFIG --benchmark --stop-after-updates 6`
+under the distributed launcher; it runs the real data/training path without saving short-run weights.

@@ -1,4 +1,4 @@
-"""Existing 24 kHz online pairs, CPU spectral DSP, NPU frozen encoders."""
+"""Existing 24 kHz online pairs, selectable FP32 DSP, NPU frozen encoders."""
 from __future__ import annotations
 
 import math
@@ -45,12 +45,18 @@ class WhisperCondition(WhisperSemanticEncoder):
 
 
 class Frontend:
-    """Not an nn.Module: CPU spectral caches cannot move with DDP/model.to()."""
+    """Explicit DSP placement; caches never move implicitly with DDP/model.to()."""
     def __init__(self, cfg, device, targets=True):
         import whisper
         from sense.model.modules import MelSpec
         self.device = torch.device(device)
         self.cfg = cfg
+        self.spectral = None
+        if cfg['data'].get('spectral_device', 'cpu') == 'npu':
+            if self.device.type != 'npu':
+                raise ValueError('spectral_device=npu requires an NPU')
+            from .spectral import SpectralFrontend
+            self.spectral = SpectralFrontend(self.device)
         self.whisper_mel = whisper.log_mel_spectrogram
         self.mel = MelSpec(n_fft=1024, n_mel_channels=100, target_sample_rate=24000,
                            hop_length=256, win_length=1024, mel_spec_type='bigvgan').cpu().eval()
@@ -72,17 +78,26 @@ class Frontend:
             batch = {'degraded': pad_sequence([row['degraded'] for row in batch], batch_first=True),
                      'clean': pad_sequence([row['clean'] for row in batch], batch_first=True),
                      'valid_lengths': torch.tensor([row['clean'].numel() for row in batch])}
-        wav = batch['degraded'].detach().cpu().float()
+        wav = batch['degraded'].detach().float()
+        if self.spectral is None:
+            wav = wav.cpu()
         clean = batch.get('clean')
         if clean is not None:
-            clean = clean.detach().cpu().float()
+            clean = clean.detach().float()
+            if self.spectral is None:
+                clean = clean.cpu()
         if wav.ndim == 3:
             wav = wav.mean(1)
             if clean is not None:
                 clean = clean.mean(1)
         lengths = batch['valid_lengths'].cpu().long().tolist()
         whisper_mels, s3_mels, clean_mels, noisy_mels = [], [], [], []
-        for i, length in enumerate(lengths):
+        if self.spectral is not None:
+            features = self.spectral(wav, clean, lengths)
+            whisper_mels, noisy_mels = features['whisper'], features['noisy']
+            if clean is not None:
+                clean_mels, s3_mels = features['clean'], features['s3']
+        for i, length in enumerate(lengths if self.spectral is None else []):
             source = wav[i, :length]
             # STFT reflection needs sufficient samples even for sub-20ms input.
             source = F.pad(source, (0, max(0, 1024 - length)))
@@ -112,7 +127,9 @@ class Frontend:
             codes, code_lengths = self.s3.quantize(s3_input, s3_lengths)
             result['codes'], result['code_lengths'] = codes.long().clone(), code_lengths.long().clone()
             result['clean_mel'] = self.transfer(pad_sequence(clean_mels, batch_first=True))
-        self.last_devices = {'spectral_dsp': 'cpu', 'whisper_features': str(result['whisper_mel'].device),
+        self.last_devices = {'spectral_dsp': 'cpu' if self.spectral is None else str(self.device),
+                             'spectral_dtype': 'torch.float32',
+                             'whisper_features': str(result['whisper_mel'].device),
                              'noisy_mel': str(result['noisy_mel'].device),
                              's3_model': None if self.s3 is None else str(next(self.s3.parameters()).device)}
         if clean is not None:

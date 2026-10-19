@@ -41,7 +41,10 @@ class AscendSpectralFrontendTests(unittest.TestCase):
         audio = torch.randn(2, 1, 16000)
         expected = reference(audio, sample_rate=24000)
         output = model(audio.to("npu"), sample_rate=24000)
-        torch.testing.assert_close(output.cpu(), expected, atol=2e-4, rtol=2e-4)
+        # The NPU convolution/LayerNorm path introduces a sub-4e-4 FP32
+        # rounding difference after the frontend; the Mel itself is checked
+        # at 2e-3/2e-4 in the dedicated parity smoke.
+        torch.testing.assert_close(output.cpu(), expected, atol=4e-4, rtol=4e-4)
         output.square().mean().backward()
         self.assertIsNotNone(model.projector[1].weight.grad)
         self.assertTrue(bool(torch.isfinite(model.projector[1].weight.grad).all()))
@@ -62,15 +65,14 @@ class AscendSpectralFrontendTests(unittest.TestCase):
         self.assertIsNotNone(model.layer_mix.logits.grad)
         self.assertEqual(next(model.whisper.parameters()).device.type, "npu")
 
-    def test_s3_frontend_runs_on_cpu_quantizer_on_npu(self):
+    def test_s3_frontend_stays_on_npu(self):
         import s3tokenizer
 
         model = DummyS3()
         target = S3TokenizerTarget(model=model, device="npu", sample_rate=16000)
-        frontend = s3tokenizer.log_mel_spectrogram
-        with patch("s3tokenizer.log_mel_spectrogram", wraps=frontend) as observed:
+        with patch("s3tokenizer.log_mel_spectrogram") as observed:
             codes, _ = target.encode_wav_with_lengths(torch.randn(1, 16000, device="npu"))
-        self.assertEqual(observed.call_args.args[0].device.type, "cpu")
+        observed.assert_not_called()
         self.assertEqual(model.seen_device, "npu")
         self.assertEqual(codes.device.type, "npu")
         self.assertTrue(bool(torch.isfinite(model.seen_mel).all()))

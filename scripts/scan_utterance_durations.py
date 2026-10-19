@@ -17,7 +17,7 @@ For hf_parquet (LibriTTS-R), keys are utterance ids from the `id` column.
 
 Example:
   python scripts/scan_utterance_durations.py \\
-    --data-config configs/data/en75_mls25.yaml \\
+    --data-config configs/data/archive/en75_mls25.yaml \\
     --workers 32
 """
 
@@ -332,7 +332,7 @@ def main() -> None:
     parser.add_argument(
         "--data-config",
         type=Path,
-        default=REPO_ROOT / "configs/data/en75_mls25.yaml",
+        default=REPO_ROOT / "configs/data/archive/en75_mls25.yaml",
     )
     parser.add_argument(
         "--out-dir",
