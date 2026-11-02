@@ -31,6 +31,9 @@
 
 ## Dream-GSR 推理
 
+- 推理镜像：`hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cfm-cann8.2-torch2.6`（已核对历史 VC 提交命令）。
+- 基础配置：`/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json`。
+- 启动脚本：[run_codeswitch_gsr_4npu.sh](../scripts/run_codeswitch_gsr_4npu.sh)。配置里的默认 CFM 权重被命令行覆盖，实际使用下列 9k 权重。
 - Dream checkpoint：`runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt`
 - SenSE CFM checkpoint：`/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/SenSE/SenSE_CFM_Base_clean24k_enhancement_ft/model_last_9000step_infer.safetensors`
 - Dream masked decode：2 步
@@ -80,6 +83,13 @@ ESPnet 日志提示 CUDA-only `flash_attn` 未安装并回退默认 attention；
 ## Qwen3-ASR 对照
 
 随后使用已有的国内 ModelScope 下载（实际目录：`/aistor/sjtu/hpc_stor01/home/chenguanyu/llm/qwen/Qwen3-ASR-1.7B`；指定路径 `/aistor/sjtu/hpc_stor01/home/chenguanyu/llm/Qwen3-ASR-1.7B` 为其映射）重新识别同一批音频。Qwen3-ASR 使用 Transformers 后端、Ascend NPU、自动语言识别，不强制 `zho`。
+
+本轮 Qwen ASR 使用 `hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cfm-cann8.2-torch2.6` 镜像，
+通过用户目录 `/aistor/sjtu/hpc_stor01/home/chenguanyu/.local/lib/python3.10/site-packages` 加载 Qwen ASR 依赖。
+参数为 BF16、`max_inference_batch_size=1`、`max_new_tokens=256`、4 个分片。
+启动入口：[run_qwen_asr_codeswitch_4npu.sh](../scripts/run_qwen_asr_codeswitch_4npu.sh)。
+历史作业均已 Completed：Raw `job-179224311817360785818-chenguanyu`，
+GSR-clean `job-179224311814184121557-chenguanyu`，Stage2 `job-179224311814184810576-chenguanyu`。
 
 | 输入 | 官方 WER | 官方 CER | 官方 CAcc | mixed CER | mixed token WER | 中文 CER | 英文词 WER | 英文整句准确率 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|

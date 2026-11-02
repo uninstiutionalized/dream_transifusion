@@ -52,6 +52,25 @@ def get_bigvgan_mel_spectrogram(
     fmax=None,
     center=False,
 ):  # Copy from https://github.com/NVIDIA/BigVGAN/tree/main
+    if waveform.device.type == "npu":
+        # Keep the CFM condition frontend on NPU.  The original BigVGAN
+        # implementation uses complex torch.stft; the project frontend uses
+        # the equivalent real STFT path supported by CANN and keeps all
+        # waveform/features on the selected accelerator.
+        frontend = _get_npu_frontend(waveform.device)
+        if waveform.ndim == 3:
+            waveform = waveform.squeeze(1)
+        return frontend.bigvgan_mel(
+            waveform,
+            n_fft=n_fft,
+            n_mels=n_mel_channels,
+            sample_rate=target_sample_rate,
+            hop_length=hop_length,
+            win_length=win_length,
+            f_min=fmin,
+            f_max=fmax,
+        )
+
     device = waveform.device
     key = f"{n_fft}_{n_mel_channels}_{target_sample_rate}_{hop_length}_{win_length}_{fmin}_{fmax}_{device}"
 

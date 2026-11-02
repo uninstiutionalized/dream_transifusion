@@ -1,0 +1,57 @@
+# SenSE paper online pipeline; clean-only substitution of the 2026-10-17 run.
+data: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/Emilia_ERT/quality_dnsmos_gt3p4_utmos_gt3_nisqa_gt3_20261029/sense_paper_full_noise_20261029/data.json
+noise_inventory: original
+s3_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer
+seed: 666
+model:
+  dim: 1024
+  depth: 22
+  heads: 16
+  ff_mult: 2
+  text_dim: 512
+  text_mask_padding: true
+  conv_layers: 4
+  checkpoint_activations: true
+cfm:
+  frac_lengths_mask: [0.7, 1.0]
+  frac_lengths_mask_noisy: [0.5, 1.0]
+  audio_drop_prob: 0.5
+  cond_drop_prob: 0.2
+degradation:
+  reverb_prob: 0.5
+  clip_prob: 0.25
+  clip_range: [0.05, 0.9]
+  bandwidth_prob: 0.5
+  bandwidth_rates: [2000, 4000, 8000, 16000, 22050]
+  noise_prob: 0.9
+  snr_db: [-10.0, 10.0]
+  amplitude_range: [0.3, 1.0]
+optim:
+  total_updates: 87500
+  warmup_updates: 5000
+  learning_rate: 7.5e-5
+  betas: [0.9, 0.999]
+  weight_decay: 0.01
+  eps: 1.0e-8
+  max_grad_norm: 1.0
+  accumulation: 1
+batch:
+  sampling: duration
+  global_frames: 614400
+  max_samples: 128
+  max_seconds: 30
+runtime:
+  num_workers: 4
+  threads: 4
+  mixed_precision: bf16
+  dsp_device: null
+  profile_timing: true
+  save_every: 5000
+  keep_checkpoints: -1
+  trace_updates: 2
+  tensorboard: true
+wandb:
+  enabled: true
+  mode: offline
+  project: CFM-SenSE
+  name: sense_paper_ert_quality_full_noise_87500_8npu_20261029

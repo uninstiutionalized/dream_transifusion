@@ -106,6 +106,14 @@ _PATH_KEYS = (
 )
 
 
+def _synchronize_device(device: torch.device) -> None:
+    """Make per-file timing include queued accelerator work."""
+    if device.type == "npu":
+        torch.npu.synchronize(device)
+    elif device.type == "cuda":
+        torch.cuda.synchronize(device)
+
+
 def index_audio_by_stem(directory: Path) -> dict[str, Path]:
     """Map filename stems to audio paths. Duplicate stems are an error."""
     files = scan_audio_files(directory, exts=DEFAULT_AUDIO_EXTS)
@@ -599,6 +607,7 @@ def main() -> None:
 
             cfm_path = None if cfm_index is None else str(lookup_stem_audio(cfm_index, in_path))
             try:
+                _synchronize_device(device)
                 t_file = time.time()
                 info = enhance_one_file(
                     degraded_path=str(in_path),
@@ -617,6 +626,7 @@ def main() -> None:
                     cfm_condition_path=cfm_path,
                     variable_length=variable_length,
                 )
+                _synchronize_device(device)
                 _record_ok(idx, in_path, out_path, info, time.time() - t_file)
             except Exception as exc:  # noqa: BLE001 - keep batch going; record failure
                 failed.append({"input_path": str(in_path), "error": repr(exc)})
