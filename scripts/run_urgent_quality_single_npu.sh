@@ -5,7 +5,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 set -u
 WORKDIR=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr
 OUT=${1:?inference directory}
-EVAL="$OUT/eval_ascend"
+EVAL=${2:-$OUT/eval_ascend}
 cd "$WORKDIR"
 mkdir -p "$EVAL"
 export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1

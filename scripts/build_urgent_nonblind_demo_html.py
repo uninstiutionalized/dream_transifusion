@@ -32,7 +32,7 @@ PATHS = {
         "output/urgent2026_track1_nonblind_official360M"
     ),
     "sense": Path(
-        "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/outputs/urgent2026_nonblind"
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/outputs/urgent2026_nonblind"
     ),
     "dream": ROOT / "outputs/s3sense_varlen_packet_110k_urgent_nonblind_winner/wav",
     "clean": Path(

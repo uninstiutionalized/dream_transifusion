@@ -1,0 +1,99 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119",
+    "relative": "runs/_smoke_random_longcat_output_20261119",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [],
+    "dependencies": [],
+    "footprint": {
+      "files": 20,
+      "bytes": 856887,
+      "allocated_bytes": 909312,
+      "symlinks": 0,
+      "last_mtime_ns": 1795068248277320000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119/inference_meta.json": {
+      "status": "complete",
+      "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_longcat_semantic_dlm_stage1_8npu_dataequiv_20261110",
+      "dream_checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_longcat_semantic_dlm_stage1_8npu_dataequiv_20261110/checkpoint_step_00037500.pt",
+      "cfm_training_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111",
+      "cfm_checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111/model_60000.pt",
+      "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_input_20261119",
+      "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119",
+      "semantic_source": "random_longcat_token",
+      "random_seed": 20261119,
+      "random_codebook_size": 8192,
+      "semantic_waveform_convention": "official_pcm16_float",
+      "semantic_waveform_scale": 32767.0,
+      "clean_reference_used": false,
+      "dream_step": 37500,
+      "semantic_steps": 2,
+      "steps": 8,
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "temperature": 0.0,
+      "seed": 0,
+      "sway_sampling_coef": -1.0,
+      "chunk_seconds": 10.0,
+      "overlap_seconds": 1.0,
+      "num_shards": 1,
+      "expected": 1,
+      "processed": 1,
+      "failed": 0,
+      "cfm_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119/cfm_inference.yaml",
+      "source_sha256": {
+        "scripts/infer_dream_longcat_cfm.py": "908c3cec046b86b42fb45b1414852e20c3ad5a0e915f49d4ce28cbc536f560e5",
+        "enhance_dream/inference.py": "37ce00f42fd0382085d13a7930fc63680bb371d58b24c25380bda85aed65115b",
+        "enhance_dream/dream_audio_adapter.py": "11236044b4da2a5e9bddf1623870df5d310b9a747d7bfbbe3c0c73ca63881e8f",
+        "enhance_dream/longcat_semantic_target.py": "36259295c506910c5bb05a45c4de45274c2fd80be0a05d0230630d92c19732aa",
+        "enhance_dream/sense_flow_decoder.py": "8e7dc69455006ab210e4912ff6d10e65411229b736a00806b287afa75814ae6d",
+        "enhance_cfm/longcat_frontend.py": "e7a6fabf15607045929a9a00df7f72c7ba49783e050d79bc15a439639a82ed78",
+        "third_party/sense/model/cfm.py": "9943343c69cc90c9a90efa00e45676f00eadf46ac08e52cc4a79b657036ccb62",
+        "third_party/sense/model/vocoder/BigVGAN/alias_free_activation/torch/filter.py": "c6df2aaf5cb8c8cc9c8ad7a05d05fda2f080c2e0df68eed53b085d76f3d16c74",
+        "third_party/sense/model/vocoder/BigVGAN/alias_free_activation/torch/resample.py": "2d9bb02d852db3b4b23dd3d6e7b9ea0c57ab25760583d94be84625fd3ebec559"
+      },
+      "seconds": 325.77614763425663,
+      "shard_summaries": [
+        {
+          "processed": 1,
+          "failed": 0,
+          "hostname": "job-179506790674410805124-chenguanyu-master-0",
+          "device": "npu:0",
+          "seconds": 47.645518015138805,
+          "dream_step": 37500,
+          "semantic_steps": 2,
+          "cfm_steps": 8,
+          "semantic_source": "random",
+          "random_seed": 20261119
+        }
+      ]
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119/shard0/summary.json": {
+      "processed": 1,
+      "failed": 0,
+      "hostname": "job-179506790674410805124-chenguanyu-master-0",
+      "device": "npu:0",
+      "seconds": 47.645518015138805,
+      "dream_step": 37500,
+      "semantic_steps": 2,
+      "cfm_steps": 8,
+      "semantic_source": "random",
+      "random_seed": 20261119
+    }
+  },
+  "log_tails": {},
+  "text_tails": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119/shard0.log": {
+      "original_bytes": 4198,
+      "last_8192_bytes": "/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/_path_manager.py:66: UserWarning: Permission mismatch: The owner of /usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/lib/libop_plugin_atb.so does not match.\n  warnings.warn(f\"Permission mismatch: The owner of {path} does not match.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch/nn/utils/weight_norm.py:143: FutureWarning: `torch.nn.utils.weight_norm` is deprecated in favor of `torch.nn.utils.parametrizations.weight_norm`.\n  WeightNorm.apply(module, name, dim)\nBegin loading semantic tokenizer: LongCatAudioCodec_semantic_tokenizer.\nFinished loading semantic tokenizer.\n\rLoading checkpoint shards:   0%|          | 0/4 [00:00<?, ?it/s]\rLoading checkpoint shards:  25%|██▌       | 1/4 [00:02<00:08,  2.73s/it]\rLoading checkpoint shards:  50%|█████     | 2/4 [00:05<00:05,  2.52s/it]\rLoading checkpoint shards:  75%|███████▌  | 3/4 [00:07<00:02,  2.33s/it]\rLoading checkpoint shards: 100%|██████████| 4/4 [00:07<00:00,  1.60s/it]\rLoading checkpoint shards: 100%|██████████| 4/4 [00:07<00:00,  1.92s/it]\n/usr/local/python3.10.15/lib/python3.10/site-packages/transformers/generation/configuration_utils.py:590: UserWarning: `do_sample` is set to `False`. However, `temperature` is set to `0.0` -- this flag is only used in sample-based generation modes. You should set `do_sample=True` or unset `temperature`. This was detected when initializing the generation config instance, which means the corresponding file may hold incorrect parameterization and should be fixed.\n  warnings.warn(\n/usr/local/python3.10.15/lib/python3.10/site-packages/transformers/generation/configuration_utils.py:590: UserWarning: `do_sample` is set to `False`. However, `temperature` is set to `0.0` -- this flag is only used in sample-based generation modes. You should set `do_sample=True` or unset `temperature`.\n  warnings.warn(\nLoading config.json from local directory\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch/nn/utils/weight_norm.py:143: FutureWarning: `torch.nn.utils.weight_norm` is deprecated in favor of `torch.nn.utils.parametrizations.weight_norm`.\n  WeightNorm.apply(module, name, dim)\nLoading weights from local directory\nRemoving weight norm...\nDREAM_LONGCAT_READY 0 npu:0 1\n/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/semantic_tokenizer_general/feature_extractor.py:165: UserWarning: An output with one or more elements was resized since it had shape [16, 17, 32], which does not match the required output shape [16, 32, 32]. This behavior is deprecated, and in a future PyTorch release outputs will not be resized unless they have zero elements. You can explicitly reuse an out tensor t by resizing it, inplace, to zero elements with t.resize_(0). (Triggered internally at /pytorch/aten/src/ATen/native/Resize.cpp:30.)\n  spectrum = torch.fft.rfft(frames)\n...DREAM_LONGCAT_PROGRESS 0 1 1 elapsed=47.6\n"
+    }
+  }
+}

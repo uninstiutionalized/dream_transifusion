@@ -1,0 +1,425 @@
+{
+  "invalidated": true,
+  "cleanup_completed": true,
+  "deleted_directories": 3,
+  "deleted_apparent_bytes": 132041195216,
+  "reason": "CFM omitted official LongCat normalized-waveform * 32767.0 scaling",
+  "date": "2026-11-11",
+  "user_requested_deletion": true,
+  "stopped_evaluation_job": "job-179437670883006755157-chenguanyu",
+  "source_inputs": {
+    "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+    "semantic_input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_with_label/simulation_non_blind/clean/0"
+  },
+  "directories": [
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_semantic_20k40k_8npu_20261104",
+      "records": {
+        "resolved_config.yaml": {
+          "seed": 666,
+          "world_size": 8,
+          "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src",
+          "data": {
+            "recipe": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/emilia_ovrl340_noise_full.yaml",
+            "duration_index": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_emilia_full_20261018/index.json"
+          },
+          "semantic_tokenizer": {
+            "type": "longcat_semantic",
+            "longcat_root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec",
+            "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/ckpts/LongCatAudioCodec_encoder.pt",
+            "sample_rate": 16000,
+            "codebook_size": 8192,
+            "token_rate": 16.6666667
+          },
+          "model": {
+            "text_num_embeds": 8192,
+            "dim": 1024,
+            "depth": 22,
+            "heads": 16,
+            "ff_mult": 2,
+            "text_dim": 512,
+            "text_mask_padding": true,
+            "conv_layers": 4,
+            "checkpoint_activations": true
+          },
+          "cfm": {
+            "frac_lengths_mask": [
+              1,
+              1
+            ],
+            "frac_lengths_mask_noisy": [
+              0,
+              0
+            ],
+            "audio_drop_prob": 0,
+            "cond_drop_prob": 0.2
+          },
+          "batch": {
+            "frames_per_rank": 76800,
+            "max_samples": 128,
+            "max_seconds": 10,
+            "window_samples": 65536
+          },
+          "stages": [
+            {
+              "name": "balanced",
+              "target_updates": 20000,
+              "learning_rate": 0.000075,
+              "warmup_updates": 5000,
+              "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/degradation/v2_stage1_balanced.yaml"
+            },
+            {
+              "name": "hard",
+              "target_updates": 60000,
+              "learning_rate": 0.000015,
+              "warmup_updates": 0,
+              "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/degradation/v2_stage2_hard.yaml"
+            }
+          ],
+          "runtime": {
+            "threads": 4,
+            "num_workers": 4,
+            "mixed_precision": "bf16",
+            "dsp_device": null,
+            "save_every": 2500,
+            "trace_updates": 2,
+            "memory_every": 100,
+            "log_every": 10,
+            "smoke_stage_updates": 0
+          },
+          "wandb": {
+            "enabled": true,
+            "project": "Dream-GSR-CFM",
+            "mode": "offline",
+            "entity": null,
+            "name": null
+          },
+          "inference": {
+            "max_seconds": 10,
+            "overlap_seconds": 1,
+            "steps": 8,
+            "cfg_strength": 0.5
+          },
+          "version": 1,
+          "step_plan": "20k_40k"
+        },
+        "runtime_rank0.json": {
+          "rank": 0,
+          "world_size": 8,
+          "hostname": "job-179380328996308815712-chenguanyu-master-0",
+          "device": "npu:0",
+          "tokenizer": "longcat_semantic",
+          "tokenizer_device": "npu:0",
+          "tokenizer_codebook_size": 8192,
+          "tokenizer_token_rate": 16.666666666666668,
+          "dsp_device": "npu:0",
+          "parameters": 340090468,
+          "torch_version": "2.6.0+cpu",
+          "torch_npu_version": "2.6.0",
+          "start_update": 0,
+          "audio_frames": 0,
+          "signature": "caacc1016433f4cbc7cf653b650aceee24ecafd4efed3ec51a70033381db90e7",
+          "step_plan": "20k_40k",
+          "stage_targets": [
+            20000,
+            60000
+          ],
+          "frames_per_rank": 76800,
+          "max_samples": 128,
+          "total_memory": 65452113920,
+          "initialization": "random CFM/DiT"
+        },
+        "latest.json": {
+          "update": 60000,
+          "audio_frames": 34310979946,
+          "stage": 2,
+          "checkpoint": "model_60000.pt"
+        }
+      }
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_longcatgt_longcat_cfm60k_20261111",
+      "records": {
+        "inference_meta.json": {
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_semantic_20k40k_8npu_20261104/model_60000.pt",
+          "training_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_semantic_20k40k_8npu_20261104",
+          "training_config": {
+            "seed": 666,
+            "world_size": 8,
+          "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src",
+            "data": {
+              "recipe": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/emilia_ovrl340_noise_full.yaml",
+              "duration_index": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_emilia_full_20261018/index.json"
+            },
+            "semantic_tokenizer": {
+              "type": "longcat_semantic",
+              "longcat_root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec",
+              "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/ckpts/LongCatAudioCodec_encoder.pt",
+              "sample_rate": 16000,
+              "codebook_size": 8192,
+              "token_rate": 16.6666667
+            },
+            "model": {
+              "text_num_embeds": 8192,
+              "dim": 1024,
+              "depth": 22,
+              "heads": 16,
+              "ff_mult": 2,
+              "text_dim": 512,
+              "text_mask_padding": true,
+              "conv_layers": 4,
+              "checkpoint_activations": true
+            },
+            "cfm": {
+              "frac_lengths_mask": [
+                1,
+                1
+              ],
+              "frac_lengths_mask_noisy": [
+                0,
+                0
+              ],
+              "audio_drop_prob": 0,
+              "cond_drop_prob": 0.2
+            },
+            "batch": {
+              "frames_per_rank": 76800,
+              "max_samples": 128,
+              "max_seconds": 10,
+              "window_samples": 65536
+            },
+            "stages": [
+              {
+                "name": "balanced",
+                "target_updates": 20000,
+                "learning_rate": 0.000075,
+                "warmup_updates": 5000,
+                "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/degradation/v2_stage1_balanced.yaml"
+              },
+              {
+                "name": "hard",
+                "target_updates": 60000,
+                "learning_rate": 0.000015,
+                "warmup_updates": 0,
+                "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/degradation/v2_stage2_hard.yaml"
+              }
+            ],
+            "runtime": {
+              "threads": 4,
+              "num_workers": 4,
+              "mixed_precision": "bf16",
+              "dsp_device": null,
+              "save_every": 2500,
+              "trace_updates": 2,
+              "memory_every": 100,
+              "log_every": 10,
+              "smoke_stage_updates": 0
+            },
+            "wandb": {
+              "enabled": true,
+              "project": "Dream-GSR-CFM",
+              "mode": "offline",
+              "entity": null,
+              "name": null
+            },
+            "inference": {
+              "max_seconds": 10,
+              "overlap_seconds": 1,
+              "steps": 8,
+              "cfg_strength": 0.5
+            },
+            "version": 1,
+            "step_plan": "20k_40k"
+          },
+          "semantic_source": "clean_reference_longcat_semantic",
+          "clean_reference_used": true,
+          "semantic_steps": 0,
+          "steps": 8,
+          "cfg_strength": 0.5,
+          "cfg_null_mode": "token_and_noisy",
+          "chunk_seconds": 10,
+          "overlap_seconds": 1,
+          "seed": 0,
+          "batch_size": 1,
+          "num_shards": 4,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+          "expected": 1023,
+          "processed": 1023,
+          "failed": 0,
+          "checkpoint_weights": "ema",
+          "semantic_input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_with_label/simulation_non_blind/clean/0",
+          "source_sha256": {
+            "scripts/infer_longcat_cfm.py": "ff5f3cf047677ae3e4c929a0f7ea8cda58a7c5f307222d44b1e7e4521c4121ed",
+            "enhance_cfm/longcat_frontend.py": "dde15a2a478bac100d56be411bca167436d74362794dd5a55e30c4a7c7dee1d6",
+            "enhance_dream/sense_flow_decoder.py": "7c1423762a5f1381ea8f8ec6018c54600ff6f07a5a80b8359f2ab149254e246b",
+            "third_party/sense/model/cfm.py": "9943343c69cc90c9a90efa00e45676f00eadf46ac08e52cc4a79b657036ccb62",
+            "third_party/sense/model/vocoder/BigVGAN/alias_free_activation/torch/filter.py": "c6df2aaf5cb8c8cc9c8ad7a05d05fda2f080c2e0df68eed53b085d76f3d16c74",
+            "third_party/sense/model/vocoder/BigVGAN/alias_free_activation/torch/resample.py": "2d9bb02d852db3b4b23dd3d6e7b9ea0c57ab25760583d94be84625fd3ebec559"
+          },
+          "seconds": 1245.377511403989,
+          "shard_summaries": [
+            {
+              "processed": 256,
+              "failed": 0,
+              "hostname": "job-179437256888779361172-chenguanyu-master-0",
+              "device": "npu:0",
+              "seconds": 1171.197652010247,
+              "peak_npu_allocated_bytes": 14424641536
+            },
+            {
+              "processed": 256,
+              "failed": 0,
+              "hostname": "job-179437256888779361172-chenguanyu-master-0",
+              "device": "npu:1",
+              "seconds": 1126.9994294969365,
+              "peak_npu_allocated_bytes": 14424641536
+            },
+            {
+              "processed": 256,
+              "failed": 0,
+              "hostname": "job-179437256888779361172-chenguanyu-master-0",
+              "device": "npu:2",
+              "seconds": 1157.7743846736848,
+              "peak_npu_allocated_bytes": 14424641536
+            },
+            {
+              "processed": 255,
+              "failed": 0,
+              "hostname": "job-179437256888779361172-chenguanyu-master-0",
+              "device": "npu:3",
+              "seconds": 1139.0847000619397,
+              "peak_npu_allocated_bytes": 14424641536
+            }
+          ],
+          "status": "complete",
+          "validation_warning": "All 1023 outputs are present and valid mono 24 kHz WAV. The original strict duration check rejected fileid_101 due to resampling round-off; output length is retained."
+        },
+        "eval_ascend/urgent2026/urgent2026_metrics.json": {
+          "WER": 0.502778420930771,
+          "CER": 0.32558288427679666,
+          "CAcc": 0.6744171157232033,
+          "counts": {
+            "WER": {
+              "delete": 1521,
+              "insert": 1231,
+              "replace": 5934,
+              "equal": 9821
+            },
+            "CER": {
+              "delete": 10279,
+              "insert": 5428,
+              "replace": 14805,
+              "equal": 68631
+            }
+          },
+          "num_utterances": 1023
+        }
+      }
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_dream_longcat_cfm60k_20261111_retry",
+      "records": {
+        "inference_meta.json": {
+          "status": "complete",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_longcat_semantic_dlm_stage1_8npu_dataequiv_20261110",
+          "dream_checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_longcat_semantic_dlm_stage1_8npu_dataequiv_20261110/checkpoint_step_00037500.pt",
+          "cfm_training_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_semantic_20k40k_8npu_20261104",
+          "cfm_checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_semantic_20k40k_8npu_20261104/model_60000.pt",
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_dream_longcat_cfm60k_20261111_retry",
+          "semantic_source": "dream_predicted_longcat_semantic",
+          "clean_reference_used": false,
+          "dream_step": 37500,
+          "semantic_steps": 2,
+          "steps": 8,
+          "cfg_strength": 0.5,
+          "cfg_null_mode": "token_and_noisy",
+          "temperature": 0,
+          "seed": 0,
+          "sway_sampling_coef": -1,
+          "chunk_seconds": 10,
+          "overlap_seconds": 1,
+          "num_shards": 4,
+          "expected": 1023,
+          "processed": 1023,
+          "failed": 0,
+          "cfm_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_dream_longcat_cfm60k_20261111_retry/cfm_inference.yaml",
+          "source_sha256": {
+            "scripts/infer_dream_longcat_cfm.py": "b58fea92ba1876596c314491f5ffd5b99eac1c813d54a5b5d36ce38a98d5387a",
+            "enhance_dream/inference.py": "70f08941a827f1f9f2ece710b8225204176127420c545efa868266471026ea99",
+            "enhance_dream/dream_audio_adapter.py": "11236044b4da2a5e9bddf1623870df5d310b9a747d7bfbbe3c0c73ca63881e8f",
+            "enhance_dream/longcat_semantic_target.py": "a69155ec42db07222c7f2cc2e3cd32eec12d5a460eb16b6cfe321ef44f870e75",
+            "enhance_dream/sense_flow_decoder.py": "7c1423762a5f1381ea8f8ec6018c54600ff6f07a5a80b8359f2ab149254e246b",
+            "enhance_cfm/longcat_frontend.py": "dde15a2a478bac100d56be411bca167436d74362794dd5a55e30c4a7c7dee1d6",
+            "third_party/sense/model/cfm.py": "9943343c69cc90c9a90efa00e45676f00eadf46ac08e52cc4a79b657036ccb62",
+            "third_party/sense/model/vocoder/BigVGAN/alias_free_activation/torch/filter.py": "c6df2aaf5cb8c8cc9c8ad7a05d05fda2f080c2e0df68eed53b085d76f3d16c74",
+            "third_party/sense/model/vocoder/BigVGAN/alias_free_activation/torch/resample.py": "2d9bb02d852db3b4b23dd3d6e7b9ea0c57ab25760583d94be84625fd3ebec559"
+          },
+          "seconds": 1645.8614814393222,
+          "shard_summaries": [
+            {
+              "processed": 256,
+              "failed": 0,
+              "hostname": "job-179437286054116260235-chenguanyu-master-0",
+              "device": "npu:0",
+              "seconds": 1374.4223060971126,
+              "dream_step": 37500,
+              "semantic_steps": 2,
+              "cfm_steps": 8
+            },
+            {
+              "processed": 256,
+              "failed": 0,
+              "hostname": "job-179437286054116260235-chenguanyu-master-0",
+              "device": "npu:1",
+              "seconds": 1336.344416668173,
+              "dream_step": 37500,
+              "semantic_steps": 2,
+              "cfm_steps": 8
+            },
+            {
+              "processed": 256,
+              "failed": 0,
+              "hostname": "job-179437286054116260235-chenguanyu-master-0",
+              "device": "npu:2",
+              "seconds": 1353.2990422518924,
+              "dream_step": 37500,
+              "semantic_steps": 2,
+              "cfm_steps": 8
+            },
+            {
+              "processed": 255,
+              "failed": 0,
+              "hostname": "job-179437286054116260235-chenguanyu-master-0",
+              "device": "npu:3",
+              "seconds": 1321.3923462522216,
+              "dream_step": 37500,
+              "semantic_steps": 2,
+              "cfm_steps": 8
+            }
+          ]
+        },
+        "eval_ascend/urgent2026/urgent2026_metrics.json": {
+          "WER": 0.5077564250984024,
+          "CER": 0.3302566291415462,
+          "CAcc": 0.6697433708584538,
+          "counts": {
+            "WER": {
+              "delete": 1563,
+              "insert": 1222,
+              "replace": 5987,
+              "equal": 9726
+            },
+            "CER": {
+              "delete": 10551,
+              "insert": 5370,
+              "replace": 15029,
+              "equal": 68135
+            }
+          },
+          "num_utterances": 1023
+        }
+      }
+    }
+  ]
+}

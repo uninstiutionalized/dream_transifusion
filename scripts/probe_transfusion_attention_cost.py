@@ -13,11 +13,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
-    from enhance_transfusion.runtime import setup_runtime
+    from enhance_joint_cfm.runtime import setup_runtime
     setup_runtime(4)
     import torch
     import torch_npu
-    from enhance_transfusion.layers import attention
+    from enhance_joint_cfm.layers import attention
     torch.npu.set_device(0)
     torch.manual_seed(666)
     args.output.mkdir(parents=True, exist_ok=False)

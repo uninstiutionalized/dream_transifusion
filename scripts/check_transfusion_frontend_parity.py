@@ -11,9 +11,9 @@ sys.path.insert(0, str(ROOT))
 
 def main():
     import torch
-    from enhance_transfusion.config import load_config
-    from enhance_transfusion.runtime import setup_runtime, seed_all
-    from enhance_transfusion.data import Frontend, create_loader
+    from enhance_joint_cfm.config import load_config
+    from enhance_joint_cfm.runtime import setup_runtime, seed_all
+    from enhance_joint_cfm.data import Frontend, create_loader
     setup_runtime(4)
     cfg = load_config(ROOT / 'configs/transfusion/qwen3_06b_prefix_10s_stage1.yaml')
     cfg['data']['num_workers'] = 0

@@ -15,7 +15,7 @@ import torchaudio.functional as AF
 import torchaudio.transforms as AT
 
 from enhance_dream.npu_spectral import NPUAudioFrontend
-from enhance_transfusion.data import _bootstrap_sense_inference_modules
+from enhance_joint_cfm.data import _bootstrap_sense_inference_modules
 
 _bootstrap_sense_inference_modules()
 from sense.model.modules import get_bigvgan_mel_spectrogram

@@ -69,10 +69,27 @@ class NativeAttention(nn.Module):
             k = k.repeat_interleave(repeats, dim=1)
             v = v.repeat_interleave(repeats, dim=1)
         # Bidirectional DLM attention. Invalid positions are blocked as keys; inputs are normally unpadded.
-        mask = attention_mask[:, None, None, :]
-        out = F.scaled_dot_product_attention(
-            q, k, v, attn_mask=mask, dropout_p=self.dropout if self.training else 0.0, is_causal=False
-        )
+        # CANN 8.2 does not accept CUDA's broadcast-only ``[B,1,1,S]`` mask.
+        # Do not materialize the much larger ``[B,1,S,S]`` workaround: it can
+        # add several GiB at the 10-second training shape.  TND FlashAttention
+        # removes padded rows and uses segment endpoints to keep examples
+        # independent, preserving the same bidirectional attention semantics.
+        if (x.device.type == "npu" and x.dtype in (torch.bfloat16, torch.float16)):
+            from enhance_joint_cfm.layers import PackedAttentionPlan, packed_attention
+            plan = PackedAttentionPlan.from_masks(attention_mask, attention_mask, causal=False)
+            out = packed_attention(q, k, v, plan=plan)
+        else:
+            mask = attention_mask[:, None, None, :]
+            if x.device.type == "npu":
+                # Legacy standalone checkpoints are evaluated in FP32. The
+                # NPU SDPA route still calls FlashAttentionScore, whose mask
+                # cannot broadcast the query dimension. Keep FP32 and the
+                # exact key-padding semantics; BF16 training above uses TND.
+                mask = mask.expand(b, 1, length, length).contiguous()
+            out = F.scaled_dot_product_attention(
+                q, k, v, attn_mask=mask,
+                dropout_p=self.dropout if self.training else 0.0, is_causal=False
+            )
         return self.o_proj(out.transpose(1, 2).reshape(b, length, -1))
 
 

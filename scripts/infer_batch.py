@@ -66,6 +66,7 @@ from online_degrade_pairs.audio_file_dataset import (
     scan_audio_files,
 )
 from enhance_dream.device import resolve_device, set_device
+from enhance_dream.device_audit import dream_device_audit
 
 from enhance_dream.audio_backend import (
     assert_compatible_audio_backend,
@@ -481,6 +482,19 @@ def main() -> None:
         sense_cfg_null_mode=cli.sense_cfg_null_mode,
         sense_seed=cli.sense_seed,
     )
+    device_audit = dream_device_audit(
+        model,
+        tokenizer=audio_backend.tokenizer,
+        expected_device=None if cli.device_map == "auto" else device,
+    )
+    (output_dir / "devices.json").write_text(
+        json.dumps(device_audit, indent=2, sort_keys=True) + "\n"
+    )
+    if device_audit["violations"]:
+        raise RuntimeError(
+            "Dream+DiT device placement violation before inference: "
+            f"{device_audit['violations']}"
+        )
     source_sample_rate = int(args_ns.sample_rate)
     variable_length = bool(getattr(args_ns, "variable_length", False))
     chunk_seconds = float(cli.chunk_seconds if cli.chunk_seconds is not None else getattr(args_ns, "seconds", 3.0))
@@ -578,9 +592,15 @@ def main() -> None:
         nonlocal done
         duration_s = info["output_samples"] / float(info["output_sample_rate"])
         rtf = elapsed / max(duration_s, 1e-8)
+        token_ids = info.pop("pred_token_ids", None)
+        token_chunks = info.pop("token_chunks", None)
+        token_path = output_dir / f"{in_path.stem}.tokens.json"
+        if token_ids is not None:
+            token_path.write_text(json.dumps({"input_path": str(in_path), "token_ids": token_ids, "chunks": token_chunks}, ensure_ascii=False))
         rows.append(
             {
                 **info,
+                "token_ids_path": str(token_path) if token_ids is not None else None,
                 "index": idx,
                 "elapsed_sec": round(elapsed, 3),
                 "audio_duration_sec": round(duration_s, 3),

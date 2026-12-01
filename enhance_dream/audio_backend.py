@@ -4,22 +4,26 @@
 Backends:
 - ``wavtokenizer``: full encode + decode via ``WavTokenizerCodec`` (default)
 - ``s3_sense``: S3 v1 target encode + frozen SenSE CFM / BigVGAN decode
+- ``longcat_semantic``: LongCat 8192-way semantic target encoder (train-only)
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Protocol, runtime_checkable
 
 import torch
 
 from enhance_dream.device import resolve_device
 
-SUPPORTED_AUDIO_BACKENDS = ("wavtokenizer", "s3_sense")
+SUPPORTED_AUDIO_BACKENDS = ("wavtokenizer", "s3_sense", "longcat_semantic")
 DEFAULT_AUDIO_BACKEND = "wavtokenizer"
 WAVTOKENIZER_TOKEN_RATE = 75.0
 S3_SENSE_TOKEN_RATE = 50.0
 S3_SENSE_CODEBOOK_SIZE = 4096
+LONGCAT_SEMANTIC_TOKEN_RATE = 1000.0 / 60.0
+LONGCAT_SEMANTIC_CODEBOOK_SIZE = 8192
 
 
 @runtime_checkable
@@ -307,6 +311,11 @@ def audio_backend_identity(
         codebook_size = int(getattr(args, "audio_codebook_size", S3_SENSE_CODEBOOK_SIZE))
         tokenizer_type = "s3_sense"
         decoder_type = "s3_sense"
+    elif name == "longcat_semantic":
+        token_rate = float(getattr(args, "audio_token_rate", LONGCAT_SEMANTIC_TOKEN_RATE))
+        codebook_size = int(getattr(args, "audio_codebook_size", LONGCAT_SEMANTIC_CODEBOOK_SIZE))
+        tokenizer_type = "longcat_semantic"
+        decoder_type = "longcat_semantic"
     else:
         token_rate = float(getattr(args, "audio_token_rate", WAVTOKENIZER_TOKEN_RATE))
         codebook_size = int(getattr(args, "audio_codebook_size", 4096))
@@ -333,8 +342,14 @@ def _identity_from_mapping(mapping: Any) -> dict[str, Any]:
     elif mapping.get("audio_token_rate") is not None:
         token_rate = float(mapping["audio_token_rate"])
     else:
-        token_rate = S3_SENSE_TOKEN_RATE if name == "s3_sense" else WAVTOKENIZER_TOKEN_RATE
-    codebook_size = int(mapping.get("codebook_size") or mapping.get("audio_codebook_size") or 4096)
+        if name == "s3_sense":
+            token_rate = S3_SENSE_TOKEN_RATE
+        elif name == "longcat_semantic":
+            token_rate = LONGCAT_SEMANTIC_TOKEN_RATE
+        else:
+            token_rate = WAVTOKENIZER_TOKEN_RATE
+    default_codebook = LONGCAT_SEMANTIC_CODEBOOK_SIZE if name == "longcat_semantic" else 4096
+    codebook_size = int(mapping.get("codebook_size") or mapping.get("audio_codebook_size") or default_codebook)
     tokenizer_type = str(mapping.get("tokenizer_type") or name)
     decoder_type = str(mapping.get("decoder_type") or name)
     return {
@@ -357,7 +372,16 @@ def assert_compatible_audio_backend(
     right = _identity_from_mapping(current_args)
     # Train may unload CFM decoder; ignore decoder_type for resume compatibility.
     keys = ("audio_backend", "tokenizer_type", "token_rate", "codebook_size")
-    mismatches = [key for key in keys if left[key] != right[key]]
+    mismatches = []
+    for key in keys:
+        if key == "token_rate":
+            # Configs may spell LongCat's 60 ms hop as 16.6666667 while the
+            # implementation derives it as 1000/60.  Treat this serialization
+            # round-off as equivalent; backend type and codebook remain exact.
+            if not math.isclose(float(left[key]), float(right[key]), rel_tol=1e-7, abs_tol=1e-7):
+                mismatches.append(key)
+        elif left[key] != right[key]:
+            mismatches.append(key)
     if not mismatches:
         return
     details = ", ".join(f"{k}: ckpt={left[k]!r} current={right[k]!r}" for k in mismatches)
@@ -388,6 +412,32 @@ def build_s3_tokenizer_target(args: Any):
         sample_rate=sample_rate,
         codebook_size=codebook_size,
         token_rate=token_rate,
+    )
+
+
+def build_longcat_semantic_target(args: Any):
+    """Build the frozen LongCat semantic encoder used for Dream labels."""
+    from enhance_dream.longcat_semantic_target import (
+        DEFAULT_LONGCAT_ROOT,
+        LONGCAT_CODEBOOK_SIZE,
+        LONGCAT_SAMPLE_RATE,
+        LONGCAT_TOKEN_RATE,
+        LongCatSemanticTarget,
+    )
+
+    device = resolve_device(getattr(args, "device", None) or "auto")
+    codebook_size = int(getattr(args, "audio_codebook_size", LONGCAT_CODEBOOK_SIZE))
+    token_rate = float(getattr(args, "audio_token_rate", LONGCAT_TOKEN_RATE))
+    if codebook_size != LONGCAT_CODEBOOK_SIZE:
+        raise ValueError(
+            f"longcat_semantic requires audio_codebook_size={LONGCAT_CODEBOOK_SIZE}, got {codebook_size}"
+        )
+    root = getattr(args, "longcat_root", None) or DEFAULT_LONGCAT_ROOT
+    return LongCatSemanticTarget(
+        root=root,
+        encoder_config=getattr(args, "longcat_encoder_config", None),
+        encoder_ckpt=getattr(args, "longcat_encoder_ckpt", None),
+        device=device,
     )
 
 
@@ -452,5 +502,19 @@ def build_audio_backend(args: Any) -> AudioBackend:
         return build_wavtokenizer_backend(args)
     if name == "s3_sense":
         return build_s3_sense_backend(args)
+    if name == "longcat_semantic":
+        tokenizer = build_longcat_semantic_target(args)
+        return AudioBackend(
+            name="longcat_semantic",
+            tokenizer=tokenizer,
+            decoder=UnloadedWaveformDecoder(
+                backend_name="longcat_semantic",
+                sample_rate=int(getattr(args, "sense_output_sample_rate", 24000)),
+                device=tokenizer.device,
+            ),
+            codebook_size=LONGCAT_SEMANTIC_CODEBOOK_SIZE,
+            token_rate=LONGCAT_SEMANTIC_TOKEN_RATE,
+            legacy_codec=tokenizer,
+        )
     supported = ", ".join(SUPPORTED_AUDIO_BACKENDS)
     raise ValueError(f"Unknown audio_backend={name!r}. Supported: {supported}")

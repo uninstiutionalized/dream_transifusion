@@ -1,5 +1,9 @@
 # URGENT Transfusion 10k / 20k / 30k / 40k 评测
 
+> 2026-11-06：此 Qwen3-0.6B 实验按用户要求暂不继续，训练结果已清理。
+> 本文登记的两个历史推理结果根目录在本次清理前已不存在；下文仅保留历史计划与作业记录，
+> 不代表当前仍有任务运行或结果可用。清理说明见[近期实验汇总](RECENT_EXPERIMENTS_OVERVIEW_20261106.md)。
+
 本轮对 Transfusion 的四个 Stage 1 checkpoint 做端到端评测。输入固定为
 `/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy`，
 共 1023 条。模型从 noisy 音频通过自身语义支路自回归生成 S3，再生成 Mel、经 BigVGAN 合成音频。

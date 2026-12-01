@@ -16,6 +16,8 @@ from omegaconf import OmegaConf
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 DEFAULT_CONFIG = REPO_ROOT / "configs/sense_cfm_ascend/repro_9000.yaml"
 
 
@@ -218,6 +220,20 @@ def _build_trainer_class():
     class AscendCFMTrainer(Trainer_CFM):
         """SenSE trainer with an exact update limit and NPU-safe diagnostics."""
 
+        def save_checkpoint(self, update, last=False):
+            from urgent_validation.queue import due, enqueue
+            # Validation checkpoints must survive last.pt replacement/rotation.
+            keep = self.keep_last_n_checkpoints
+            self.keep_last_n_checkpoints = -1
+            try:
+                super().save_checkpoint(update, last=last)
+                if not last and self.is_main and due(update):
+                    config = OmegaConf.to_container(
+                        OmegaConf.load(Path(self.checkpoint_path) / 'config.yaml'), resolve=True)
+                    enqueue(Path(self.checkpoint_path) / f'model_{update}.pt', update, 'legacy_cfm', config)
+            finally:
+                self.keep_last_n_checkpoints = keep
+
         def train_exact(
             self,
             train_dataloader,
@@ -398,9 +414,10 @@ def _build_trainer_class():
                     ):
                         self.save_checkpoint(global_update, last=True)
                         last_saved_update = global_update
+                    from urgent_validation.queue import due as urgent_validation_due
                     if (
                         global_update > 0
-                        and global_update % self.save_per_updates == 0
+                        and (global_update % self.save_per_updates == 0 or urgent_validation_due(global_update))
                         and self.accelerator.sync_gradients
                     ):
                         self.save_checkpoint(global_update)

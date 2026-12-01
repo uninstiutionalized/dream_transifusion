@@ -1,0 +1,35 @@
+# Frozen OmniASR-CTC 50 Hz last hidden state -> original SenSE CFM.
+extends: qwen3_06b_prefix_10s_stage1.yaml
+training_stage: 1
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k/stage1
+model:
+  semantic_architecture: ctc_latent_cfm
+  semantic_fm_conditioning: ctc_latent
+  semantic_mode: frozen
+  semantic_fm_grad: false
+  acoustic_mode: full
+  ctc_hidden_size: 1024
+  cfm_dim: 1024
+  cfm_depth: 22
+  cfm_heads: 16
+  cfm_ff_mult: 2
+  cfm_text_dim: 512
+  cfm_conv_layers: 4
+  cfm_checkpoint_activations: true
+  latent_projector_hidden_size: 768
+conditioning:
+  pred_condition_prob: 0.0
+  cond_drop_prob: 0.2
+batch:
+  # Canonical 8-NPU exposure: 76800 Mel frames per rank/update.
+  frames_per_rank: 76800
+optim:
+  semantic_lr: 1.0e-4
+  acoustic_lr: 1.0e-4
+  semantic_warmup: 5000
+  acoustic_warmup: 5000
+  ntp_weight: 0.0
+  fm_weight: 1.0
+  max_updates: 20000
+runtime:
+  save_every: 5000

@@ -1,5 +1,16 @@
 # Dream Transfusion 30k/60k Ascend 8-NPU run
 
+> 2026-11-30归档说明：Dream Transfusion专属配置已按用户要求删除，本文保留历史实验参数和结果，旧启动命令不再作为当前入口。见[本次清理记录](inventory_20261130/CLEANUP.md)。
+
+> 2026-11-06 定性补充：本实验是**冻结语义支路、仅训练声学分支的可用初始化起点**。
+> 尽管使用 Dream 逐层 K/V，它没有 S3/DLM 优化，也没有 FM 到语义支路的反传，
+> 不能作为本项目所指的联合 Transfusion 结果。90k 权重用于后续
+> [S3 + flow 联合训练](TRANSFUSION_JOINT_FROM90K_20K40K_20261106.md)。
+
+> 2026-11-06 清理补充：下文独立测速/audit/trace 临时目录已按用户要求删除；
+> 正式 90k 训练目录及 checkpoint 保留。历史测量统计及必要 JSON 汇总见
+> [清理记录](SMOKE_CLEANUP_20261106.md)。
+
 ## Production selection
 
 The run uses the acoustic-only Dream DLM-latent path.  The frozen Dream/TIMUSE

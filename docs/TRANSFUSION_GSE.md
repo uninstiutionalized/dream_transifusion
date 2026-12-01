@@ -91,7 +91,7 @@ strength .5 and 8 Euler steps. Semantic K/V is reused throughout ODE sampling.
 Use [the prefix config](../configs/transfusion/qwen3_06b_prefix.yaml), or
 [the no-noisy-Mel ablation](../configs/transfusion/qwen3_06b_prefix_no_noisy.yaml).
 The latter changes only `use_noisy_mel` and the output directory. Resolved
-defaults are validated in `enhance_transfusion/config.py` and saved with each
+defaults are validated in `enhance_joint_cfm/config.py` and saved with each
 checkpoint. Both branches support `lora` or `full`; current stage configs select
 full fine-tuning of both branches. Historical LoRA configs remain readable for inference.
 Stage 1 peak learning rates are `5e-5` and `1e-4`, each with 2000 warmup
@@ -153,11 +153,11 @@ python scripts/train_transfusion_two_stage.py --num-processes 4
 # Continue whichever stage was interrupted, preserving the same world size:
 python scripts/train_transfusion_two_stage.py --num-processes 4 --resume
 # For the no-noisy-Mel ablation, add --no-noisy-mel to the controller.
-python -m enhance_transfusion.inference \
+python -m enhance_joint_cfm.inference \
   --checkpoint runs/transfusion_10s_frames_20261008/stage2/latest.json \
   --input /absolute/path/to/noisy_audio --output-dir runs/transfusion_inference \
   --device npu --steps 8 --cfg-strength 0.5
-python -m enhance_transfusion.inference \
+python -m enhance_joint_cfm.inference \
   --checkpoint runs/transfusion_10s_frames_20261008/stage2/latest.json \
   --export runs/transfusion_10s_frames_20261008/stage2/model_inference.pt
 ```
@@ -227,15 +227,16 @@ python scripts/prepare_transfusion_run.py --output runs/transfusion_frame_smoke 
 python scripts/train_transfusion_two_stage.py --num-processes 1 \
   --stage1-config runs/transfusion_frame_smoke/stage1.yaml \
   --stage2-config runs/transfusion_frame_smoke/stage2.yaml --smoke
-python -m enhance_transfusion.profile --config configs/transfusion/qwen3_06b_prefix.yaml \
+python -m enhance_joint_cfm.profile --config configs/transfusion/qwen3_06b_prefix.yaml \
   --output-dir runs/transfusion_profile --durations 2 5 10 --batch-sizes 1 2 \
   --modes gt drop --warmup 3 --iterations 10
 ```
 
-Legacy configs compute spectral DSP on CPU. The A800-aligned Ascend configs
-`qwen3_06b_prefix_10s_fast_stage{1,2}.yaml` select `data.spectral_device: npu`
-for numerically checked FP32 resampling, STFT and Mel extraction. Whisper/S3 transformer computation, both Qwen
-branches, trainable projections, and BigVGAN must execute on allocated NPUs.
+The canonical Transfusion configs use `data.spectral_device: npu` for the
+numerically checked FP32 resampling, STFT and Mel extraction. CPU spectral DSP
+is available only for an explicit parity/debug override. Whisper/S3 transformer
+computation, both semantic/acoustic branches, trainable projections, and
+BigVGAN must execute on allocated NPUs.
 The profiler audits module and actual input devices, reports stage timings,
 generated tokens and memory, and optionally exports an operator trace. Its
 synchronization measures individual phases; normal training records whole-update
@@ -282,5 +283,5 @@ The A800-aligned implementation and measured speed are recorded in
 Select its two configs explicitly through the existing controller's
 `--stage1-config` and `--stage2-config` arguments. Original configs and outputs
 remain available for reproduction. A bounded fresh diagnostic can use
-`python -m enhance_transfusion.train --config CONFIG --benchmark --stop-after-updates 6`
+`python -m enhance_joint_cfm.train --config CONFIG --benchmark --stop-after-updates 6`
 under the distributed launcher; it runs the real data/training path without saving short-run weights.

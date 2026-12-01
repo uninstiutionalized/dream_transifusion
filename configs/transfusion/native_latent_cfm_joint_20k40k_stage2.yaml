@@ -1,0 +1,5 @@
+extends: native_latent_cfm_cfm_only_20k40k_stage2.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_joint_20k40k/stage2
+optim:
+  ntp_weight: 1.0
+  fm_weight: 1.0

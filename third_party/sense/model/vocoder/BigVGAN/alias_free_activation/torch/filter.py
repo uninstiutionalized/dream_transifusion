@@ -62,6 +62,38 @@ def kaiser_sinc_filter1d(
     return filter
 
 
+def replicate_pad_1d(x: torch.Tensor, left: int, right: int) -> torch.Tensor:
+    """Replicate-pad the last dimension with the Ascend-safe NPU path.
+
+    CANN 8.2 / torch_npu 2.6 has a shape-sensitive 3-D NPU implementation of
+    ``F.pad(..., mode="replicate")`` that can overwrite interior values.  The
+    index construction is mathematically identical, differentiable, and keeps
+    the tensor on its current device.  CPU tensors retain PyTorch's reference
+    implementation so existing CPU behavior remains unchanged.
+    """
+    left = int(left)
+    right = int(right)
+    if left < 0 or right < 0:
+        raise ValueError(f"Padding must be nonnegative, got {(left, right)}")
+    if x.ndim < 1:
+        raise ValueError(f"Expected at least one dimension, got {tuple(x.shape)}")
+    if x.device.type != "npu":
+        return F.pad(x, (left, right), mode="replicate")
+    n = int(x.shape[-1])
+    if n <= 0:
+        raise ValueError("Replicate padding requires a non-empty time dimension")
+    if left == 0 and right == 0:
+        return x
+    indices = torch.cat(
+        [
+            torch.zeros(left, dtype=torch.long, device=x.device),
+            torch.arange(n, dtype=torch.long, device=x.device),
+            torch.full((right,), n - 1, dtype=torch.long, device=x.device),
+        ]
+    )
+    return x.index_select(-1, indices)
+
+
 class LowPassFilter1d(nn.Module):
     def __init__(
         self,
@@ -95,7 +127,11 @@ class LowPassFilter1d(nn.Module):
         _, C, _ = x.shape
 
         if self.padding:
-            x = F.pad(x, (self.pad_left, self.pad_right), mode=self.padding_mode)
+            if self.padding_mode == "replicate":
+                # Ascend: never call NPU F.pad(replicate); use the safe helper.
+                x = replicate_pad_1d(x, self.pad_left, self.pad_right)
+            else:
+                x = F.pad(x, (self.pad_left, self.pad_right), mode=self.padding_mode)
         out = F.conv1d(x, self.filter.expand(C, -1, -1), stride=self.stride, groups=C)
 
         return out

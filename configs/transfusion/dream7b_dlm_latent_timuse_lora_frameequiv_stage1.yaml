@@ -1,7 +1,0 @@
-# DLM-supervised latent-conditioned Flow timing run.
-extends: dream7b_dlm_latent_timuse_lora_stage1.yaml
-output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_dlm_latent_frameequiv_19200_20261020/stage1
-optim:
-  max_updates: 40000
-batch:
-  frames_per_rank: 19200

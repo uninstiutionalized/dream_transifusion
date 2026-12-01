@@ -1,0 +1,55 @@
+{
+  "run_name": "inference_urgent26_native150k_s3_cfm60k_20261124",
+  "workdir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr",
+  "home": "/aistor/sjtu/hpc_stor01/home/chenguanyu",
+  "input": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+  "output": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_native150k_s3_cfm60k_20261124",
+  "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_native162m_stage2",
+  "native_checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_native162m_stage2/checkpoint_step_00150000.pt",
+  "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111/model_60000.pt",
+  "cfm_training_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111/resolved_config.yaml",
+  "cfm_arch_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/third_party/sense/configs/SenSE_CFM_Base.yaml",
+  "step": 60000,
+  "semantic_steps": 2,
+  "steps": 8,
+  "cfg_strength": 0.5,
+  "cfg_strength_cli_override": true,
+  "cfg_null_mode": "token_and_noisy",
+  "chunk_seconds": 10,
+  "overlap_seconds": 1,
+  "num_shards": 2,
+  "partition": "pdgpu-sjtu-ai",
+  "batch_per_rank": 1,
+  "expected": 1023,
+  "learning_rate": null,
+  "warmup_steps": null,
+  "cond_drop_prob_inference": 0,
+  "cfm_training": {
+    "learning_rates": [
+      7.5e-05,
+      1.5e-05
+    ],
+    "warmup_steps": [
+      5000,
+      0
+    ],
+    "cond_drop_prob": 0.2
+  },
+  "native_training": {
+    "stage1_lr": 0.0002,
+    "stage2_lr": 5e-05,
+    "stage2_warmup": 0,
+    "condition_dropout": 0.05
+  },
+  "inference_image": "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cfm-cann8.2-torch2.6",
+  "quality_image": "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:eval-ascend-cann8.2-v2",
+  "asr_image": "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-espnet-cann8.2",
+  "job_prefix": "urgent-native150k-s3cfm60k",
+  "inference_job": "local-docker-native150k-s3cfm60k-2npu-20261124",
+  "inference_runtime": "local_docker",
+  "canceled_inference_jobs": [
+    "job-179549500251738469564-chenguanyu"
+  ],
+  "wandb_mode": "offline",
+  "record": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/URGENT_NATIVE150K_S3_CFM60K_20261124.md"
+}

@@ -1,0 +1,7 @@
+# Same original SenSE CFM layout, with both continuous-latent semantic CE and
+# flow matching losses enabled.
+extends: native_latent_cfm_cfm_only_20k40k_stage1.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_joint_20k40k/stage1
+optim:
+  ntp_weight: 1.0
+  fm_weight: 1.0

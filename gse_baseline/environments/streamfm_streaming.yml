@@ -1,0 +1,28 @@
+name: streamfm_streaming
+channels:
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch==2.6.0
+      - torch-npu==2.6.0
+      - torchaudio==2.6.0
+      - numpy==1.26.4
+      - scipy==1.15.2
+      - einops==0.8.1
+      - soundfile
+      - soxr
+      - pyyaml
+      - safetensors
+      - librosa
+      - huggingface-hub
+      - tensorboard
+      - omegaconf==2.3.0
+      - attrs
+      - psutil
+      - cloudpickle
+      - tornado
+      - absl-py
+      - ml-dtypes==0.5.4
+      - decorator

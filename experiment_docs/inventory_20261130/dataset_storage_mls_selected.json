@@ -1,0 +1,80 @@
+{
+  "timestamp": "2026-11-30T07:44:35.336860+00:00",
+  "method": "stat each unique path in historical strict OVRL>3.4 MLS manifests",
+  "sources": [
+    {
+      "name": "mls_dutch",
+      "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS/mls_dutch/train",
+      "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/mixedrate_training_data_20261008/mls_dutch.json",
+      "manifest_files": 29585,
+      "files_found": 29585,
+      "bytes": 7227601525,
+      "allocated_bytes": 7288123392,
+      "errors": []
+    },
+    {
+      "name": "mls_italian",
+      "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS/mls_italian/train",
+      "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/mixedrate_training_data_20261008/mls_italian.json",
+      "manifest_files": 20618,
+      "files_found": 20618,
+      "bytes": 5271163862,
+      "allocated_bytes": 5312921600,
+      "errors": []
+    },
+    {
+      "name": "mls_portuguese",
+      "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS/mls_portuguese/train",
+      "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/mixedrate_training_data_20261008/mls_portuguese.json",
+      "manifest_files": 5397,
+      "files_found": 5397,
+      "bytes": 1374621302,
+      "allocated_bytes": 1385664512,
+      "errors": []
+    },
+    {
+      "name": "mls_polish",
+      "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS/mls_polish/train",
+      "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/mixedrate_training_data_20261008/mls_polish.json",
+      "manifest_files": 10121,
+      "files_found": 10121,
+      "bytes": 2674993909,
+      "allocated_bytes": 2695716864,
+      "errors": []
+    },
+    {
+      "name": "mls_french",
+      "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS/mls_french/train",
+      "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/mixedrate_training_data_20261008/mls_french.json",
+      "manifest_files": 83570,
+      "files_found": 83570,
+      "bytes": 21009859426,
+      "allocated_bytes": 21180788736,
+      "errors": []
+    },
+    {
+      "name": "mls_spanish",
+      "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS/mls_spanish/train",
+      "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/mixedrate_training_data_20261008/mls_spanish.json",
+      "manifest_files": 89766,
+      "files_found": 89766,
+      "bytes": 21723703624,
+      "allocated_bytes": 21907537920,
+      "errors": []
+    },
+    {
+      "name": "mls_german",
+      "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS/mls_german/train",
+      "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/mixedrate_training_data_20261008/mls_german.json",
+      "manifest_files": 150555,
+      "files_found": 150555,
+      "bytes": 40050175894,
+      "allocated_bytes": 40358297600,
+      "errors": []
+    }
+  ],
+  "files": 389612,
+  "bytes": 99332119542,
+  "allocated_bytes": 100129050624,
+  "errors": 0
+}

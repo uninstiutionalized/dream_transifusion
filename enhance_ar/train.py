@@ -353,6 +353,7 @@ def main() -> None:
     )
     model.train()
     step = start_step
+    last_saved_step = None
     running_loss = 0.0
     running_metric_sums: dict[str, float] = {}
     running_metric_counts: dict[str, int] = {}
@@ -433,13 +434,15 @@ def main() -> None:
                                 f"acc={valid_metrics['valid/token_acc']:.4f}"
                             )
                             accelerator.log(valid_metrics, step=step)
-                    if args.save_every > 0 and step % args.save_every == 0:
+                    from urgent_validation.queue import due as urgent_validation_due
+                    if (args.save_every > 0 and step % args.save_every == 0) or urgent_validation_due(step):
                         accelerator.wait_for_everyone()
                         if accelerator.is_main_process:
                             ckpt_path = dream_train.save_checkpoint(
                                 output_dir, step, model, optimizer, args, accelerator
                             )
                             accelerator.print(f"saved checkpoint: {ckpt_path}")
+                            last_saved_step = step
                         accelerator.wait_for_everyone()
                     if step >= args.max_steps:
                         break
@@ -448,7 +451,9 @@ def main() -> None:
 
     accelerator.wait_for_everyone()
     if accelerator.is_main_process:
-        ckpt_path = dream_train.save_checkpoint(output_dir, step, model, optimizer, args, accelerator)
+        ckpt_path = output_dir / f"checkpoint_step_{step:08d}.pt"
+        if last_saved_step != step:
+            ckpt_path = dream_train.save_checkpoint(output_dir, step, model, optimizer, args, accelerator)
         accelerator.print(f"training done | final checkpoint: {ckpt_path}")
     accelerator.wait_for_everyone()
     accelerator.end_training()

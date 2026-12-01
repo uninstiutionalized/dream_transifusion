@@ -1,0 +1,75 @@
+{
+  "method": "Simple random sample without replacement within each of six languages; normal-approximation stratified 95% confidence interval",
+  "seed": 20261130,
+  "audio_root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/sense_emilia_selected_20261005/audio",
+  "scope": "MP3 file payload/allocation only; excludes directory entries, metadata, and prepared manifests",
+  "population_files": 8553231,
+  "sample_files": 24576,
+  "elapsed_seconds": 18.791895634494722,
+  "languages": {
+    "DE": {
+      "population_files": 108959,
+      "sample_files": 4096,
+      "logical_bytes_estimate": 6220627002.615234,
+      "logical_bytes_variance": 2836083327846392.0,
+      "allocated_bytes_estimate": 6441656080,
+      "allocated_bytes_variance": 2839013041117203.5
+    },
+    "EN": {
+      "population_files": 3603911,
+      "sample_files": 4096,
+      "logical_bytes_estimate": 250492955802.12598,
+      "logical_bytes_variance": 4.778206229481728e+18,
+      "allocated_bytes_estimate": 257748110809,
+      "allocated_bytes_variance": 4.779296469586521e+18
+    },
+    "FR": {
+      "population_files": 83066,
+      "sample_files": 4096,
+      "logical_bytes_estimate": 9114345789.632812,
+      "logical_bytes_variance": 9025258171440442.0,
+      "allocated_bytes_estimate": 9283373094,
+      "allocated_bytes_variance": 9028306288703118.0
+    },
+    "JA": {
+      "population_files": 151573,
+      "sample_files": 4096,
+      "logical_bytes_estimate": 16011937551.55664,
+      "logical_bytes_variance": 2.9048846986741856e+16,
+      "allocated_bytes_estimate": 16320319629,
+      "allocated_bytes_variance": 2.905494379752064e+16
+    },
+    "KO": {
+      "population_files": 15918,
+      "sample_files": 4096,
+      "logical_bytes_estimate": 841054220.6308594,
+      "logical_bytes_variance": 76225516781323.3,
+      "allocated_bytes_estimate": 873977790,
+      "allocated_bytes_variance": 76125399727274.73
+    },
+    "ZH": {
+      "population_files": 4589804,
+      "sample_files": 4096,
+      "logical_bytes_estimate": 293699982455.99023,
+      "logical_bytes_variance": 7.830323716398504e+18,
+      "allocated_bytes_estimate": 302885755764,
+      "allocated_bytes_variance": 7.84405512999275e+18
+    }
+  },
+  "totals": {
+    "logical_bytes": {
+      "estimate": 576380902822.5518,
+      "approx_95pct_interval": [
+        569409935741.2834,
+        583351869903.8201
+      ]
+    },
+    "allocated_bytes": {
+      "estimate": 593553193166,
+      "approx_95pct_interval": [
+        586578139982.3813,
+        600528246349.6187
+      ]
+    }
+  }
+}

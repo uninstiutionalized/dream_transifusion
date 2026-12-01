@@ -23,7 +23,7 @@ s3tokenizer_download_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s
 
 # SenSE weights only. CFM/DiT/BigVGAN source is vendored at third_party/sense.
 # Architecture yaml defaults to third_party/sense/configs/SenSE_CFM_Base.yaml.
-sense_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE
+sense_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE
 sense_fm_ckpt: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/SenSE/SenSE_Base/SenSE_CFM.safetensors
 sense_vocoder_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/bigvgan_v2_24khz_100band_256x
 sense_nfe_step: 8

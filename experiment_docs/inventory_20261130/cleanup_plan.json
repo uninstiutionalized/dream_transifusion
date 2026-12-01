@@ -1,0 +1,2855 @@
+{
+  "created_at": "2026-11-30T06:47:55.004911+00:00",
+  "authorization": "User approved temporary smoke/debug/benchmark/profiler cleanup and asked Implement the plan.",
+  "protected_roots": [
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_joint_20k40k",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k_canonical_20261125",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu_dsp_20261129",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu_dsp_verified_20261129",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/urgent1023_local0123_20261129"
+  ],
+  "local_processes": [
+    {
+      "pid": 358992,
+      "command": "/usr/bin/python -u -m http.server 16007 --bind 0.0.0.0 --directory /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/training_comparison_20k40k_20261124 "
+    },
+    {
+      "pid": 1347342,
+      "command": "/aistor/sjtu/hpc_stor01/home/chenguanyu/anaconda3/envs/semamba_streaming/bin/python -u -m gse_baseline.streaming.run_full_local --manifest /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/manifests/urgent1023.json --output /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/urgent1023_local0123_20261129 --container-id 6fe9680821f1 --image hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cfm-cann8.2-torch2.6 "
+    },
+    {
+      "pid": 1347498,
+      "command": "/aistor/sjtu/hpc_stor01/home/chenguanyu/anaconda3/envs/streamfm_streaming/bin/python -m gse_baseline.streaming.run --model streamfm --device npu:0 --manifest /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/manifests/urgent1023.json --output /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/urgent1023_local0123_20261129/streamfm --chunk-ms 100 --cpu-threads 4 "
+    },
+    {
+      "pid": 1347582,
+      "command": "/aistor/sjtu/hpc_stor01/home/chenguanyu/anaconda3/envs/semamba_streaming/bin/python -m gse_baseline.streaming.run --model rt_semamba_kd8 --device npu:3 --manifest /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/manifests/urgent1023.json --output /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/urgent1023_local0123_20261129/rt_semamba_kd8 --chunk-ms 100 --cpu-threads 4 "
+    },
+    {
+      "pid": 1354340,
+      "command": "/aistor/sjtu/hpc_stor01/home/chenguanyu/anaconda3/envs/semamba_streaming/bin/python -m gse_baseline.streaming.run --model rt_semamba_kd8 --device npu:3 --manifest /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/manifests/urgent1023.json --output /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/urgent1023_local0123_20261129/rt_semamba_kd8 --chunk-ms 100 --cpu-threads 4 "
+    },
+    {
+      "pid": 1354496,
+      "command": "/aistor/sjtu/hpc_stor01/home/chenguanyu/anaconda3/envs/streamfm_streaming/bin/python -m gse_baseline.streaming.run --model streamfm --device npu:0 --manifest /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/manifests/urgent1023.json --output /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/urgent1023_local0123_20261129/streamfm --chunk-ms 100 --cpu-threads 4 "
+    },
+    {
+      "pid": 2765419,
+      "command": "/usr/bin/python -m http.server 8769 --bind 127.0.0.1 --directory /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/clean_gt_nisqa_examples_20261130 "
+    },
+    {
+      "pid": 3698621,
+      "command": "/usr/local/python3.10.15/bin/python3.10 -m tensorboard.main --logdir /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/tensorboard_recent_20261129/tensorboard_compact_100_v2 --host 127.0.0.1 --port 6006 --samples_per_plugin scalars=2000 --load_fast=false --reload_interval 30 "
+    },
+    {
+      "pid": 3698775,
+      "command": "/usr/local/python3.10.15/bin/python3.10 -m tensorboard.main --logdir /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/tensorboard_recent_20261129/tensorboard_compact_100_v2 --host 127.0.0.1 --port 6007 --samples_per_plugin scalars=100000 --load_fast=false --reload_interval 30 "
+    }
+  ],
+  "records": [
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_latent_cfm_2npu",
+      "relative": "runs/_debug_ctc_latent_cfm_2npu",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CTC_LATENT_CFM_20261124.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_ctc_latent_cfm_2npu.yaml",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 17,
+        "bytes": 3994751738,
+        "allocated_bytes": 3994796032,
+        "symlinks": 4,
+        "last_mtime_ns": 1795453728704553000,
+        "errors": []
+      },
+      "checkpoint_updates": [
+        1
+      ],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_validation_8npu_20261124",
+      "relative": "runs/_debug_ctc_validation_8npu_20261124",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_ctc_validation_8npu.yaml",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 35,
+        "bytes": 3994870499,
+        "allocated_bytes": 3994972160,
+        "symlinks": 4,
+        "last_mtime_ns": 1795508256271069000,
+        "errors": []
+      },
+      "checkpoint_updates": [
+        1
+      ],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4",
+      "relative": "runs/_debug_native_latent_cfm_only_local4",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_native_latent_cfm_only_local4.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_small/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_small/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2/wandb_run.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 13,
+        "bytes": 81657,
+        "allocated_bytes": 114688,
+        "symlinks": 4,
+        "last_mtime_ns": 1795449201392266000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_small",
+      "relative": "runs/_debug_native_latent_cfm_only_local4_small",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_native_latent_cfm_only_local4.yaml",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 15,
+        "bytes": 45001,
+        "allocated_bytes": 86016,
+        "symlinks": 4,
+        "last_mtime_ns": 1795449946775988000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2",
+      "relative": "runs/_debug_native_latent_cfm_only_local4_v2",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 21,
+        "bytes": 151914,
+        "allocated_bytes": 212992,
+        "symlinks": 4,
+        "last_mtime_ns": 1795449461755460000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_joint_local4_small",
+      "relative": "runs/_debug_native_latent_joint_local4_small",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_native_latent_joint_local4.yaml",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 21,
+        "bytes": 82487,
+        "allocated_bytes": 135168,
+        "symlinks": 5,
+        "last_mtime_ns": 1795451393769867000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_input_20261119",
+      "relative": "runs/_smoke_random_longcat_input_20261119",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119/inference_meta.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 0,
+        "bytes": 0,
+        "allocated_bytes": 0,
+        "symlinks": 1,
+        "last_mtime_ns": 0,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119",
+      "relative": "runs/_smoke_random_longcat_output_20261119",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 20,
+        "bytes": 856887,
+        "allocated_bytes": 909312,
+        "symlinks": 0,
+        "last_mtime_ns": 1795068248277320000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2",
+      "relative": "runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_LONGCAT_RATE_MATCHED_20261119.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 225,
+        "bytes": 5448734329,
+        "allocated_bytes": 5449248768,
+        "symlinks": 5,
+        "last_mtime_ns": 1795073911508613000,
+        "errors": []
+      },
+      "checkpoint_updates": [
+        2
+      ],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail",
+      "relative": "runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 197,
+        "bytes": 5224871,
+        "allocated_bytes": 5652480,
+        "symlinks": 0,
+        "last_mtime_ns": 1795073605913876000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_dlm_latent_frameequiv_19200_20261020",
+      "relative": "runs/debug_dlm_latent_frameequiv_19200_20261020",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SMOKE_CLEANUP_20261106.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SMOKE_CLEANUP_20261106.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/dream7b_dlm_latent_timuse_lora_frameequiv_stage1.yaml",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 2,
+        "bytes": 12579,
+        "allocated_bytes": 16384,
+        "symlinks": 0,
+        "last_mtime_ns": 1792530093399898000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117",
+      "relative": "runs/local_bucket_dynamic_1npu_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long/wandb_run.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 72723,
+        "allocated_bytes": 102400,
+        "symlinks": 4,
+        "last_mtime_ns": 1794929821973848000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long",
+      "relative": "runs/local_bucket_dynamic_1npu_20261117_long",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 137205,
+        "allocated_bytes": 163840,
+        "symlinks": 4,
+        "last_mtime_ns": 1794930321321018000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261118_fair",
+      "relative": "runs/local_bucket_dynamic_1npu_20261118_fair",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 111096,
+        "allocated_bytes": 139264,
+        "symlinks": 4,
+        "last_mtime_ns": 1794985935803778000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117",
+      "relative": "runs/local_bucket_dynamic_4npu_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117_b/config.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 2,
+        "bytes": 4186,
+        "allocated_bytes": 8192,
+        "symlinks": 0,
+        "last_mtime_ns": 1794929018485658000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117_b",
+      "relative": "runs/local_bucket_dynamic_4npu_20261117_b",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 2,
+        "bytes": 4188,
+        "allocated_bytes": 8192,
+        "symlinks": 0,
+        "last_mtime_ns": 1794929171472291000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117",
+      "relative": "runs/local_bucket_fixed_1npu_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_correct/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_correct/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_fullshape/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_fullshape/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_long/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_long/wandb_run.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 89092,
+        "allocated_bytes": 118784,
+        "symlinks": 4,
+        "last_mtime_ns": 1794930032035909000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse",
+      "relative": "runs/local_bucket_fixed_1npu_20261117_coarse",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3/wandb_run.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 9,
+        "bytes": 34991,
+        "allocated_bytes": 61440,
+        "symlinks": 4,
+        "last_mtime_ns": 1794984754750586000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2",
+      "relative": "runs/local_bucket_fixed_1npu_20261117_coarse2",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 80897,
+        "allocated_bytes": 110592,
+        "symlinks": 4,
+        "last_mtime_ns": 1794984980726955000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3",
+      "relative": "runs/local_bucket_fixed_1npu_20261117_coarse3",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 103364,
+        "allocated_bytes": 131072,
+        "symlinks": 4,
+        "last_mtime_ns": 1794985724037905000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_correct",
+      "relative": "runs/local_bucket_fixed_1npu_20261117_correct",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 127831,
+        "allocated_bytes": 159744,
+        "symlinks": 4,
+        "last_mtime_ns": 1794930780561794000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_fullshape",
+      "relative": "runs/local_bucket_fixed_1npu_20261117_fullshape",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 85201,
+        "allocated_bytes": 122880,
+        "symlinks": 4,
+        "last_mtime_ns": 1794931323739440000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_long",
+      "relative": "runs/local_bucket_fixed_1npu_20261117_long",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 12,
+        "bytes": 155111,
+        "allocated_bytes": 184320,
+        "symlinks": 4,
+        "last_mtime_ns": 1794930541460892000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke",
+      "relative": "runs/native162m_exact_smoke",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke2/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage1/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage1/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage2/wandb_run.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 17,
+        "bytes": 120215,
+        "allocated_bytes": 151552,
+        "symlinks": 4,
+        "last_mtime_ns": 1794834762065541000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke2",
+      "relative": "runs/native162m_exact_smoke2",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 17,
+        "bytes": 120213,
+        "allocated_bytes": 151552,
+        "symlinks": 4,
+        "last_mtime_ns": 1794835012275272000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4",
+      "relative": "runs/native162m_exact_smoke4",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 70,
+        "bytes": 7969738212,
+        "allocated_bytes": 7969906688,
+        "symlinks": 8,
+        "last_mtime_ns": 1794835675362126000,
+        "errors": []
+      },
+      "checkpoint_updates": [
+        1,
+        2
+      ],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke",
+      "relative": "runs/native162m_joint_smoke",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke2/wandb_run.json",
+          "kind": "temporary_reference"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 17,
+        "bytes": 126434,
+        "allocated_bytes": 155648,
+        "symlinks": 4,
+        "last_mtime_ns": 1794833858668539000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke2",
+      "relative": "runs/native162m_joint_smoke2",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 33,
+        "bytes": 243616,
+        "allocated_bytes": 319488,
+        "symlinks": 4,
+        "last_mtime_ns": 1794834179336042000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_20261116",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_20261116",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/NATIVE_AUDIO_DLM_CFM_PIPELINE_PROBE_20261116.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 969,
+        "bytes": 2216989415,
+        "allocated_bytes": 2219868160,
+        "symlinks": 0,
+        "last_mtime_ns": 1794848396127471000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_bucket_20261117",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_bucket_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 944,
+        "bytes": 2032689158,
+        "allocated_bytes": 2035531776,
+        "symlinks": 0,
+        "last_mtime_ns": 1794859072092545000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_fastmask_20261117",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_fastmask_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 848,
+        "bytes": 681509044,
+        "allocated_bytes": 683991040,
+        "symlinks": 0,
+        "last_mtime_ns": 1794860877462077000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_indexselect_20261117",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_indexselect_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 947,
+        "bytes": 2043751495,
+        "allocated_bytes": 2046578688,
+        "symlinks": 0,
+        "last_mtime_ns": 1794854432431926000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_novarlen_20261116",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_novarlen_20261116",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 942,
+        "bytes": 2105106451,
+        "allocated_bytes": 2107916288,
+        "symlinks": 0,
+        "last_mtime_ns": 1794853001482789000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_rope_20261117",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_rope_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 948,
+        "bytes": 2049368133,
+        "allocated_bytes": 2052210688,
+        "symlinks": 0,
+        "last_mtime_ns": 1794853977152513000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_swiglu_20261116",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_swiglu_20261116",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 940,
+        "bytes": 2124409302,
+        "allocated_bytes": 2127216640,
+        "symlinks": 0,
+        "last_mtime_ns": 1794851588897747000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_trueoverlap_20261117",
+      "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_trueoverlap_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 940,
+        "bytes": 2110340521,
+        "allocated_bytes": 2113130496,
+        "symlinks": 0,
+        "last_mtime_ns": 1794857285744374000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_cpu_frontend_bench6_20261117",
+      "relative": "runs/native_formal_cpu_frontend_bench6_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 27,
+        "bytes": 198385,
+        "allocated_bytes": 262144,
+        "symlinks": 4,
+        "last_mtime_ns": 1794877846159665000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_fastmask6_20261117",
+      "relative": "runs/native_formal_fastmask6_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/NATIVE_AUDIO_DLM_CFM_MASK_FULLSTEP_20261117.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 27,
+        "bytes": 209945,
+        "allocated_bytes": 266240,
+        "symlinks": 4,
+        "last_mtime_ns": 1794892334721727000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_oldmask6_20261117",
+      "relative": "runs/native_formal_oldmask6_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/NATIVE_AUDIO_DLM_CFM_MASK_FULLSTEP_20261117.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 27,
+        "bytes": 209508,
+        "allocated_bytes": 266240,
+        "symlinks": 4,
+        "last_mtime_ns": 1794892573993116000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_audit_nosync_trace6_20261117",
+      "relative": "runs/native_pipe_audit_nosync_trace6_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 624,
+        "bytes": 443350759,
+        "allocated_bytes": 445218816,
+        "symlinks": 0,
+        "last_mtime_ns": 1794875599065028000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_audit_qkv_trace6_20261117",
+      "relative": "runs/native_pipe_audit_qkv_trace6_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/NATIVE_AUDIO_DLM_CFM_PIPELINE_OPTIMIZATION_20261117.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 624,
+        "bytes": 449894724,
+        "allocated_bytes": 451751936,
+        "symlinks": 0,
+        "last_mtime_ns": 1794874881332241000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_mask_candidate_trace6_20261117",
+      "relative": "runs/native_pipe_mask_candidate_trace6_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 628,
+        "bytes": 453892990,
+        "allocated_bytes": 455741440,
+        "symlinks": 0,
+        "last_mtime_ns": 1794878622290310000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_nofind_trace6_20261117",
+      "relative": "runs/native_pipe_nofind_trace6_20261117",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 648,
+        "bytes": 443962068,
+        "allocated_bytes": 445870080,
+        "symlinks": 0,
+        "last_mtime_ns": 1794882965461848000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_batch_b4_10_20261126",
+      "relative": "gse_baseline/runs/reuse_batch_b4_10_20261126",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/maintenance/cleanup_inventory_temps.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_BASELINE_SOURCES_20261126.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 0,
+        "bytes": 0,
+        "allocated_bytes": 0,
+        "symlinks": 0,
+        "last_mtime_ns": 0,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_batch_b4_10_20261126e",
+      "relative": "gse_baseline/runs/reuse_batch_b4_10_20261126e",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/maintenance/cleanup_inventory_temps.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_BASELINE_SOURCES_20261126.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 10,
+        "bytes": 1480122,
+        "allocated_bytes": 1495040,
+        "symlinks": 0,
+        "last_mtime_ns": 1795651215402403000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench",
+      "relative": "gse_baseline/runs/reuse_bench",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 0,
+        "bytes": 0,
+        "allocated_bytes": 0,
+        "symlinks": 0,
+        "last_mtime_ns": 0,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench10_8k_20261126",
+      "relative": "gse_baseline/runs/reuse_bench10_8k_20261126",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 10,
+        "bytes": 4328326,
+        "allocated_bytes": 4345856,
+        "symlinks": 0,
+        "last_mtime_ns": 1795650929573913000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench10_8k_20261126d",
+      "relative": "gse_baseline/runs/reuse_bench10_8k_20261126d",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 10,
+        "bytes": 4328326,
+        "allocated_bytes": 4345856,
+        "symlinks": 0,
+        "last_mtime_ns": 1795651149485491000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench8k",
+      "relative": "gse_baseline/runs/reuse_bench8k",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 2,
+        "bytes": 17796,
+        "allocated_bytes": 24576,
+        "symlinks": 0,
+        "last_mtime_ns": 1795632520173183000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_smoke_8k_20261126b",
+      "relative": "gse_baseline/runs/reuse_smoke_8k_20261126b",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 1,
+        "bytes": 292322,
+        "allocated_bytes": 294912,
+        "symlinks": 0,
+        "last_mtime_ns": 1795650441190177000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_smoke_8k_20261126c",
+      "relative": "gse_baseline/runs/reuse_smoke_8k_20261126c",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 2,
+        "bytes": 954086,
+        "allocated_bytes": 958464,
+        "symlinks": 0,
+        "last_mtime_ns": 1795650504634680000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/smoke",
+      "relative": "gse_baseline/runs/smoke",
+      "action": "retain",
+      "reason": "保留最初 CPU/NPU parity 波形和实时 RE-USE 正确性证据；文档 GSE_BASELINE_SOURCES_20261126.md 引用",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/AGENTS.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/enhance_transfusion/train.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/enhance_cfm/train.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docker/README.ascend.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tests/test_s3tokenizer_target.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tests/test_npu_frontend_parity_smoke.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tests/test_sense_flow_decoder.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tests/test_ascend_spectral_frontends.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/README.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/TRANSFUSION_GSE.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/BUGS.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/MODEL_AND_DATA_CATALOG_20261130.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/LOCAL_PATHS.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/ascend_npu_frontends.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/backup/train_V2_stage1.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/verify_transfusion_acceptance.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/check_clean_s3_token_parity.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/infer_clean_s3_cfm.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/prepare_transfusion_run.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/relocate_paths.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/maintenance/cleanup_inventory_temps.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/maintenance/project_inventory.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_BASELINE_SOURCES_20261126.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SENSE_PAPER_FULL_NOISE_20261017.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_DATA_EMILIA_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_SPEED_BENCH_DREAM2_CFM8_20261022.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_CURRICULUM_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_SORTED_BATCHING_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_CLEAN_DURATION_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/NATIVE_LATENT_CFM_REIMPLEMENTATION_20261123.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SMDM_170M_ASCEND_ADAPTATION_20261114.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/LONGCAT_DREAM_LORA_STAGE1_8NPU_DATAEQUIV_20261110.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/UTMOS_RECHECK_LEGACY_S2_20261022.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/LONGCAT_RANDOM_TOKEN_URGENT_EVAL_20261119.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/LONGCAT_INVALID_CFM_CLEANUP_20261111.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/clean_quality_ge24k_20261016.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/URGENT_CFM_SUMMARY_20261015.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_FAST_8NPU_20261009.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_JOINT_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_PREFIX_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_METIS_BSRNN_GAP_URGENT_20261126.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CTC_LATENT_CFM_CANONICAL_20261125.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_EMILIA_UNIFORM_20261009.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_10S_DIRECT_BATCH_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_FRAME_TRAINING_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/FINAL_CFM_TRAINING.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_BASELINE_SEMAMBA_LIFT_20261125.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_EMILIA_S3_22X1024_10S_20K40K_20261111.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/RECENT_EXPERIMENTS_OVERVIEW_20261106.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_JOINT_FROM90K_20K40K_20261106.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SENSE_PAPER_ERT_QUALITY_87500_20261029.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_EMILIA_MLS_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_TWO_STAGE_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/ASCEND_CFM_EXPERIMENTS.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/EXPERIMENT_REGISTRY.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/DEVICE_PLACEMENT_AUDIT_20261117.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SMOKE_CLEANUP_20261106.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/URGENT_CLEAN_S3_CFM_20261014.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/URGENT_70K_TRANSFUSION_30K_20261014.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_LONGCAT_RATE_MATCHED_20261119.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SMOKE_CLEANUP_20261106.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_EMILIA_LONGCAT_SEMANTIC_20K40K_20261104.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/URGENT_SENSE_PAPER_FULL_NOISE_87500_20261023.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/START_TRANSFUSION_DLM_TIMUSE_20261018.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/verify_transfusion_joint_gradients.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/score_dnsmos_multigpu.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/qwen_asr_smoke.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/score_clean_quality_shard.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/train_transfusion_two_stage.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/smoke.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/smoke_prefix.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/smoke_4npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/ar/train_native_audio_ar_smoke.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_mls_two_stage_8npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_s3_merged_noise_22x1024_10s_20k40k_8npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_longcat_official_22x1024_10s_20k40k_8npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_escus_traffic_dns_two_stage_28x1024_8npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/hotstart_smoke.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_longcat_semantic_20k40k_8npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/sense_cfm_ascend/emilia_uniform_two_stage_8npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/anyenhance2/run_urgent_inference.sh",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/anyenhance2/STATUS.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/reuse/batch_inference.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/anyenhance2/README.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/reuse/README.local.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/reuse/official_model/inference_local.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/rt-semamba/mamba_install/mamba_ssm/ops/selective_scan_interface.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/semamba/mamba_install/mamba_ssm/ops/selective_scan_interface.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_latent_cfm_2npu/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_validation_8npu_20261124/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_small/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_joint_local4_small/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119/inference_meta.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/resolved_config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111/config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111/resolved_config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/resolved_config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/config.yaml",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/resolved_config.yaml",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail/config.yaml",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_mls_lang721_30k60k_8npu_20261008/config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_mls_lang721_30k60k_8npu_20261008/resolved_config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111/config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111/resolved_config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/resolved_config.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k_canonical_20261125/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k_restart_20261124/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k_restart_20261124/stage2/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115/inference/inference_meta.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/inference/inference_meta.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_noisy_cfm120k_20261118/inference_meta.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_noisy_cfm120k_20261118_preserve/inference_meta.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_longcat_noisy_cfm120k_20261118/inference_meta.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261118_fair/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117_b/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_correct/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_fullshape/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_long/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke2/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage1/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage1/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage1/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4/stage2/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke2/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_cpu_frontend_bench6_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_fastmask6_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_oldmask6_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_cfm_only_20k40k/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_joint_20k40k/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_joint_20k40k/stage2/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_joint_20k40k/stage2_failed_20261126_1601/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/nonvocal_noise_20261008/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/nonvocal_noise_final_20261008/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_30k60k_10s_npu/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_30k60k_10s_npu/stage2/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_dlm_latent_timuse_lora_acoustic_only_38400f/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_joint_from90k_20k40k_20261106/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_joint_from90k_20k40k_20261106/stage2/runtime.json",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 14,
+        "bytes": 1246504,
+        "allocated_bytes": 1265664,
+        "symlinks": 0,
+        "last_mtime_ns": 1795650066898745000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke",
+      "relative": "gse_baseline/runs/urgent_smoke",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 1,
+        "bytes": 661764,
+        "allocated_bytes": 663552,
+        "symlinks": 0,
+        "last_mtime_ns": 1795630983889723000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2",
+      "relative": "gse_baseline/runs/urgent_smoke2",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 13,
+        "bytes": 1545818,
+        "allocated_bytes": 1589248,
+        "symlinks": 0,
+        "last_mtime_ns": 1795634082649871000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [
+        {
+          "directory": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test2",
+          "scores": {
+            "UTMOS": 3.59,
+            "SIG": 3.732,
+            "BAK": 4.198,
+            "OVRL": 3.525,
+            "P808": 4.219
+          },
+          "files": {
+            "_utmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test2/_utmos.json",
+            "_dnsmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test2/_dnsmos.json"
+          },
+          "sample_counts": {
+            "_utmos.json": 1,
+            "_dnsmos.json": 1
+          },
+          "csv_unique_ids": {
+            "_utmos.json": 1,
+            "_dnsmos.json": 1
+          }
+        },
+        {
+          "directory": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3",
+          "scores": {
+            "UTMOS": 3.59,
+            "SIG": 3.732,
+            "BAK": 4.198,
+            "OVRL": 3.525,
+            "P808": 4.219,
+            "NISQA_MOS": 4.721
+          },
+          "files": {
+            "_utmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3/_utmos.json",
+            "_dnsmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3/_dnsmos.json",
+            "_nisqa.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3/_nisqa.json"
+          },
+          "sample_counts": {
+            "_utmos.json": 1,
+            "_dnsmos.json": 1,
+            "_nisqa.json": 1
+          },
+          "csv_unique_ids": {
+            "_utmos.json": 1,
+            "_dnsmos.json": 1,
+            "_nisqa.json": 1
+          }
+        }
+      ],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129_init_failed",
+      "relative": "gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129_init_failed",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_STREAMING_100MS_20261128.md",
+          "kind": "documentation"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 8,
+        "bytes": 18763,
+        "allocated_bytes": 49152,
+        "symlinks": 0,
+        "last_mtime_ns": 1795935161044049000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/gap_urgenet_urgent2026/npu_smoke10",
+      "relative": "gse_baseline/runs/gse_baseline_urgent/gap_urgenet_urgent2026/npu_smoke10",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 10,
+        "bytes": 4327986,
+        "allocated_bytes": 4345856,
+        "symlinks": 0,
+        "last_mtime_ns": 1795677705521654000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0",
+      "relative": "gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 1,
+        "bytes": 8805,
+        "allocated_bytes": 12288,
+        "symlinks": 0,
+        "last_mtime_ns": 1795682220444473000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0_v2",
+      "relative": "gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0_v2",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 1,
+        "bytes": 3306,
+        "allocated_bytes": 4096,
+        "symlinks": 0,
+        "last_mtime_ns": 1795683197539033000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0_v3",
+      "relative": "gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0_v3",
+      "action": "delete",
+      "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+      "references": [],
+      "dependencies": [],
+      "footprint": {
+        "files": 3,
+        "bytes": 333825,
+        "allocated_bytes": 339968,
+        "symlinks": 0,
+        "last_mtime_ns": 1795745197790847000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/sense_paper_ert_quality_full_noise_87500_8npu_20261029/python_deps/werkzeug/debug",
+      "relative": "runs/sense_paper_ert_quality_full_noise_87500_8npu_20261029/python_deps/werkzeug/debug",
+      "action": "retain",
+      "reason": "正式实验的 Python 依赖库代码，werkzeug/debug 不是调试输出；不清理",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/train.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/enhance_transfusion/config.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/enhance_transfusion/train.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/enhance_ar/train.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_base.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/README.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/TRANSFUSION_GSE.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/MODEL_AND_DATA_CATALOG_20261130.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/TENSORBOARD.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/docs/LOCAL_PATHS.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/backup/train_5090_fast.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/backup/train_5090_plus.root_legacy.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/debug_cfm_threads.sh",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/train_sense_cfm_ascend.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/maintenance/cleanup_inventory_temps.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/maintenance/project_inventory.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_BASELINE_SOURCES_20261126.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CTC_LATENT_CFM_20261124.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_A800_ALIGNMENT_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/S3_GT_TRAINING_TOKEN_PARITY_20261130.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/NATIVE_LATENT_CFM_REIMPLEMENTATION_20261123.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRAINING_COMPARISON_20K40K_20261124.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_ACOUSTIC_ONLY_20261018.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_FAST_8NPU_20261009.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CLEAN_GT_NISQA_EXAMPLES_20261130.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/S3_CFM60K_CLEAN_GT_FIXED_20261129.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_METIS_BSRNN_GAP_URGENT_20261126.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_10S_DIRECT_BATCH_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_NOACCUM_DEBUG_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/FINAL_CFM_TRAINING.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_STREAMING_NPU_DSP_20261129.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/RECENT_EXPERIMENTS_OVERVIEW_20261106.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_JOINT_FROM90K_20K40K_20261106.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_30K60K_LOCAL8_SPEED_20261019.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/EXPERIMENT_REGISTRY.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_STREAMING_URGENT1023_20261129.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRAIN500_S3_LONGCAT_EVAL_20261118.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/DEVICE_PLACEMENT_AUDIT_20261117.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SMOKE_CLEANUP_20261106.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_BOTTLENECK_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_STREAMING_100MS_20261128.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_LONGCAT_RATE_MATCHED_20261119.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/SMOKE_CLEANUP_20261106.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_DREAM7B_30K60K_10S_NPU_20261019.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/START_TRANSFUSION_DLM_TIMUSE_20261018.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/run_urgent_cfm_eval_4npu.sh",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_native_latent_joint_local4.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_native_latent_cfm_only_local4.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_ctc_latent_cfm_2npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/dream7b_dlm_latent_timuse_lora_frameequiv_stage1.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/transfusion/_debug_ctc_validation_8npu.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/ar/train_native_audio_ar_smoke.yaml",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/third_party/wavtokenizer/encoder/quantization/ac.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/third_party/SMDM/eval/gen_judgment.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/third_party/SMDM/eval/gen_model_answer.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/third_party/SMDM/pretrain/train_mdm_rl.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/third_party/SMDM/pretrain/train_ar.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/third_party/SMDM/pretrain/train_mdm.py",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/anyenhance2/repo/README.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/anyenhance2/repo/config/anyenhance_v1.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_latent_cfm_2npu/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_latent_cfm_2npu/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_validation_8npu_20261124/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_validation_8npu_20261124/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_small/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_small/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_joint_local4_small/config.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_joint_local4_small/wandb_run.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_native150k_s3_cfm60k_20261124/validation/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_dream2_cfm8_20261022/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261118_fair/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117_b/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_correct/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_fullshape/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_long/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_cpu_frontend_bench6_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_fastmask6_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_oldmask6_20261117/runtime.json",
+          "kind": "temporary_reference"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_longcat_semantic_dlm_stage1_8npu_dataequiv_20261110/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_wavlm_layerweighted_lora128/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_wavlm_layerweighted_lora128_stage2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_wavlm_layerweighted_lora64/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_wavlm_layerweighted_lora64_stage2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_native162m/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_native162m_stage2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_native_ar_162m/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_native_ar_162m_stage2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_en75+mls25_lora_24k/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_en75+mls25_varlen_packet_lora_24k/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_v2_stage1_balanced/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_v2_stage1_balanced_asr/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_v2_stage2_hard/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_v2_stage2_hard_asr/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_wavtokenizer_16k_whisper_layerweighted_lora64/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_wavtokenizer_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_30k60k_10s_npu/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_30k60k_10s_npu/stage2/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_dlm_latent_timuse_lora_acoustic_only_38400f/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_joint_from90k_20k40k_20261106/stage1/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_joint_from90k_20k40k_20261106/stage2/runtime.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/realtime_reuse_cpu/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/realtime_reuse_cpu/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/realtime_reuse_edges_cpu/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/realtime_reuse_edges_cpu/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd1_cpu/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd1_cpu/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd1_cpu_paced/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd1_cpu_paced/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd1_edges_cpu/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd1_edges_cpu/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard0/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard0/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard1/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard1/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard2/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard3/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard3/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard4/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_parallel/shard4/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_thread16_probe/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_thread16_probe/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_thread1_probe/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_cpu_thread1_probe/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_edges_cpu/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/rt_semamba_kd8_edges_cpu/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard0/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard0/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard1/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard1/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard2/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard2/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard3/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard3/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard4/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_cpu_parallel/shard4/summary.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_edges_cpu/config.json",
+          "kind": "code_or_config"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/streamfm_edges_cpu/summary.json",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 10,
+        "bytes": 66594,
+        "allocated_bytes": 94208,
+        "symlinks": 0,
+        "last_mtime_ns": 1793287122933751955,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129/realtime_reuse/profile_packets/6fe9680821f1_12996_20261129070802833_ascend_pt/ASCEND_PROFILER_OUTPUT",
+      "relative": "gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129/realtime_reuse/profile_packets/6fe9680821f1_12996_20261129070802833_ascend_pt/ASCEND_PROFILER_OUTPUT",
+      "action": "retain",
+      "reason": "protected formal run or correctness evidence: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_JOINT_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_PREFIX_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_BOTTLENECK_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/summarize_transfusion_profile.py",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 1,
+        "bytes": 920,
+        "allocated_bytes": 4096,
+        "symlinks": 0,
+        "last_mtime_ns": 1795936090025924000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129/realtime_reuse/profile_packets_v2/6fe9680821f1_14564_20261129070922837_ascend_pt/ASCEND_PROFILER_OUTPUT",
+      "relative": "gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129/realtime_reuse/profile_packets_v2/6fe9680821f1_14564_20261129070922837_ascend_pt/ASCEND_PROFILER_OUTPUT",
+      "action": "retain",
+      "reason": "protected formal run or correctness evidence: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129",
+      "references": [
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_JOINT_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_PREFIX_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_BOTTLENECK_20261008.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/TRANSFUSION_ASCEND_20261007.md",
+          "kind": "documentation"
+        },
+        {
+          "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/summarize_transfusion_profile.py",
+          "kind": "code_or_config"
+        }
+      ],
+      "dependencies": [],
+      "footprint": {
+        "files": 4,
+        "bytes": 154821971,
+        "allocated_bytes": 154828800,
+        "symlinks": 0,
+        "last_mtime_ns": 1795936239337041000,
+        "errors": []
+      },
+      "checkpoint_updates": [],
+      "metrics": [],
+      "reviewed": true
+    }
+  ],
+  "review_complete": true,
+  "reviewed_at": "2026-11-30T06:51:33.990857+00:00"
+}

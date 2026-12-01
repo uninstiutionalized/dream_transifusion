@@ -1,5 +1,11 @@
 # Dream-7B Transfusion：语义冻结、声学支路单独训练
 
+> 2026-11-30归档说明：Dream Transfusion专属配置已按用户要求删除，本文保留历史实验参数和结果，旧启动命令不再作为当前入口。见[本次清理记录](inventory_20261130/CLEANUP.md)。
+
+2026-11-06：此系列明确作为**声学训练初始化起点**，不作为具有语义/声学联合反传的
+Transfusion。最终 10 秒管线 90k checkpoint 的后续实验见
+[20k + 40k 联合训练](TRANSFUSION_JOINT_FROM90K_20K40K_20261106.md)。
+
 ## 目的
 
 在与当前 TIMUSE 初始化 DLM-latent 实验相同的数据、退化和学习率下，测量

@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from enhance_dream.device import npu_available
-from enhance_transfusion.ascend_fast_ops import index_first_axis, pad_first_axis
+from enhance_joint_cfm.ascend_fast_ops import index_first_axis, pad_first_axis
 
 
 def test_unique_packing_backward_and_padding_holes():
@@ -18,7 +18,7 @@ def test_unique_packing_backward_and_padding_holes():
 
 @pytest.mark.skipif(not npu_available(), reason='Ascend required')
 def test_fast_rope_and_flat_norm_backward_match_native():
-    from enhance_transfusion.layers import RMSNorm, rotary, rotary_factors
+    from enhance_joint_cfm.layers import RMSNorm, rotary, rotary_factors
     torch.manual_seed(179)
     x = torch.randn(2, 37, 4, 128, dtype=torch.bfloat16, device='npu', requires_grad=True)
     norm = RMSNorm(128).to('npu')
@@ -39,8 +39,8 @@ def test_fast_rope_and_flat_norm_backward_match_native():
 @pytest.mark.skipif(not npu_available(), reason='Ascend required')
 def test_full_length_semantics_use_tnd_and_cannot_see_future(monkeypatch):
     import torch_npu
-    from enhance_transfusion.layers import QwenSpec
-    from enhance_transfusion.model import Transfusion
+    from enhance_joint_cfm.layers import QwenSpec
+    from enhance_joint_cfm.model import Transfusion
     torch.manual_seed(82)
     spec = QwenSpec(hidden_size=32, intermediate_size=64, num_hidden_layers=2,
                     num_attention_heads=4, num_key_value_heads=2, head_dim=128)
@@ -67,7 +67,7 @@ def test_full_length_semantics_use_tnd_and_cannot_see_future(monkeypatch):
 
 def test_fast_curriculum_resume_and_legacy_frontend_default():
     import copy
-    from enhance_transfusion.config import ROOT, load_config, validate_training_resume
+    from enhance_joint_cfm.config import ROOT, load_config, validate_training_resume
     first, second = [load_config(ROOT / f'configs/transfusion/qwen3_06b_prefix_10s_fast_stage{i}.yaml')
                      for i in (1, 2)]
     validate_training_resume(second, first, first['optim']['max_updates'])
@@ -87,7 +87,7 @@ def test_fast_curriculum_resume_and_legacy_frontend_default():
                                   ['--stop-after-updates', '2', '--resume', 'checkpoint.pt']])
 def test_benchmark_requires_a_fresh_bounded_run(monkeypatch, extra):
     import sys
-    from enhance_transfusion.train import main
+    from enhance_joint_cfm.train import main
     monkeypatch.setattr(sys, 'argv', ['train', '--config', 'unused.yaml', '--benchmark', *extra])
     with pytest.raises(ValueError, match='requires a fresh run'):
         main()
@@ -99,8 +99,8 @@ def test_spectral_matches_cpu_per_utterance(lengths):
     import whisper
     import s3tokenizer
     import torchaudio.functional as AF
-    from enhance_transfusion.data import Frontend  # bootstrap SenSE imports
-    from enhance_transfusion.spectral import SpectralFrontend
+    from enhance_joint_cfm.data import Frontend  # bootstrap SenSE imports
+    from enhance_joint_cfm.spectral import SpectralFrontend
     from sense.model.modules import get_bigvgan_mel_spectrogram
     torch.manual_seed(79)
     clean = torch.randn(len(lengths), max(lengths)) * .1

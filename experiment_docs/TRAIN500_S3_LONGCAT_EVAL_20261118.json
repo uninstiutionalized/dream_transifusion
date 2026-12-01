@@ -1,0 +1,56 @@
+{
+  "run_name": "train500_s3_longcat_asr_comparison_20261118",
+  "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_comparison_20261118",
+  "pairs": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/dataset/pairs.jsonl",
+  "reference_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/asr_data/data/non_blind",
+  "asr_model": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/evaluation/espnet/owsm_v3.1_ebf",
+  "inference": {
+    "batch_per_npu": 1,
+    "npu_count": 4,
+    "steps": 8,
+    "cfg_strength": 0.5,
+    "cfg_null_mode": "token_and_noisy",
+    "seed": 0,
+    "checkpoint_weights": "ema",
+    "max_seconds": 10,
+    "training_learning_rates": [
+      0.000075,
+      0.000015
+    ],
+    "training_warmup": [
+      5000,
+      0
+    ],
+    "training_cond_drop_prob": 0.2
+  },
+  "groups": {
+    "clean": {
+      "audio_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/dataset/clean",
+      "extension": "flac",
+      "semantic_source": "not_applicable",
+      "quality_summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/inference/eval_train500/summary.json"
+    },
+    "s3_clean_gt": {
+      "audio_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_s3_gt_cfm60k_20261118/s3_gt_cfm60k",
+      "extension": "wav",
+      "semantic_source": "clean_gt_s3",
+      "quality_summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_s3_gt_cfm60k_20261118/eval_train500/summary.json",
+      "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111/model_60000.pt"
+    },
+    "longcat_clean_gt": {
+      "audio_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/inference",
+      "extension": "wav",
+      "semantic_source": "clean_gt_longcat",
+      "quality_summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/inference/eval_train500/summary.json",
+      "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111/model_60000.pt"
+    },
+    "longcat_noisy": {
+      "audio_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_noisy_cfm120k_20261118_preserve",
+      "extension": "wav",
+      "semantic_source": "noisy_longcat",
+      "quality_summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_noisy_cfm120k_20261118_preserve/eval_train500/summary.json",
+      "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_120000.pt",
+      "preserve_input_amplitude": true
+    }
+  }
+}

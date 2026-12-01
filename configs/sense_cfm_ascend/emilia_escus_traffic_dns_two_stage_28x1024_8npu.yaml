@@ -5,7 +5,7 @@
 # ff_mult=2) so this is a controlled depth comparison.
 seed: 666
 world_size: 8
-sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/src
+sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src
 s3_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer
 data:
   recipe: configs/data/emilia_ovrl340_noise_full.yaml

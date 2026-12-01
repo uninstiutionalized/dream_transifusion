@@ -108,9 +108,14 @@ done
 }
 
 caches=()
-for job in $(seq 1 "$njob"); do
-  caches+=("$ASR_DIR/transcripts.${job}.jsonl")
-done
+if [[ "$njob" -eq 1 ]]; then
+  # The transcriber adds a numeric suffix only for multiple splits.
+  caches+=("$ASR_DIR/transcripts.jsonl")
+else
+  for job in $(seq 1 "$njob"); do
+    caches+=("$ASR_DIR/transcripts.${job}.jsonl")
+  done
+fi
 python -m evaluation.urgent2026 score \
   --cache "${caches[@]}" --output-dir "$ASR_DIR"
 python - "$ASR_DIR/urgent2026_metrics.json" <<'PY'

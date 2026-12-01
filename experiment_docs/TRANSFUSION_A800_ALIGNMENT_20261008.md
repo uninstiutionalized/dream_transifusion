@@ -106,7 +106,8 @@ FM/semantic 梯度均为有限值；TensorBoard 与 W&B 均为本地离线记录
 CPU 与 NPU S3 Mel 的微小差异会在离散量化边界放大：20,000 个有效标签中有
 228 个不同（1.14%）。重复 CPU→CPU 和 NPU→NPU 结果完全稳定；即使在 FP32
 量化器中仍有 1 个标签不同。该现象不是随机性或梯度 detach。
-因此原有配置仍默认 `spectral_device=cpu` 以保留历史 S3 标签；fast 配置明确选择
-NPU 前端以换取约 1.6–1.9 秒/步收益，训练数据定义发生了可量化但很小的离散边界变化。
+这是 2026-10-08 历史配置的记录。当前统一后的 Native CFM/Transfusion 配置默认
+`spectral_device=npu`；CPU 频谱路径只作为显式 parity/debug 参考保留。旧配置仍可
+复现实验当时的 CPU S3 标签，不能把它的设备结论套用到当前主线。
 若实验要求标签逐个完全一致，应使用 CPU 前端或单独缓存 CPU S3 codes，不能把 NPU
 前端称为 bit-exact 替代。

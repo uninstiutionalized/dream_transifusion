@@ -76,10 +76,10 @@ python scripts/train_transfusion_two_stage.py --num-processes 4
 
 ```bash
 accelerate launch --multi_gpu --num_machines 1 --num_processes 4 --num_cpu_threads_per_process 4 \
-  -m enhance_transfusion.train --config configs/transfusion/qwen3_06b_prefix_stage1.yaml
+  -m enhance_joint_cfm.train --config configs/transfusion/qwen3_06b_prefix_stage1.yaml
 # 手动续训前同样需按 AGENTS.md 将 checkpoint 复制至节点本地并设置覆盖变量。
 accelerate launch --multi_gpu --num_machines 1 --num_processes 4 --num_cpu_threads_per_process 4 \
-  -m enhance_transfusion.train --config configs/transfusion/qwen3_06b_prefix_stage2.yaml \
+  -m enhance_joint_cfm.train --config configs/transfusion/qwen3_06b_prefix_stage2.yaml \
   --resume runs/transfusion_qwen3_06b_prefix_mixedrate340_stage1/latest.json
 ```
 

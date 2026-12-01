@@ -1,5 +1,10 @@
 # Dream-7B acoustic-only 8-NPU speed audit（2026-10-18/19）
 
+> 2026-11-30归档说明：Dream Transfusion专属配置已按用户要求删除，本文保留历史实验参数和结果，旧启动命令不再作为当前入口。见[本次清理记录](inventory_20261130/CLEANUP.md)。
+
+> 2026-11-06：按用户要求，独立 audit/benchmark 输出、trace 和日志已清理，
+> 下文保留历史测量结论。必要的小型 JSON 汇总见[清理记录](SMOKE_CLEANUP_20261106.md)。
+
 ## 目的和范围
 
 本次只做单机 8 张 Ascend 910B4 的真实 B40/10 秒前后向与 optimizer 诊断，不写 checkpoint，确认

@@ -50,3 +50,22 @@ plans:
     total:
       nominal_frames: 55296000000
       estimated_valid_frames: 52232775136.36364
+  40k_80k:
+    label: Stage 1 40k + Stage 2 80k (120k cumulative)
+    stage1_updates: 40000
+    stage2_new_updates: 80000
+    cumulative_updates: 120000
+    stages:
+      stage1:
+        new_updates: 40000
+        cumulative_end_update: 40000
+        nominal_frames: 24576000000
+        estimated_valid_frames: 23214566727.272728
+      stage2:
+        new_updates: 80000
+        cumulative_end_update: 120000
+        nominal_frames: 49152000000
+        estimated_valid_frames: 46429133454.545456
+    total:
+      nominal_frames: 73728000000
+      estimated_valid_frames: 69643700181.81818

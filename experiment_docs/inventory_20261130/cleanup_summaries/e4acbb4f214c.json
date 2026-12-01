@@ -1,0 +1,29 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_input_20261119",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_input_20261119",
+    "relative": "runs/_smoke_random_longcat_input_20261119",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [
+      {
+        "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119/inference_meta.json",
+        "kind": "temporary_reference"
+      }
+    ],
+    "dependencies": [],
+    "footprint": {
+      "files": 0,
+      "bytes": 0,
+      "allocated_bytes": 0,
+      "symlinks": 1,
+      "last_mtime_ns": 0,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {},
+  "log_tails": {}
+}

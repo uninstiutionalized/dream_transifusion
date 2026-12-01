@@ -5,7 +5,7 @@ import pytest
 import torch
 from torch.nn import functional as F
 
-from enhance_transfusion.layers import packed_attention
+from enhance_joint_cfm.layers import packed_attention
 from enhance_dream.device import npu_available
 
 
@@ -50,7 +50,7 @@ def test_packed_attention_respects_row_specific_cfg_key_drops():
 @pytest.mark.parametrize('causal,length', [(True, 37), (False, 37), (True, 2305)])
 @pytest.mark.parametrize('fast', [False, True])
 def test_npu_packed_output_and_gradients_match_dense(causal, length, fast):
-    from enhance_transfusion.layers import PackedAttentionPlan
+    from enhance_joint_cfm.layers import PackedAttentionPlan
     torch.manual_seed(222)
     device = 'npu'
     qlen, klen = length, length if causal else length + 11
@@ -87,7 +87,7 @@ def test_npu_packed_output_and_gradients_match_dense(causal, length, fast):
 
 @pytest.mark.skipif(not npu_available(), reason='Allocated Ascend runtime required')
 def test_fused_norm_and_rope_match_independent_formula():
-    from enhance_transfusion.layers import RMSNorm, rotary, rotary_factors
+    from enhance_joint_cfm.layers import RMSNorm, rotary, rotary_factors
     torch.manual_seed(91)
     x = torch.randn(2, 31, 4, 128, device='npu', dtype=torch.bfloat16).requires_grad_()
     norm = RMSNorm(128).to('npu')
@@ -112,8 +112,8 @@ def test_fused_norm_and_rope_match_independent_formula():
 @pytest.mark.parametrize('use_noisy,drop,checkpointing', [(True, False, False), (True, True, True), (False, True, True)])
 @pytest.mark.parametrize('fast', [False, True])
 def test_packed_model_preserves_ntp_fm_and_semantic_gradients(use_noisy, drop, checkpointing, fast):
-    from enhance_transfusion.layers import QwenSpec
-    from enhance_transfusion.model import Transfusion, valid_mask
+    from enhance_joint_cfm.layers import QwenSpec
+    from enhance_joint_cfm.model import Transfusion, valid_mask
     torch.manual_seed(818)
     spec = QwenSpec(hidden_size=32, intermediate_size=64, num_hidden_layers=2,
                     num_attention_heads=4, num_key_value_heads=2, head_dim=128)

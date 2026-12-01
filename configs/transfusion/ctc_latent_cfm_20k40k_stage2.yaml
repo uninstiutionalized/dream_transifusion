@@ -1,0 +1,12 @@
+extends: ctc_latent_cfm_20k40k_stage1.yaml
+training_stage: 2
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k/stage2
+data:
+  degradation: configs/degradation/v2_stage2_hard.yaml
+optim:
+  semantic_lr: 1.5e-5
+  acoustic_lr: 1.5e-5
+  semantic_warmup: 0
+  acoustic_warmup: 0
+  max_updates: 60000
+  schedule_start_update: 20000

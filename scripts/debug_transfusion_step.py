@@ -29,15 +29,15 @@ def main():
     p.add_argument('--cached-whisper', action='store_true', help='Isolate repeated frozen Whisper cost')
     p.add_argument('--trace', action='store_true', help='Trace an additional full step after timings')
     args = p.parse_args()
-    from enhance_transfusion.config import load_config
-    from enhance_transfusion.runtime import setup_runtime
+    from enhance_joint_cfm.config import load_config
+    from enhance_joint_cfm.runtime import setup_runtime
     cfg = load_config(args.config)
     cfg['model']['semantic_mode'] = args.semantic_mode
     setup_runtime(4)
     import torch
-    from enhance_transfusion.model import build_model
-    from enhance_transfusion.data import Frontend, create_loader, fixture_batches
-    from enhance_transfusion.runtime import (Timer, seed_all, make_optimizer, set_learning_rates,
+    from enhance_joint_cfm.model import build_model
+    from enhance_joint_cfm.data import Frontend, create_loader, fixture_batches
+    from enhance_joint_cfm.runtime import (Timer, seed_all, make_optimizer, set_learning_rates,
                                             sync, device_audit)
     device = torch.device('npu:0')
     torch.npu.set_device(device)

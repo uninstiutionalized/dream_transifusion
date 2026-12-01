@@ -37,6 +37,11 @@
 optimizer step 数不变，则保持 `N × F = 614,400`，并在启动记录中注明实际 world
 size 和每卡帧上限。
 
+训练入口现在默认强制这个等式：canonical step plan 与实际 global frames/update
+不一致会在启动时失败。只有明确用于诊断或历史复现时，才可以传
+`--allow-exposure-mismatch`；此类运行不能和 canonical 20k+40k/30k+60k 结果按
+optimizer update 直接比较。
+
 ## 启动示例
 
 Transfusion 双阶段控制器：

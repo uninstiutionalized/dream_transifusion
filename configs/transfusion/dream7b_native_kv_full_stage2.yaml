@@ -1,6 +1,0 @@
-# Full-parameter Dream semantic Stage 2, resumed from
-# dream7b_native_kv_full_stage1 at update 50,000.
-extends: dream7b_native_kv_stage2.yaml
-output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_native_kv_full/stage2
-model:
-  semantic_mode: full

@@ -5,7 +5,7 @@ import soundfile as sf
 import torch
 
 from enhance_dream.audio_backend import WavTokenizerTargetAdapter, wav_lengths_to_code_lengths
-from enhance_dream.diffusion_mask import sample_token_mask
+from enhance_dream.diffusion_mask import _sample_device_mask, sample_token_mask
 from online_degrade_pairs.audio_degrader import AudioDegrader
 from online_degrade_pairs.audio_file_dataset import pad_crop
 from online_degrade_pairs.pair_collator import create_pair_dataloader
@@ -59,6 +59,15 @@ def test_sample_token_mask_respects_per_sample_lengths():
     assert int(mask[1].sum()) == 7
     assert not mask[0, 4:].any()
     assert not mask[1, 7:].any()
+
+
+def test_device_mask_preserves_counts_and_padding():
+    lengths = torch.tensor([4, 7, 10])
+    for pattern in ("random", "span", "mixed"):
+        mask = _sample_device_mask(lengths, 10, 1.0, pattern, 5, 50)
+        assert mask.sum(dim=1).tolist() == [4, 7, 10]
+        assert not mask[0, 4:].any()
+        assert not mask[1, 7:].any()
 
 
 def test_variable_length_dataloader_pads_and_reports_lengths(tmp_path: Path):

@@ -1,0 +1,24 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_smoke_8k_20261126b",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_smoke_8k_20261126b",
+    "relative": "gse_baseline/runs/reuse_smoke_8k_20261126b",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [],
+    "dependencies": [],
+    "footprint": {
+      "files": 1,
+      "bytes": 292322,
+      "allocated_bytes": 294912,
+      "symlinks": 0,
+      "last_mtime_ns": 1795650441190177000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {},
+  "log_tails": {}
+}

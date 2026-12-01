@@ -1,5 +1,7 @@
 # Dream DLM → FM semantic conditioning variants
 
+> 2026-11-30归档说明：Dream Transfusion专属配置已按用户要求删除，本文保留历史实验参数和结果，旧启动命令不再作为当前入口。见[本次清理记录](inventory_20261130/CLEANUP.md)。
+
 本实验登记两种 Transfusion 的语义条件路径。两种配置都使用 Dream-7B
 作为语义分支、28 层 1024-hidden acoustic Transformer、Dream 原生双向 masked
 DLM 目标，以及不 detach 的 semantic K/V。这里登记的是实现和实验入口，尚未

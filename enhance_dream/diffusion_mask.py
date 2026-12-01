@@ -3,9 +3,62 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 
 import torch
+
+
+def _sample_device_mask(
+    lengths: torch.Tensor,
+    length: int,
+    ratio: float,
+    pattern: str,
+    span_min: int,
+    span_max: int,
+) -> torch.BoolTensor:
+    """Sample a per-row mask without host scalar synchronizations.
+
+    The historical sampler builds one row at a time and repeatedly calls
+    ``Tensor.item()`` while growing spans.  On Ascend this turns every row into
+    a host/device rendezvous and emits a long chain of ``index_put`` launches.
+    Fixed-shape training buckets can use a device-only equivalent: rank random
+    scores inside each valid row, optionally smooth those scores to form span
+    clusters, and select the requested number of positions.  The exact random
+    draw is intentionally different from the CPU reference; mask counts and
+    valid-position semantics are preserved.
+    """
+    device = lengths.device
+    lengths = lengths.to(device=device, dtype=torch.long).clamp_(1, length)
+    batch = int(lengths.shape[0])
+    positions = torch.arange(length, device=device, dtype=torch.long)[None]
+    valid = positions < lengths[:, None]
+    count = (lengths.float() * ratio).round().to(torch.long).clamp_min(1)
+    count = torch.minimum(count, lengths)
+
+    scores = torch.rand(batch, length, device=device)
+    if pattern in ("span", "mixed"):
+        # A short average-pool kernel makes nearby positions share a score,
+        # yielding contiguous regions after ranking while remaining one device
+        # graph.  Clamp the kernel to an odd value supported by all CANN builds.
+        kernel = max(1, min(int(span_min), int(span_max), length))
+        if kernel > 1:
+            if kernel % 2 == 0:
+                kernel -= 1
+            smooth = torch.nn.functional.avg_pool1d(
+                scores[:, None], kernel_size=kernel, stride=1,
+                padding=kernel // 2, count_include_pad=False,
+            )[:, 0, :length]
+            if pattern == "span":
+                scores = smooth
+            else:
+                span_rows = torch.rand(batch, device=device) < 0.5
+                scores = torch.where(span_rows[:, None], smooth, scores)
+    scores = scores.masked_fill(~valid, float("inf"))
+    order = scores.argsort(dim=1)
+    ranks = torch.empty_like(order)
+    ranks.scatter_(1, order, torch.arange(length, device=device)[None].expand(batch, -1))
+    return (ranks < count[:, None]) & valid
 
 
 def sample_mask_ratio(
@@ -84,6 +137,20 @@ def sample_token_mask(
 
     device = device or torch.device("cpu")
     ratio = max(0.0, min(1.0, float(mask_ratio)))
+
+    # The Ascend path must not pull every row length to the host.  Keep the
+    # original implementation below for CPU/reference parity and older NPU
+    # runtimes where the device sort/argsort kernel is unavailable.
+    if (
+        device.type == "npu"
+        and os.environ.get("TRANSFUSION_FAST_MASK", "1") != "0"
+    ):
+        lengths = (lengths.to(device=device, dtype=torch.long)
+                   if lengths is not None else
+                   torch.full((batch_size,), length, device=device, dtype=torch.long))
+        return _sample_device_mask(
+            lengths, length, ratio, pattern, span_min, span_max,
+        )
 
     masks = []
     for index in range(batch_size):

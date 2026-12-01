@@ -10,6 +10,8 @@
 
 CFM 的输入同时涉及 S3 tokenizer 语义 token、Whisper/文本条件以及 24 kHz Mel。修改输入或条件分支时，必须明确区分冷启动 CFM、legacy-input 热启动 Bridge、新 Bridge 架构和热启动 CFM，不能覆盖原有配置。
 
+当前Native/CTC连续条件CFM的代码包为`enhance_joint_cfm/`；新代码和启动命令使用该名称。`enhance_transfusion`仅为历史兼容符号链接。LongCat rate-matched实验已按用户要求退役，不重新加入活动配置或历史补测清单。目录说明见[docs/CODE_LAYOUT.md](docs/CODE_LAYOUT.md)。
+
 ## Ascend 运行约束
 
 - 当前硬件是 Ascend 910B4，CANN 8.2.RC1，PyTorch 2.6，`torch_npu` 2.6。
@@ -131,13 +133,34 @@ export CFM_RESUME_CHECKPOINT=/tmp/cfm_model_10000.pt
 
 ## 日志、TensorBoard 和验证
 
+### 固定 URGENT200 生成验证
+
+- 所有项目自有正式训练入口每 10000 个累计 optimizer updates 保存不可变编号 checkpoint，并发布 URGENT200 验证请求；禁止只计算 teacher-conditioned loss 代替完整生成。
+- 固定清单为 `configs/evaluation/urgent200_manifest.json`，公共策略为 `configs/evaluation/urgent200.json`。统一计算完整 DNSMOS、NISQA、CAcc/WER/CER；写入 TensorBoard 与可导入 W&B 的结构化记录。
+- 使用 `urgent_validation` 的本地异步消费者，检查实际评分状态，不能把排队称为完成。清单、条件来源、采样与幅度协议必须固定并登记；这200条作为监控集，完整URGENT结果要注明包含监控子集。
+- 接入、运行、历史补测及模型协议详见 [docs/URGENT200_VALIDATION.md](docs/URGENT200_VALIDATION.md)。
+
+### W&B 实验记录（默认要求）
+
+- 所有新的训练、推理和评测实验默认启用 W&B；训练命令必须使用 `--report-to wandb`，禁止使用 `--report-to none`。
+- 网络不可用时使用 `--wandb-mode offline` 保留本地 W&B run，之后再同步；不能因为网络问题关闭记录。
+- 每次实验使用唯一 run name，并在 `experiment_docs/` 登记 W&B 配置、VC job ID、输出目录和最终指标。Dream DLM 至少记录 `train/token_acc`（top-1）和 `train/top5_acc`（top-5）。
+
+### TensorBoard 实验记录（必须）
+
+- 所有新训练和续训必须同时生成 TensorBoard event 文件，保留 W&B 记录。用户优先使用原生 TensorBoard 查看训练曲线；具体展示方式见 [docs/TENSORBOARD.md](docs/TENSORBOARD.md)。
+- 在 `<训练输出目录>/tensorboard/`（分阶段可放在 `stage*/tensorboard/`）记录每次 optimizer update 的原始 loss 和各参数组学习率；按实际训练分支记录 CFM loss、条件保留/丢弃 loss、semantic CE、token accuracy 等。不用预先平均后的曲线替代逐步记录，不为冻结或不存在的分支填充零指标。
+- 横轴使用实际累计 update，20k＋40k 的第二阶段接续至累计 60k，续训不能从 0 重新计数。分布式训练由主进程写入，定期 flush；保留原始 event 文件。
+- 提交前确认运行环境能导入 `SummaryWriter`；缺少 TensorBoard 时安装兼容依赖，禁止静默禁用 writer 后继续正式训练。启动后确认 event 文件存在且能读出非空的 loss、学习率标量，并在 `experiment_docs/` 登记 logdir、查看方式及最后核验步数；此检查不要求额外提交 NPU 测试任务。
+- 默认通过 VS Code/SSH 转发服务器 `6006` 端口访问 `http://127.0.0.1:6006/#scalars`，日常展示使用 `--samples_per_plugin scalars=2000`，另在 `6007` 保留完整逐步入口（本次 `scalars=100000`）。采样仅用于展示，训练 event 必须完整逐步保存；缩放采样视图不会自动补齐所有步骤。注明实时原始日志或导出快照：静态快照可用 `--reload_interval 0`，实时日志须使用正数刷新间隔。TensorBoard 2.21 不能用 `scalars=0` 表达全部点。
+
 ### 实验提交前参数告知
 
 - 每次提交训练或推理/评测任务前，必须先向用户报告实际使用的**学习率**、**warmup step** 和**条件丢弃概率**（`cond_drop_prob`）；读取最终生效的配置和命令行覆盖值，不能凭实验名称猜测。
 - 推理还必须报告实际使用的 `cfg_strength`，包括其是否被命令行覆盖；纯训练任务注明 `cfg_strength` 不适用。若某一项不适用或无法确认，明确标注，不得省略或虚构。
 - 同时说明初始化 checkpoint、单卡 batch、NPU 数量、目标步数及新输出目录；提交后登记实际 job ID 和状态到 `experiment_docs/`。
 
-训练应记录 TensorBoard loss 和学习率；镜像若缺少 TensorBoard，可在 VC task 启动时安装 `tensorboard`。重点日志标记包括：
+重点日志标记包括：
 
 ```text
 CFM_DATA_READY

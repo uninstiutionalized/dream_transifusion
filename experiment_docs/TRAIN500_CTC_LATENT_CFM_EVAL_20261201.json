@@ -1,0 +1,35 @@
+{
+  "run_name": "train500_ctc_latent_cfm_20261201",
+  "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_ctc_latent_cfm_20261201",
+  "pairs": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/dataset/pairs.jsonl",
+  "reference_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/asr_data/data/non_blind",
+  "asr_model": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/evaluation/espnet/owsm_v3.1_ebf",
+  "inference": {
+    "batch_per_npu": 1,
+    "npu_count": 3,
+    "steps": 8,
+    "cfg_strength": 0.5,
+    "cfg_null_mode": "token_and_noisy",
+    "seed": 0,
+    "checkpoint_weights": "model (no EMA; enhance_transfusion.runtime.load_checkpoint)",
+    "max_seconds": 10,
+    "training_learning_rates": [0.0001, 0.000015],
+    "training_warmup": [5000, 0],
+    "training_cond_drop_prob": 0.2
+  },
+  "groups": {
+    "clean": {
+      "audio_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/dataset/clean",
+      "extension": "flac",
+      "semantic_source": "not_applicable",
+      "quality_summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_longcat_gt_cfm60k_20261115_rerun/inference/eval_train500/summary.json"
+    },
+    "ctc_latent": {
+      "audio_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_ctc_latent_cfm_20261201/flat",
+      "extension": "wav",
+      "semantic_source": "noisy_omniASR_CTC_final_hidden",
+      "quality_summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/diagnostic_train500_ctc_latent_cfm_20261201/eval_train500_final/summary.json",
+      "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/model_60000.pt"
+    }
+  }
+}

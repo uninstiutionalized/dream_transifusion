@@ -11,7 +11,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from enhance_cfm.batching import FrameSampler
-from enhance_transfusion.batching import load_duration_tables
+from enhance_joint_cfm.batching import load_duration_tables
 # Audit on the login host, which intentionally has no torch installation.
 packed_spec = importlib.util.spec_from_file_location('cfm_packed_paths',
     Path(__file__).resolve().parents[1]/'online_degrade_pairs'/'packed_paths.py')

@@ -2,9 +2,9 @@
 import torch
 from torch import nn
 
-from enhance_transfusion.layers import QwenSpec
-from enhance_transfusion.model import DreamSemanticBranch, Transfusion
-from enhance_transfusion.inference import enhance
+from enhance_joint_cfm.layers import QwenSpec
+from enhance_joint_cfm.model import DreamSemanticBranch, Transfusion
+from enhance_joint_cfm.inference import enhance
 
 
 def _rope(x, positions):

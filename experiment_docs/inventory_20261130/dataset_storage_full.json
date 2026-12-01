@@ -1,0 +1,152 @@
+{
+  "complete": false,
+  "elapsed_seconds": 269.19,
+  "method": "lstat all entries; no symlink traversal; deduplicate hardlinked files",
+  "roots": {
+    "emilia": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/sense_emilia_selected_20261005",
+    "mls": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/MLS"
+  },
+  "groups": {
+    "emilia/.": {
+      "files": 0,
+      "directories": 1,
+      "logical_bytes": 4096,
+      "allocated_bytes": 4096
+    },
+    "emilia/PACKAGE_README.md": {
+      "files": 1,
+      "directories": 0,
+      "logical_bytes": 497,
+      "allocated_bytes": 4096
+    },
+    "emilia/README.md": {
+      "files": 1,
+      "directories": 0,
+      "logical_bytes": 1925,
+      "allocated_bytes": 4096
+    },
+    "emilia/_prepare": {
+      "files": 83,
+      "directories": 4,
+      "logical_bytes": 590300885,
+      "allocated_bytes": 590442496
+    },
+    "emilia/audio": {
+      "files": 0,
+      "directories": 61326,
+      "logical_bytes": 513744896,
+      "allocated_bytes": 251662336
+    },
+    "emilia/audio_files.list": {
+      "files": 1,
+      "directories": 0,
+      "logical_bytes": 538853553,
+      "allocated_bytes": 538857472
+    },
+    "emilia/code": {
+      "files": 5,
+      "directories": 1,
+      "logical_bytes": 7090,
+      "allocated_bytes": 24576
+    },
+    "emilia/dnsmos": {
+      "files": 2,
+      "directories": 1,
+      "logical_bytes": 1386921,
+      "allocated_bytes": 1388544
+    },
+    "emilia/metadata": {
+      "files": 8,
+      "directories": 1,
+      "logical_bytes": 8834853845,
+      "allocated_bytes": 8834871296
+    },
+    "emilia/package_stats.txt": {
+      "files": 1,
+      "directories": 0,
+      "logical_bytes": 48,
+      "allocated_bytes": 4096
+    },
+    "emilia/prepared": {
+      "files": 202,
+      "directories": 13,
+      "logical_bytes": 10811899769,
+      "allocated_bytes": 10812403712
+    },
+    "emilia/sha256_metadata_models_code.txt": {
+      "files": 1,
+      "directories": 0,
+      "logical_bytes": 1295,
+      "allocated_bytes": 4096
+    },
+    "mls/.": {
+      "files": 0,
+      "directories": 1,
+      "logical_bytes": 4096,
+      "allocated_bytes": 4096
+    },
+    "mls/mls_dutch": {
+      "files": 9,
+      "directories": 77,
+      "logical_bytes": 125537573,
+      "allocated_bytes": 124788736
+    },
+    "mls/mls_english": {
+      "files": 7,
+      "directories": 89,
+      "logical_bytes": 28590711,
+      "allocated_bytes": 28594176
+    },
+    "mls/mls_french": {
+      "files": 10,
+      "directories": 366,
+      "logical_bytes": 146676572,
+      "allocated_bytes": 99786752
+    },
+    "mls/mls_german": {
+      "files": 9,
+      "directories": 281,
+      "logical_bytes": 160289450,
+      "allocated_bytes": 158040064
+    },
+    "mls/mls_italian": {
+      "files": 9,
+      "directories": 92,
+      "logical_bytes": 21570629,
+      "allocated_bytes": 21569536
+    },
+    "mls/mls_polish": {
+      "files": 9,
+      "directories": 51,
+      "logical_bytes": 16799399,
+      "allocated_bytes": 10129408
+    },
+    "mls/mls_portuguese": {
+      "files": 9,
+      "directories": 73,
+      "logical_bytes": 13676367,
+      "allocated_bytes": 13660160
+    },
+    "mls/mls_spanish": {
+      "files": 9,
+      "directories": 202,
+      "logical_bytes": 85838769,
+      "allocated_bytes": 80510976
+    }
+  },
+  "errors": [],
+  "totals": {
+    "emilia": {
+      "files": 305,
+      "directories": 61347,
+      "logical_bytes": 21291054820,
+      "allocated_bytes": 21029670912
+    },
+    "mls": {
+      "files": 71,
+      "directories": 1232,
+      "logical_bytes": 598983566,
+      "allocated_bytes": 537083904
+    }
+  }
+}

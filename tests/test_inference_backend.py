@@ -13,6 +13,7 @@ from enhance_dream.audio_backend import (
 )
 from enhance_dream.inference import (
     enhance_one_file,
+    _peak_normalize_waveform,
     normalize_decode_strategy,
     resolve_audio_backend,
     restore_codes,
@@ -28,6 +29,54 @@ from enhance_dream.inference import (
     _select_winner_positions,
     _winner_step_commits,
 )
+
+
+def test_peak_normalize_waveform_matches_per_file_training_rule():
+    wav = torch.tensor([[-0.25, 0.5, -0.125]], dtype=torch.float32)
+    normalized = _peak_normalize_waveform(wav)
+    assert torch.equal(normalized, torch.tensor([[-0.5, 1.0, -0.25]]))
+
+
+def test_peak_normalize_waveform_keeps_silence_finite():
+    normalized = _peak_normalize_waveform(torch.zeros(1, 16))
+    assert torch.equal(normalized, torch.zeros(1, 16))
+
+
+@pytest.mark.parametrize("normalization,expected_peak", [("none", 0.125), ("peak", 1.0)])
+@pytest.mark.parametrize("peak_guard", [False, True])
+def test_inference_gain_policy_and_pcm_export(tmp_path, normalization, expected_peak, peak_guard):
+    import soundfile as sf
+
+    class GainDecoder(_StubSenseDecoder):
+        def decode_to_wav(self, codes, *, condition_wav, **kwargs):
+            self.condition_peak = float(condition_wav.abs().max())
+            wave = torch.zeros_like(condition_wav)
+            wave[:, :4] = torch.tensor([2., 1., -2., -1.])
+            return wave
+
+    decoder = GainDecoder()
+    tokenizer = _StubS3Tokenizer()
+    backend = AudioBackend(name="s3_sense", tokenizer=tokenizer, decoder=decoder,
+                           codebook_size=4096, token_rate=50.)
+    src, dst = tmp_path / "quiet.wav", tmp_path / "enhanced.wav"
+    sf.write(src, torch.full((12000,), .125).numpy(), 24000, subtype="FLOAT")
+    info = enhance_one_file(str(src), str(dst), audio_backend=backend, model=_StubModel(),
+        source_sample_rate=24000, steps=1, chunk_seconds=1., overlap_seconds=0.,
+        variable_length=True, noisy_normalization=normalization, output_peak_guard=peak_guard)
+    wave, sr = sf.read(dst)
+    assert decoder.condition_peak == expected_peak
+    assert info['output_peak_before_guard'] == 2.
+    assert info['noisy_normalization'] == normalization
+    assert info['output_gain'] == (.999 / 2 if peak_guard else 1.)
+    assert sr == 24000 and len(wave) == 12000
+    if not peak_guard:
+        # Corrected paper run retains historical PCM16 export; only input gain changes.
+        assert wave[:4].tolist() == [32767 / 32768, 32767 / 32768, -1., -1.]
+        return
+    assert abs(wave).max() < 1.
+    # One shared gain preserves waveform ratios; hard clipping would give 1:1.
+    assert wave[0] / wave[1] == pytest.approx(2., abs=1e-4)
+    assert wave[2] / wave[3] == pytest.approx(2., abs=1e-4)
 
 
 class _StubCodec:
@@ -791,6 +840,33 @@ def test_fixed_chunk_starts_still_end_aligns():
     assert _chunk_starts(101, 100, 90) == [0, 1]
     assert _chunk_starts(190, 100, 90) == [0, 90]
     assert _chunk_starts(191, 100, 90) == [0, 90, 91]
+
+
+@pytest.mark.parametrize("duration", [3.7, 10.0, 10.1, 21.1])
+def test_oracle_and_dream_share_window_condition_and_token_capture(tmp_path, duration):
+    import soundfile as sf
+    from scripts.infer_urgent_gt_token_cfm_4npu import OracleTokens
+
+    sr = 16000
+    noisy = torch.linspace(-0.1, 0.1, round(sr * duration))
+    path = tmp_path / 'noisy.wav'
+    sf.write(path, noisy.numpy(), sr, subtype='FLOAT')
+    tokenizer = _StubS3Tokenizer()
+    decoders = [_StubSenseDecoder24(), _StubSenseDecoder24()]
+    models = [_StubModel(), OracleTokens(tokenizer, noisy, len(noisy))]
+    records = []
+    for i, (model, decoder) in enumerate(zip(models, decoders)):
+        backend = AudioBackend('s3_sense', tokenizer, decoder, 4096, 50.0)
+        records.append(enhance_one_file(str(path), str(tmp_path / f'{i}.wav'),
+            model=model, audio_backend=backend, source_sample_rate=sr,
+            chunk_seconds=10.0, overlap_seconds=1.0, chunk_batch_size=1,
+            steps=2, variable_length=True))
+    assert decoders[0].calls == decoders[1].calls
+    assert records[0]['token_chunks'] == records[1]['token_chunks']
+    starts = _varlen_chunk_starts(len(noisy), 160000, 144000)
+    assert [c['start_sample'] for c in records[0]['token_chunks']] == starts
+    assert all(c['valid_samples'] <= 160000 for c in records[0]['token_chunks'])
+    assert records[0]['output_samples'] == records[1]['output_samples']
 
 
 def test_enhance_one_file_varlen_long_keeps_hop_near_cap(tmp_path):

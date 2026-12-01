@@ -1,0 +1,218 @@
+{
+  "gt_s3": {
+    "quality": {
+      "job": "job-179472961535614993827-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:eval-ascend-cann8.2-v2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-gt_s3-quality",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "16",
+        "--mem-per-task",
+        "96G",
+        "--gpu-per-task",
+        "1",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_quality_single_npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_gt_s3_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472827822993151291-chenguanyu"
+    },
+    "asr": {
+      "job": "job-179472961765913006863-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-espnet-cann8.2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-gt_s3-asr",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "32",
+        "--mem-per-task",
+        "192G",
+        "--gpu-per-task",
+        "4",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_asr_4npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_gt_s3_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472827822993151291-chenguanyu"
+    }
+  },
+  "gt_longcat": {
+    "quality": {
+      "job": "job-179472983260451265845-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:eval-ascend-cann8.2-v2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-gt_longcat-quality",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "16",
+        "--mem-per-task",
+        "96G",
+        "--gpu-per-task",
+        "1",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_quality_single_npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_gt_longcat_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472828122114079659-chenguanyu"
+    },
+    "asr": {
+      "job": "job-179472983493823719249-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-espnet-cann8.2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-gt_longcat-asr",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "32",
+        "--mem-per-task",
+        "192G",
+        "--gpu-per-task",
+        "4",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_asr_4npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_gt_longcat_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472828122114079659-chenguanyu"
+    }
+  },
+  "dream_s3": {
+    "quality": {
+      "job": "job-179473067778997282855-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:eval-ascend-cann8.2-v2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-dream_s3-quality",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "16",
+        "--mem-per-task",
+        "96G",
+        "--gpu-per-task",
+        "1",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_quality_single_npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_dream_s3_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472828431636928498-chenguanyu"
+    },
+    "asr": {
+      "job": "job-179473068024958576461-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-espnet-cann8.2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-dream_s3-asr",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "32",
+        "--mem-per-task",
+        "192G",
+        "--gpu-per-task",
+        "4",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_asr_4npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_dream_s3_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472828431636928498-chenguanyu"
+    }
+  },
+  "dream_longcat": {
+    "quality": {
+      "job": "job-179473068279625719410-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:eval-ascend-cann8.2-v2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-dream_longcat-quality",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "16",
+        "--mem-per-task",
+        "96G",
+        "--gpu-per-task",
+        "1",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_quality_single_npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_dream_longcat_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472828723081051320-chenguanyu"
+    },
+    "asr": {
+      "job": "job-179473068530487030646-chenguanyu",
+      "command": [
+        "vc",
+        "submit",
+        "--image",
+        "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-espnet-cann8.2",
+        "--partition",
+        "pdgpu-sjtu-ai",
+        "--job",
+        "urgent-aligned-dream_longcat-asr",
+        "--num-task",
+        "1",
+        "--cpu-per-task",
+        "32",
+        "--mem-per-task",
+        "192G",
+        "--gpu-per-task",
+        "4",
+        "--volume",
+        "/aistor/sjtu/hpc_stor01/home/chenguanyu:/aistor/sjtu/hpc_stor01/home/chenguanyu",
+        "--cmd",
+        "source /usr/local/Ascend/ascend-toolkit/set_env.sh && cd /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr && export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 && bash scripts/run_urgent_asr_4npu.sh /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_aligned10s_dream_longcat_60k_20261115"
+      ],
+      "parent_inference_job": "job-179472828723081051320-chenguanyu"
+    }
+  }
+}

@@ -1,5 +1,9 @@
 # URGENT：两组 CFM 70k 与 Transfusion 30k（2026-10-14）
 
+> 2026-11-06：本文的 Qwen3-0.6B Transfusion 实验按用户要求暂不继续，训练结果已删除，
+> 其 30k 推理结果目录本次清理前已不存在。相关指标保留为历史记录，不能作为当前可用结果路径；
+> 本次清理仅针对 Qwen3-0.6B 实验。详见[近期实验汇总](RECENT_EXPERIMENTS_OVERVIEW_20261106.md)。
+
 ## 评测范围与输入
 
 URGENT 2026 Track 1 nonblind，全量 1023 条、约 2.232 小时。输入固定为
@@ -29,7 +33,7 @@ URGENT 2026 Track 1 nonblind，全量 1023 条、约 2.232 小时。输入固定
 CFM Euler 8 NFE，CLI 显式指定 `cfg_strength=0.5`、`cfg_null_mode=token_and_noisy`、
 CFM seed 0；最长窗口 10 秒、重叠 1 秒。未使用 clean/oracle S3。
 
-Transfusion 使用 `python -m enhance_transfusion.inference`，直接从 noisy 音频生成 S3 并采样 Mel、
+Transfusion 使用 `python -m enhance_joint_cfm.inference`，直接从 noisy 音频生成 S3 并采样 Mel、
 BigVGAN 解码；greedy AR，CLI 显式指定 FM 8 步、`cfg_strength=0.5`、10 秒窗口、1 秒重叠，
 保留 noisy Mel。CFG null 分支只屏蔽语义 S3 K/V，保留 Whisper/BOS/noisy Mel。
 seed 为每个 shard 内的排序索引（0 起），每个 chunk 再加 chunk 索引；这是本轮实际随机数设置，

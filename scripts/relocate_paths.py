@@ -24,6 +24,8 @@ OLD_ACCOUNT = "/hpc_stor03/sjtu_home/yiwei.guo"
 # Most-specific prefixes first. Dataset names and train/test splits are preserved.
 PREFIXES = sorted(
     {
+        f"{OLD_ACCOUNT}/remote/code/SenSE": str(CODE_ROOT / "gse_baseline/SenSE"),
+        f"{OLD_ACCOUNT}/remote/code/unipase": str(CODE_ROOT / "gse_baseline/unipase"),
         f"{OLD_ACCOUNT}/remote/code/SenSE/src/S3Tokenizer/s3tokenizer/ckpts": str(CKPT_ROOT / "s3tokenizer"),
         f"{OLD_ACCOUNT}/remote/code/SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x": str(CKPT_ROOT / "bigvgan_v2_24khz_100band_256x"),
         f"{OLD_ACCOUNT}/remote/code/SenSE/ckpts": str(CKPT_ROOT / "SenSE"),
@@ -116,9 +118,9 @@ LINKS = {
     CKPT_ROOT / "WavTokenizer-large-speech-75token": REPO_ROOT / "ckpts/WavTokenizer-large-speech-75token",
     CKPT_ROOT / "whisper": REPO_ROOT / "ckpts/whisper",
     CKPT_ROOT / "WavLM-Large.pt": CODE_ROOT / "AudioFeatExtraction/wavlm/pretrained/WavLM-Large.pt",
-    CKPT_ROOT / "SenSE": CODE_ROOT / "SenSE/ckpts",
-    CKPT_ROOT / "s3tokenizer": CODE_ROOT / "SenSE/src/S3Tokenizer/s3tokenizer/ckpts",
-    CKPT_ROOT / "bigvgan_v2_24khz_100band_256x": CODE_ROOT / "SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x",
+    CKPT_ROOT / "SenSE": CODE_ROOT / "gse_baseline/SenSE/ckpts",
+    CKPT_ROOT / "s3tokenizer": CODE_ROOT / "gse_baseline/SenSE/src/S3Tokenizer/s3tokenizer/ckpts",
+    CKPT_ROOT / "bigvgan_v2_24khz_100band_256x": CODE_ROOT / "gse_baseline/SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x",
     CKPT_ROOT / "espnet": REPO_ROOT / "evaluation/espnet",
     CKPT_ROOT / "audio_metrics/DNSMOS": REPO_ROOT / "evaluation/DNSMOS",
     CKPT_ROOT / "audio_metrics/NISQA": REPO_ROOT / "evaluation/NISQA/weights",

@@ -1,0 +1,24 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_novarlen_20261116",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_novarlen_20261116",
+    "relative": "runs/native_audio_dlm_cfm_pipeline_profiler_novarlen_20261116",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [],
+    "dependencies": [],
+    "footprint": {
+      "files": 942,
+      "bytes": 2105106451,
+      "allocated_bytes": 2107916288,
+      "symlinks": 0,
+      "last_mtime_ns": 1794853001482789000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {},
+  "log_tails": {}
+}

@@ -1,0 +1,16 @@
+name: bsrnn_flow_infer
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - ffmpeg
+  - pip:
+      - numpy
+      - scipy
+      - soundfile
+      - soxr
+      - pytorch-lightning==2.5.2
+      - torch-ema
+      - espnet==202511
+      - espnet-model-zoo

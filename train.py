@@ -20,6 +20,7 @@ from enhance_dream.device import (
     manual_seed_all,
     set_rng_state,
 )
+from enhance_dream.device_audit import dream_device_audit
 
 # torch_npu must be imported before Accelerate inspects the available backend.
 ensure_npu_imported()
@@ -156,9 +157,9 @@ def _build_parser() -> argparse.ArgumentParser:
     model = parser.add_argument_group("model")
     model.add_argument(
         "--audio-backend",
-        choices=("wavtokenizer", "s3_sense"),
+        choices=("wavtokenizer", "s3_sense", "longcat_semantic"),
         default="wavtokenizer",
-        help="Audio target/decode backend: wavtokenizer (default) or s3_sense (S3 + SenSE CFM).",
+        help="Audio target/decode backend: wavtokenizer, s3_sense, or longcat_semantic (train-only).",
     )
     model.add_argument("--wavtokenizer-config", default=None)
     model.add_argument("--wavtokenizer-ckpt", default=None)
@@ -166,6 +167,9 @@ def _build_parser() -> argparse.ArgumentParser:
     model.add_argument("--audio-token-rate", type=float, default=None, help="Discrete audio token rate (Hz). Defaults: 75 wavtokenizer / 50 s3_sense.")
     model.add_argument("--s3tokenizer-model-name", default=None)
     model.add_argument("--s3tokenizer-download-root", default=None)
+    model.add_argument("--longcat-root", default=None, help="LongCat-Audio-Codec repository root.")
+    model.add_argument("--longcat-encoder-config", default=None)
+    model.add_argument("--longcat-encoder-ckpt", default=None)
     model.add_argument("--sense-root", default=None)
     model.add_argument("--sense-fm-config", default=None)
     model.add_argument("--sense-fm-ckpt", default=None)
@@ -311,7 +315,12 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--debug-parameters", action="store_true", help="Print per-rank parameter diagnostics before accelerator.prepare().")
 
     logging = parser.add_argument_group("logging")
-    logging.add_argument("--report-to", choices=("none", "wandb", "tensorboard", "all"), default="none")
+    logging.add_argument(
+        "--report-to",
+        choices=("wandb", "tensorboard", "all"),
+        default="wandb",
+        help="Experiment tracker. W&B is enabled by default; use offline mode when the network is unavailable.",
+    )
     logging.add_argument("--wandb-project", default="dream-gsr")
     logging.add_argument("--wandb-entity", default=None)
     logging.add_argument("--wandb-mode", choices=("online", "offline", "disabled"), default="online")
@@ -395,6 +404,13 @@ def _load_config_defaults(config_path: str | None, parser: argparse.ArgumentPars
     if data_config:
         data_path = _resolve_config_path(data_config, path.parent)
         data_loaded = _load_data_config_mapping(data_path)
+        # Dataset manifests may carry sampler metadata (for example the
+        # canonical max duration and source weighting policy).  The training
+        # CLI receives the resolved source lists below; sampler metadata is
+        # documented for the dataset pipeline but is not an argparse option.
+        # Keep it in the manifest without making every training config fail
+        # during strict unknown-key validation.
+        data_loaded.pop("sampling", None)
         # Keep nested source lists intact; do not flatten list[dict].
         data_defaults = dict(data_loaded)
         data_defaults["data_config"] = str(data_path)
@@ -459,6 +475,11 @@ def parse_args() -> argparse.Namespace:
     elif backend == "s3_sense":
         if args.audio_token_rate is None:
             args.audio_token_rate = 50.0
+    elif backend == "longcat_semantic":
+        if args.audio_token_rate is None:
+            args.audio_token_rate = 1000.0 / 60.0
+        if int(args.audio_codebook_size) != 8192:
+            parser.error("--audio-backend longcat_semantic requires --audio-codebook-size 8192")
     else:
         parser.error(f"unsupported --audio-backend={backend!r}")
     if backend == "wavtokenizer" and args.audio_token_rate is None:
@@ -896,9 +917,16 @@ def compute_loss_and_metrics(
         )
         codec_valid_lengths = se_valid_lengths
         if source_sample_rate != codec.sample_rate:
-            clean_codec_audio = AF.resample(
-                clean_source_audio, source_sample_rate, codec.sample_rate
-            )
+            if clean_source_audio.device.type == "npu":
+                from enhance_dream.npu_spectral import get_npu_resampler
+
+                clean_codec_audio = get_npu_resampler(
+                    source_sample_rate, codec.sample_rate, clean_source_audio.device
+                )(clean_source_audio)
+            else:
+                clean_codec_audio = AF.resample(
+                    clean_source_audio, source_sample_rate, codec.sample_rate
+                )
             if se_valid_lengths is not None:
                 codec_valid_lengths = torch.clamp(
                     (
@@ -1313,6 +1341,9 @@ def save_checkpoint(
     os.replace(tmp_path, ckpt_path)
     latest_path = output_dir / "latest.pt"
     accelerator.save({"path": str(ckpt_path), "step": step}, latest_path)
+    from urgent_validation.queue import enqueue
+    family = 'ar' if getattr(args, 'model_arch', '') == 'native_audio_ar' else 'semantic'
+    enqueue(ckpt_path, step, family, ckpt_args)
     return ckpt_path
 
 
@@ -1579,6 +1610,24 @@ def main() -> None:
     set_seed(args.seed)
     model = build_enhancer(args).to(device)
     stage.log("Dream/semantic model loaded and moved to device")
+    device_audit = dream_device_audit(
+        model,
+        tokenizer=codec,
+        expected_device=device,
+    )
+    if accelerator.is_main_process:
+        (output_dir / "device_audit.json").write_text(
+            json.dumps(device_audit, indent=2, sort_keys=True) + "\n"
+        )
+    if device_audit["violations"]:
+        raise RuntimeError(
+            "Dream+DiT device placement violation before training: "
+            f"{device_audit['violations']}"
+        )
+    stage.log(
+        "Dream+DiT device audit passed | "
+        f"modules={len(device_audit['modules'])} expected={device}"
+    )
 
     if args.gradient_checkpointing and hasattr(model.model, "gradient_checkpointing_enable"):
         model.model.gradient_checkpointing_enable()
@@ -1751,6 +1800,7 @@ def main() -> None:
 
     model.train()
     step = start_step
+    last_saved_step = None
     running_loss = 0.0
     running_metric_sums: dict[str, float] = {}
     running_metric_counts: dict[str, int] = {}
@@ -1873,11 +1923,13 @@ def main() -> None:
                             )
                             accelerator.log(valid_metrics, step=step)
 
-                    if args.save_every > 0 and step % args.save_every == 0:
+                    from urgent_validation.queue import due as urgent_validation_due
+                    if (args.save_every > 0 and step % args.save_every == 0) or urgent_validation_due(step):
                         accelerator.wait_for_everyone()
                         if accelerator.is_main_process:
                             ckpt_path = save_checkpoint(output_dir, step, model, optimizer, args, accelerator)
                             accelerator.print(f"saved checkpoint: {ckpt_path}")
+                            last_saved_step = step
                         accelerator.wait_for_everyone()
 
                     if step >= args.max_steps:
@@ -1888,7 +1940,9 @@ def main() -> None:
 
     accelerator.wait_for_everyone()
     if accelerator.is_main_process:
-        ckpt_path = save_checkpoint(output_dir, step, model, optimizer, args, accelerator)
+        ckpt_path = output_dir / f"checkpoint_step_{step:08d}.pt"
+        if last_saved_step != step:
+            ckpt_path = save_checkpoint(output_dir, step, model, optimizer, args, accelerator)
         accelerator.print(f"training done | final checkpoint: {ckpt_path}")
     accelerator.wait_for_everyone()
     accelerator.end_training()

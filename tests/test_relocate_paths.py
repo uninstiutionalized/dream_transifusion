@@ -31,7 +31,8 @@ class RelocatePathsTests(unittest.TestCase):
     def test_specific_weight_prefix_precedes_code_root(self):
         source = f"{OLD_ACCOUNT}/remote/code/SenSE/ckpts/SenSE_Base/SenSE_CFM.safetensors"
         self.assertEqual(relocate_value(source), str(CKPT_ROOT / "SenSE/SenSE_Base/SenSE_CFM.safetensors"))
-        self.assertEqual(relocate_value(f"{OLD_ACCOUNT}/remote/code/SenSE"), str(CODE_ROOT / "SenSE"))
+        self.assertEqual(relocate_value(f"{OLD_ACCOUNT}/remote/code/SenSE"), str(CODE_ROOT / "gse_baseline/SenSE"))
+        self.assertEqual(relocate_value(f"{OLD_ACCOUNT}/remote/code/unipase"), str(CODE_ROOT / "gse_baseline/unipase"))
 
     def test_local_and_source_server_weight_paths(self):
         for source in (

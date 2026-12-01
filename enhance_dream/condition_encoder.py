@@ -266,7 +266,12 @@ class WavLMSemanticEncoder(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(d_model, hidden_size),
         )
-
+        # Keep the fixed NPU DSP kernels alive across training steps. Creating
+        # NPUResampler on every WavLM call rebuilds the torchaudio sinc kernel
+        # on CPU and copies it back to the accelerator, which is a hidden
+        # per-step CPU cost on the Dream+DiT path. WavLM uses the shared
+        # process-local resampler cache instead of constructing all Mel filter
+        # banks or a new sinc kernel on every call.
     def freeze_backbone(self) -> None:
         for param in self.wavlm.parameters():
             param.requires_grad_(False)
@@ -310,7 +315,18 @@ class WavLMSemanticEncoder(nn.Module):
     def forward(self, audio: torch.Tensor, sample_rate: int, target_len: int | None = None) -> torch.Tensor:
         audio = _to_mono(audio).to(dtype=torch.float32)
         if sample_rate != self.wavlm_sample_rate:
-            audio = AF.resample(audio, sample_rate, self.wavlm_sample_rate)
+            if audio.device.type == "npu":
+                # torchaudio's functional resampler is not the production
+                # device path on Ascend.  Use the same real NPU sinc kernel
+                # as Whisper/S3/Mel so the Dream condition branch never
+                # silently crosses back to CPU.
+                from enhance_dream.npu_spectral import get_npu_resampler
+
+                audio = get_npu_resampler(
+                    sample_rate, self.wavlm_sample_rate, audio.device
+                )(audio)
+            else:
+                audio = AF.resample(audio, sample_rate, self.wavlm_sample_rate)
 
         wavlm_device = next(self.wavlm.parameters()).device
         wavlm_dtype = next(self.wavlm.parameters()).dtype
@@ -618,6 +634,19 @@ class FusionConditionEncoder(nn.Module):
         freeze_backbone = getattr(self.semantic_encoder, "freeze_backbone", None)
         if freeze_backbone is not None:
             freeze_backbone()
+
+    def train(self, mode: bool = True):
+        """Keep frozen semantic backbones in eval mode during Dream training.
+
+        ``nn.Module.train()`` recurses into every child and would otherwise
+        undo ``freeze_feature_extractors()`` whenever the top-level Dream
+        model enters training mode.  The learned projector/fusion layers
+        still follow the requested mode; only the frozen WavLM/Whisper stack
+        is pinned to eval so dropout and layerdrop cannot change conditions.
+        """
+        super().train(mode)
+        self.freeze_feature_extractors()
+        return self
 
     def _condition_len(self, audio: torch.Tensor, sample_rate: int, target_len: int) -> int | None:
         if self.condition_time_mode == "target":

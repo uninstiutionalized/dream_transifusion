@@ -12,16 +12,16 @@ def main():
     parser.add_argument('--config', default='configs/transfusion/smoke_prefix.yaml')
     parser.add_argument('--output-dir', required=True)
     args = parser.parse_args()
-    from enhance_transfusion.config import load_config
-    from enhance_transfusion.runtime import setup_runtime, seed_all, device_audit
+    from enhance_joint_cfm.config import load_config
+    from enhance_joint_cfm.runtime import setup_runtime, seed_all, device_audit
     cfg = load_config(args.config)
     if not cfg['model']['semantic_fm_grad'] or cfg['model']['noisy_mel_layout'] != 'prefix':
         parser.error('This audit requires joint gradients and the shared-projection prefix layout')
     setup_runtime(cfg['runtime']['cpu_threads'])
     import torch
     from accelerate import Accelerator
-    from enhance_transfusion.model import build_model
-    from enhance_transfusion.data import Frontend, fixture_batches
+    from enhance_joint_cfm.model import build_model
+    from enhance_joint_cfm.data import Frontend, fixture_batches
     acc = Accelerator(mixed_precision=cfg['optim']['mixed_precision'])
     if acc.device.type != 'npu' or acc.num_processes != 1:
         raise RuntimeError('Use one allocated Ascend NPU')

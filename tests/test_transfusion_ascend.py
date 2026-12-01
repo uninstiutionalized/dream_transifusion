@@ -5,8 +5,8 @@ import pytest
 import torch
 
 from enhance_dream.device import npu_available
-from enhance_transfusion.layers import attention
-from enhance_transfusion.model import valid_mask
+from enhance_joint_cfm.layers import attention
+from enhance_joint_cfm.model import valid_mask
 from test_transfusion import tiny, batch
 
 pytestmark = pytest.mark.skipif(not npu_available(), reason='Allocated Ascend runtime required')
@@ -28,7 +28,7 @@ def test_incremental_attention_with_strided_cache_and_padding(length):
 
 
 def test_bf16_nonzero_lora_merge_on_npu():
-    from enhance_transfusion.layers import LoRALinear, merged_lora_weights
+    from enhance_joint_cfm.layers import LoRALinear, merged_lora_weights
     torch.manual_seed(8)
     module = LoRALinear(torch.nn.Linear(128, 256, bias=False).to('npu', dtype=torch.bfloat16),
                         rank=16, alpha=32, dropout=0).eval()
@@ -45,8 +45,8 @@ def test_bf16_nonzero_lora_merge_on_npu():
 
 
 def test_incremental_ar_cache_matches_full_history_on_npu():
-    from enhance_transfusion.layers import QwenSpec
-    from enhance_transfusion.model import Transfusion
+    from enhance_joint_cfm.layers import QwenSpec
+    from enhance_joint_cfm.model import Transfusion
     spec = QwenSpec(hidden_size=32, intermediate_size=64, num_hidden_layers=2,
                     num_attention_heads=4, num_key_value_heads=2, head_dim=128)
     model = Transfusion(spec, codebook_size=8, mel_dim=4).to('npu').eval()

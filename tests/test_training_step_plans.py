@@ -5,11 +5,12 @@ from enhance_cfm.step_plans import (
     StepPlanRequired,
     apply_cfm_plan,
     apply_transfusion_plan,
+    frame_exposure,
     plan_details,
     select_step_plan,
     updates_for_nominal_frames,
 )
-from enhance_transfusion.config import load_config
+from enhance_joint_cfm.config import load_config
 
 
 class TrainingStepPlanTests(unittest.TestCase):
@@ -39,6 +40,16 @@ class TrainingStepPlanTests(unittest.TestCase):
         self.assertEqual(tf1['optim']['max_updates'], 20000)
         self.assertEqual(tf2['optim']['schedule_start_update'], 20000)
         self.assertEqual(tf2['optim']['max_updates'], 60000)
+
+    def test_frame_exposure_reports_noncanonical_budget(self):
+        canonical = frame_exposure('20k_40k', world_size=8, frames_per_rank=76800)
+        self.assertTrue(canonical['matches_canonical'])
+        self.assertEqual(canonical['actual_global_frames_per_update'], 614400)
+        reduced = frame_exposure('20k_40k', world_size=8, frames_per_rank=38400)
+        self.assertFalse(reduced['matches_canonical'])
+        self.assertAlmostEqual(reduced['ratio_to_canonical'], 0.5)
+        self.assertEqual(reduced['stage1_updates_for_same_exposure'], 40000)
+        self.assertEqual(reduced['stage2_new_updates_for_same_exposure'], 80000)
 
     def test_noninteractive_selection_is_required_and_interactive_selection_works(self):
         with self.assertRaises(StepPlanRequired):

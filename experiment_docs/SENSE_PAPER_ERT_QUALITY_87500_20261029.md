@@ -61,7 +61,7 @@ quality_dnsmos_gt3p4_utmos_gt3_nisqa_gt3_20261029/sense_paper_full_noise_2026102
 - 挂载：`/aistor/sjtu/hpc_stor01/home/chenguanyu` 在容器内保持同一路径。
 - 首次提交：`job-179328700367841857215-chenguanyu`，在 `szaic-mlops-npu-0006` 分配到单 task 8 NPU；训练前安装 TensorBoard 时因系统 site-packages 无写权限退出（Error），未产生训练更新。
 - 启动修正：TensorBoard 及缺少依赖安装到本次输出下 `python_deps/`，通过 `PYTHONPATH` 使用，不写容器系统 Python。
-- 正式重提 parent job ID：`job-179328709817862416627-chenguanyu`；task 为 `job-179328709817862416627-chenguanyu-master-0`，Running，节点 `szaic-mlops-npu-0006`，一个 task 内 8 NPU。
+- 正式重提 parent job ID：`job-179328709817862416627-chenguanyu`；task 为 `job-179328709817862416627-chenguanyu-master-0`，Completed，节点 `szaic-mlops-npu-0006`，一个 task 内 8 NPU。
 - 复用已有训练实现，本次不另提交 smoke。packed 清单全量时长和条数复核通过，53 个 clean/noise/RIR 路径抽查均存在。
 
 启动后检查 `allocation.json`、8 份 `runtime_rank*.json`、`rank_logs/`、`metrics.jsonl` 和 TensorBoard。
@@ -75,3 +75,34 @@ TensorBoard 已产生事件文件，启动期间未发现训练异常。
 范围 `4.51–7.76 s`。这是启动阶段短窗口速度，长期速度以 `metrics.jsonl` 为准。
 八份 rank 日志未发现训练异常；TensorBoard 事件中已确认 `train/loss` 和 `train/lr`。
 机器可读验收记录为输出下 `startup_validation.json`，最新作业登记为 `job.json`。
+
+## 最新 checkpoint 推理与评测
+
+训练任务最终于 2026-11-04 完成，`metrics.jsonl` 共 87,500 条，最终 checkpoint 为
+`model_87500.pt`。训练长期速度（最后 5,000 updates）平均 **5.56 s/update**；最终 update
+loss `0.6027`。训练 job 为 `job-179328709817862416627-chenguanyu`，单 task、8 NPU，
+节点 `szaic-mlops-npu-0006`。
+
+使用统一 URGENT 2026 nonblind 1023 条输入完成推理，Dream Stage-2 checkpoint
+`runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt`，
+Dream 2 步，CFM Euler 8 NFE，`cfg_strength=0.5`，`cfg_null_mode=token_and_noisy`，seed 0，
+最长 10 秒窗口、1 秒重叠。推理 job 为 `job-179378780651374085696-chenguanyu`，8 个
+shard 全部在 `szaic-mlops-npu-0006`，1023/1023 成功、0 failed。输出为
+`runs/inference_urgent26_nonblind_sense_ert_quality_87500_dream2_cfm8_20261104/`。
+
+统一评测结果如下：
+
+| 训练组 | checkpoint | DNSMOS SIG | DNSMOS BAK | DNSMOS OVRL | DNSMOS P808 | UTMOS | NISQA MOS | CAcc | WER | CER |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ERT 三指标 clean 子集 | 87.5k | **3.396** | **4.073** | **3.146** | **3.717** | **2.749** | **3.685** | 0.8032 | 0.3336 | 0.1968 |
+
+质量评测 job 为 `job-179378913473522524490-chenguanyu`（`eval-ascend-cann8.2-v2`，
+单 NPU）；ASR job 为 `job-179379018952891265448-chenguanyu`（`ascend-espnet-cann8.2`，
+单 task、4 NPU）。质量原始指标位于推理目录 `eval_ascend/_dnsmos.json`、
+`_utmos.json`、`_nisqa.json`，ASR 汇总位于 `eval_ascend/urgent2026/urgent2026_metrics.json`。
+ASR 镜像未安装 `flash_attn`，OWSM 日志显示使用 ESPnet 默认注意力；这只影响 ASR 评测速度。
+
+相对上一版全噪声 87.5k（DNSMOS 3.375/4.054/3.118/3.685，UTMOS 2.618，NISQA 3.438，
+CAcc 0.8102，WER 0.3271，CER 0.1898），本次 SIG/BAK/OVRL/P808 分别 `+0.021/+0.019/+0.028/+0.032`，
+UTMOS `+0.131`，NISQA `+0.247`；CAcc `-0.0070`，WER `+0.0065`，CER `+0.0070`。
+因此筛选 clean 数据对感知质量有明显帮助，但 ASR 内容指标出现小幅退化。

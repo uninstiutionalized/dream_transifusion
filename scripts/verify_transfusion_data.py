@@ -9,8 +9,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import torch
-from enhance_transfusion.config import load_config
-from enhance_transfusion.data import create_loader
+from enhance_joint_cfm.config import load_config
+from enhance_joint_cfm.data import create_loader
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)

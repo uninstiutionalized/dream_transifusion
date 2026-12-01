@@ -1,4 +1,6 @@
-# Dream-GSR 项目与流程概览
+# Dream-GSR：Dream＋S3级联流程详解
+
+本文详细介绍Dream离散语义前端与CFM解码器的级联路径。2026-12的全部主线还包括LongCat、Native连续latent联合模型及冻结CTC条件；完整结构入口见[CODE_LAYOUT.md](CODE_LAYOUT.md)，当前数据与训练量见[DATA_RECIPE.md](DATA_RECIPE.md)。下文历史参数不自动适用于其他模型。
 
 本文档面向第一次接触项目的人，说明项目要解决的问题、端到端链路、训练阶段和
 各阶段最重要的参数。具体路径清单见 `LOCAL_PATHS.md`，完整参数以 `configs/*.yaml`

@@ -1,0 +1,11 @@
+{
+  "audio_root": 1,
+  "languages": 6,
+  "batch_directories": 236,
+  "speaker_directories": 962957,
+  "mp3_directories": 962957,
+  "expected_audio_directories": 1926157,
+  "non_audio_allocated_bytes_measured": 21792051200,
+  "directory_allocated_bytes_estimate": 7889539072,
+  "note": "Directory count derived from audio_files.list; directory allocation estimated at observed 4096 bytes each. Metadata and root-file allocation measured exactly."
+}

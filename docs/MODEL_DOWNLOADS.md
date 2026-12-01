@@ -15,7 +15,8 @@
 | OWSM / RawNet3 | `espnet/owsm_v3.1_ebf` / `espnet/voxcelebs12_rawnet3` |
 | DNSMOS / NISQA | `audio_metrics/DNSMOS` / `audio_metrics/NISQA` |
 
-代码来源是 `CGY_WORK/code/dream-gsr`、`CGY_WORK/code/SenSE` 和
+代码来源是 `CGY_WORK/code/dream-gsr`、`CGY_WORK/code/gse_baseline/SenSE`、
+`CGY_WORK/code/gse_baseline/unipase` 和
 `CGY_WORK/code/AudioFeatExtraction`。模型架构 YAML 与 Python 源码仍属于代码目录，
 不能用 checkpoint 文件替代。HF 模型 ID（例如 `Dream-org/Dream-v0-Instruct-7B`）
 是远端仓库标识，不是旧服务器路径。

@@ -78,6 +78,24 @@ def test_fusion_condition_encoder_dispatches_to_whisper(monkeypatch):
     assert isinstance(encoder.semantic_encoder, WhisperSemanticEncoder)
 
 
+def test_fusion_train_keeps_frozen_whisper_backbone_in_eval(monkeypatch):
+    fake = _patch_whisper_loader(monkeypatch)
+    encoder = FusionConditionEncoder(
+        hidden_size=8,
+        condition_mode="semantic",
+        semantic_backbone="whisper",
+        whisper_path="fake-large-v3.pt",
+    )
+    encoder.freeze_feature_extractors()
+    encoder.train()
+    assert encoder.training
+    assert not fake.training
+    assert encoder.semantic_encoder.projector.training
+    encoder.eval()
+    assert not encoder.training
+    assert not fake.training
+
+
 def test_openai_whisper_loader_requires_local_checkpoint(tmp_path: Path):
     with pytest.raises(FileNotFoundError, match="Whisper checkpoint does not exist"):
         condition_encoder._load_openai_whisper_encoder(str(tmp_path / "large-v3.pt"))

@@ -22,6 +22,9 @@ import torchaudio
 from torch.nn import functional as F
 
 
+_RESAMPLER_CACHE: dict[tuple[str, int, int], "NPUResampler"] = {}
+
+
 class NPUResampler:
     """Polyphase resampling with the torchaudio kernel and NPU matmul.
 
@@ -75,6 +78,20 @@ class NPUResampler:
         expected = (flat.shape[-1] * self.target_rate + self.source_rate - 1) // self.source_rate
         values = values[..., :expected]
         return values.reshape(*original_shape[:-1], expected)
+
+
+def get_npu_resampler(
+    source_rate: int, target_rate: int, device: torch.device | str
+) -> NPUResampler:
+    """Return a process-local cached fixed NPU sinc resampler."""
+
+    resolved = torch.device(device)
+    key = (str(resolved), int(source_rate), int(target_rate))
+    resampler = _RESAMPLER_CACHE.get(key)
+    if resampler is None:
+        resampler = NPUResampler(source_rate, target_rate, resolved)
+        _RESAMPLER_CACHE[key] = resampler
+    return resampler
 
 
 class NPUAudioFrontend:
@@ -298,7 +315,7 @@ class NPUAudioFrontend:
 
     @torch.no_grad()
     def __call__(self, wav, clean, lengths):
-        """Match ``enhance_transfusion.spectral.SpectralFrontend`` contract."""
+        """Match ``enhance_joint_cfm.spectral.SpectralFrontend`` contract."""
         wav = wav.to(self.device, dtype=torch.float32)
         clean = None if clean is None else clean.to(self.device, dtype=torch.float32)
         if wav.ndim == 3:
@@ -327,4 +344,4 @@ class NPUAudioFrontend:
         return result
 
 
-__all__ = ["NPUAudioFrontend", "NPUResampler"]
+__all__ = ["NPUAudioFrontend", "NPUResampler", "get_npu_resampler"]

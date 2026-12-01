@@ -1,5 +1,9 @@
 # CFM 30k/60k 单机 8 卡速度诊断（2026-10-19）
 
+> 2026-11-06：按用户要求，下文的 6-update 速度测试、nockpt A/B 目录、临时 checkpoint
+> 和 profiler trace 已清理；统计结论保留。必要 JSON 汇总及删除范围见
+> [清理记录](SMOKE_CLEANUP_20261106.md)，原始临时路径不再可用。
+
 本次按统一的 `30k_60k` step plan 做本地单机 8 卡诊断，目标是确认实际每步速度、动态时长组批和 Ascend FlashAttention 路由。任务没有提交 VC；使用本机容器 `495519a6f877`，节点为 `szaic-hpc-debug-0003`，镜像为
 `hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cfm-cann8.2-torch2.6`。
 

@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from enhance_transfusion.config import ROOT, load_config, validate_training_resume
-from enhance_transfusion.runtime import make_optimizer, set_learning_rates, save_checkpoint, load_checkpoint
+from enhance_joint_cfm.config import ROOT, load_config, validate_training_resume
+from enhance_joint_cfm.runtime import make_optimizer, set_learning_rates, save_checkpoint, load_checkpoint
 from scripts.train_transfusion_two_stage import plan_stages
 from test_transfusion import tiny, batch
 

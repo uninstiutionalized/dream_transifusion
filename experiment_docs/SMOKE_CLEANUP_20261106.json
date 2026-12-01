@@ -1,0 +1,1223 @@
+{
+  "root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr",
+  "created_at": "2026-11-06T13:43:44+08:00",
+  "status": "partial_permission_denied",
+  "authorization": "User explicitly requested deletion of smoke/debug experiment outputs and folders.",
+  "preflight": {
+    "local_process_dependencies": 0,
+    "project_processes_checked": 19,
+    "external_symlink_dependencies_depth3": 0,
+    "vc_running_job": "job-179380328996308815712-chenguanyu",
+    "vc_job_type": "formal LongCat training; output protected",
+    "longcat_smoke_job": "job-179380309160661291349-chenguanyu",
+    "longcat_smoke_state": "Completed"
+  },
+  "protected_paths": [
+    "runs/transfusion_dream7b_joint_from90k_20k40k_20261106",
+    "runs/transfusion_dream7b_30k60k_10s_npu",
+    "runs/cfm_emilia_longcat_semantic_20k40k_8npu_20261104",
+    "runs/sense_paper_ert_quality_full_noise_87500_8npu_20261029",
+    "runs/transfusion_dream7b_dlm_latent_timuse_lora_acoustic_only_38400f",
+    "runs/bigvgan_codeswitch_compare_20261104",
+    "runs/bigvgan_npu_padding_diag_20261104",
+    "runs/codeswitch_asru2019_timuse",
+    "runs/transfusion_clean_durations_emilia_full_20261018",
+    "runs/transfusion_emilia_packed_20261008",
+    "runs/sense_cfm_data_index"
+  ],
+  "directories": 47,
+  "standalone_files": 13,
+  "unique_allocated_file_bytes": 40062025728,
+  "reclaimable_file_bytes": 40062025728,
+  "records": [
+    {
+      "path": "_smoke_aatc_delta_cacc",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 23,
+      "logical_bytes": 14077,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:43:44+08:00"
+    },
+    {
+      "path": "runs/cfm_emilia_escus_traffic_28x1024_30k60k_nockpt_ab_20261019",
+      "kind": "directory",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 2,
+      "logical_bytes": 116478,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:43:44+08:00"
+    },
+    {
+      "path": "runs/cfm_emilia_escus_traffic_28x1024_30k60k_speed_local8_20261019",
+      "kind": "directory",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 170,
+      "logical_bytes": 13641664980,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/cfm_emilia_escus_traffic_28x1024_30k60k_speed_local8_20261019/latest.json": {
+          "update": 6,
+          "audio_frames": 3642900,
+          "stage": 2,
+          "checkpoint": "model_6.pt"
+        },
+        "runs/cfm_emilia_escus_traffic_28x1024_30k60k_speed_local8_20261019/runtime_rank0.json": {
+          "rank": 0,
+          "world_size": 8,
+          "hostname": "szaic-hpc-debug-0003",
+          "device": "npu:0",
+          "s3_device": "npu:0",
+          "dsp_device": "npu:0",
+          "parameters": 426153572,
+          "torch_version": "2.6.0+cpu",
+          "torch_npu_version": "2.6.0",
+          "start_update": 0,
+          "audio_frames": 0,
+          "signature": "8986d201a9a629aa419fcec238778eca9f00c8b13428d365bfb75374dcdf8c7d",
+          "step_plan": "30k_60k",
+          "stage_targets": [
+            30000,
+            90000
+          ],
+          "frames_per_rank": 76800,
+          "max_samples": 128,
+          "total_memory": 65452113920,
+          "initialization": "random CFM/DiT"
+        }
+      },
+      "deleted_at": "2026-11-06T13:43:45+08:00"
+    },
+    {
+      "path": "runs/cfm_emilia_longcat_smoke_20261104",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 19,
+      "logical_bytes": 5442381375,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/cfm_emilia_longcat_smoke_20261104/latest.json": {
+          "update": 1,
+          "audio_frames": 7271,
+          "stage": 1,
+          "checkpoint": "model_1.pt"
+        },
+        "runs/cfm_emilia_longcat_smoke_20261104/runtime_rank0.json": {
+          "rank": 0,
+          "world_size": 1,
+          "hostname": "job-179380309160661291349-chenguanyu-master-0",
+          "device": "npu:0",
+          "tokenizer": "longcat_semantic",
+          "tokenizer_device": "npu:0",
+          "tokenizer_codebook_size": 8192,
+          "tokenizer_token_rate": 16.666666666666668,
+          "dsp_device": "npu",
+          "parameters": 340090468,
+          "torch_version": "2.6.0+cpu",
+          "torch_npu_version": "2.6.0",
+          "start_update": 0,
+          "audio_frames": 0,
+          "signature": "b7a1af86ce3152f2207b1fb5657f36cd5e6adc73e4ca79ecd20578a5ad11c465",
+          "step_plan": "20k_40k",
+          "stage_targets": [
+            20000,
+            60000
+          ],
+          "frames_per_rank": 12000,
+          "max_samples": 16,
+          "total_memory": 65452113920,
+          "initialization": "random CFM/DiT"
+        }
+      },
+      "deleted_at": "2026-11-06T13:43:45+08:00"
+    },
+    {
+      "path": "runs/cfm_s3_quant_npu_timing3",
+      "kind": "directory",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 2,
+      "logical_bytes": 1834,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/cfm_s3_quant_npu_timing3/runtime.json": {
+          "device": "npu:0",
+          "num_processes": 4,
+          "batch_size_per_device": 8,
+          "global_batch_size": 32,
+          "max_updates": 3,
+          "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src"
+        }
+      },
+      "deleted_at": "2026-11-06T13:43:45+08:00"
+    },
+    {
+      "path": "runs/cfm_timing_4npu",
+      "kind": "directory",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 0,
+      "logical_bytes": 0,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:43:45+08:00"
+    },
+    {
+      "path": "runs/cfm_timing_4npu2",
+      "kind": "directory",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 2,
+      "logical_bytes": 1826,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/cfm_timing_4npu2/runtime.json": {
+          "device": "npu:0",
+          "num_processes": 4,
+          "batch_size_per_device": 8,
+          "global_batch_size": 32,
+          "max_updates": 3,
+          "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src"
+        }
+      },
+      "deleted_at": "2026-11-06T13:43:45+08:00"
+    },
+    {
+      "path": "runs/cfm_timing_breakdown_4npu",
+      "kind": "directory",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 2,
+      "logical_bytes": 1835,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/cfm_timing_breakdown_4npu/runtime.json": {
+          "device": "npu:0",
+          "num_processes": 4,
+          "batch_size_per_device": 8,
+          "global_batch_size": 32,
+          "max_updates": 1,
+          "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src"
+        }
+      },
+      "deleted_at": "2026-11-06T13:43:45+08:00"
+    },
+    {
+      "path": "runs/debug_dlm_latent_frameequiv_19200_20261020",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 2,
+      "logical_bytes": 12579,
+      "status": "permission_denied",
+      "error": "[Errno 13] Permission denied: 'launch.sh'",
+      "owner_uid": 10765
+    },
+    {
+      "path": "runs/debug_infer_one_0921",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 4,
+      "logical_bytes": 334667,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/debug_infer_one_0921/summary.json": {
+          "audio_backend": "s3_sense",
+          "cfm_condition_dir": null,
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt",
+          "checkpoint_step": 150000,
+          "chunk_batch_size": 1,
+          "chunk_seconds": 10.0,
+          "codebook_size": 4096,
+          "codec_sample_rate": 16000,
+          "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "decode_strategy": "legacy",
+          "device": "npu",
+          "failed": 0,
+          "failures": [],
+          "file_batch_size": 1,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+          "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_one_0921/manifest.jsonl",
+          "max_native_seconds": 10.0,
+          "model_arch": "dream_lora",
+          "num_files": 1,
+          "num_shards": 1,
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_one_0921",
+          "overlap_seconds": 1.0,
+          "processed": 1,
+          "prompt": "Restore the speech and make it sound clean and natural.",
+          "restore_mode": "variable_length_capped",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2",
+          "seed": 42,
+          "shard_index": 0,
+          "skipped": 0,
+          "source_sample_rate": 16000,
+          "steps": 32,
+          "temperature": 0.0,
+          "token_rate": 50.0,
+          "variable_length": true,
+          "winner_segments": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/debug_infer_stages2_0921",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 9,
+      "logical_bytes": 3086981,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/debug_infer_stages2_0921/summary.json": {
+          "audio_backend": "s3_sense",
+          "cfm_condition_dir": null,
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt",
+          "checkpoint_step": 150000,
+          "chunk_batch_size": 1,
+          "chunk_seconds": 10.0,
+          "codebook_size": 4096,
+          "codec_sample_rate": 16000,
+          "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "decode_strategy": "legacy",
+          "device": "npu",
+          "failed": 0,
+          "failures": [],
+          "file_batch_size": 1,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+          "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_stages2_0921/manifest.jsonl",
+          "max_native_seconds": 10.0,
+          "model_arch": "dream_lora",
+          "num_files": 6,
+          "num_shards": 1,
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_stages2_0921",
+          "overlap_seconds": 1.0,
+          "processed": 6,
+          "prompt": "Restore the speech and make it sound clean and natural.",
+          "restore_mode": "variable_length_capped",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2",
+          "seed": 42,
+          "shard_index": 0,
+          "skipped": 0,
+          "source_sample_rate": 16000,
+          "steps": 32,
+          "temperature": 0.0,
+          "token_rate": 50.0,
+          "variable_length": true,
+          "winner_segments": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/debug_infer_stages_0921",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 9,
+      "logical_bytes": 3086972,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/debug_infer_stages_0921/summary.json": {
+          "audio_backend": "s3_sense",
+          "cfm_condition_dir": null,
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt",
+          "checkpoint_step": 150000,
+          "chunk_batch_size": 1,
+          "chunk_seconds": 10.0,
+          "codebook_size": 4096,
+          "codec_sample_rate": 16000,
+          "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "decode_strategy": "legacy",
+          "device": "npu",
+          "failed": 0,
+          "failures": [],
+          "file_batch_size": 1,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+          "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_stages_0921/manifest.jsonl",
+          "max_native_seconds": 10.0,
+          "model_arch": "dream_lora",
+          "num_files": 6,
+          "num_shards": 1,
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_stages_0921",
+          "overlap_seconds": 1.0,
+          "processed": 6,
+          "prompt": "Restore the speech and make it sound clean and natural.",
+          "restore_mode": "variable_length_capped",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2",
+          "seed": 42,
+          "shard_index": 0,
+          "skipped": 0,
+          "source_sample_rate": 16000,
+          "steps": 32,
+          "temperature": 0.0,
+          "token_rate": 50.0,
+          "variable_length": true,
+          "winner_segments": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/debug_infer_two_0921",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 5,
+      "logical_bytes": 868210,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/debug_infer_two_0921/summary.json": {
+          "audio_backend": "s3_sense",
+          "cfm_condition_dir": null,
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt",
+          "checkpoint_step": 150000,
+          "chunk_batch_size": 1,
+          "chunk_seconds": 10.0,
+          "codebook_size": 4096,
+          "codec_sample_rate": 16000,
+          "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "decode_strategy": "legacy",
+          "device": "npu",
+          "failed": 0,
+          "failures": [],
+          "file_batch_size": 1,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+          "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_two_0921/manifest.jsonl",
+          "max_native_seconds": 10.0,
+          "model_arch": "dream_lora",
+          "num_files": 2,
+          "num_shards": 1,
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_infer_two_0921",
+          "overlap_seconds": 1.0,
+          "processed": 2,
+          "prompt": "Restore the speech and make it sound clean and natural.",
+          "restore_mode": "variable_length_capped",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2",
+          "seed": 42,
+          "shard_index": 0,
+          "skipped": 0,
+          "source_sample_rate": 16000,
+          "steps": 32,
+          "temperature": 0.0,
+          "token_rate": 50.0,
+          "variable_length": true,
+          "winner_segments": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/inference_urgent26_nonblind_sense_paper_87500_dream2_cfm8_20261023_smoke",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 4,
+      "logical_bytes": 334875,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/inference_urgent26_nonblind_sense_paper_87500_dream2_cfm8_20261023_smoke/summary.json": {
+          "audio_backend": "s3_sense",
+          "cfm_condition_dir": null,
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt",
+          "checkpoint_step": 150000,
+          "chunk_batch_size": 1,
+          "chunk_seconds": 10.0,
+          "codebook_size": 4096,
+          "codec_sample_rate": 16000,
+          "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "decode_strategy": "legacy",
+          "device": "npu:0",
+          "failed": 0,
+          "failures": [],
+          "file_batch_size": 1,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy",
+          "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_sense_paper_87500_dream2_cfm8_20261023_smoke/manifest.jsonl",
+          "max_native_seconds": 10.0,
+          "model_arch": "dream_lora",
+          "num_files": 1,
+          "num_shards": 1,
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/inference_urgent26_nonblind_sense_paper_87500_dream2_cfm8_20261023_smoke",
+          "overlap_seconds": 1.0,
+          "processed": 1,
+          "prompt": "Restore the speech and make it sound clean and natural.",
+          "restore_mode": "variable_length_capped",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2",
+          "seed": 42,
+          "shard_index": 0,
+          "skipped": 0,
+          "source_sample_rate": 16000,
+          "steps": 2,
+          "temperature": 0.0,
+          "token_rate": 50.0,
+          "variable_length": true,
+          "winner_segments": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/sense_frontend_cpu_npu_benchmark_20261017.json",
+      "kind": "file",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 1,
+      "logical_bytes": 947,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/sense_frontend_cpu_npu_benchmark_20261017.json": {
+          "batch_size": 2,
+          "seconds": 10.0,
+          "sample_rate": 24000,
+          "warmup": 2,
+          "repeats": 5,
+          "cpu_frontend_seconds": [
+            0.06162377097643912,
+            0.0659628399880603,
+            0.06412887899205089,
+            0.07393814402166754,
+            0.0635767849162221
+          ],
+          "npu_frontend_seconds": [
+            0.017814278951846063,
+            0.01719729509204626,
+            0.017178145004436374,
+            0.017187655088491738,
+            0.017158785020001233
+          ],
+          "cpu_median_seconds": 0.06412887899205089,
+          "npu_median_seconds": 0.017187655088491738,
+          "speedup_cpu_over_npu": 3.73110111076114,
+          "cpu_warmup_seconds": [
+            8.612812373088673,
+            0.06546057702507824
+          ],
+          "npu_warmup_seconds": [
+            0.18279534007888287,
+            0.017775718006305397
+          ],
+          "cpu_last_parts": {
+            "s3": 0.0256555910455063,
+            "mel": 0.034670220920816064,
+            "transfer": 0.0012574279680848122
+          },
+          "npu_last_parts": {
+            "s3": 0.013011557050049305,
+            "mel": 0.0014996500685811043,
+            "transfer": 0.0
+          }
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/sense_frontend_cpu_npu_benchmark_b8_20261017.json",
+      "kind": "file",
+      "reason": "CFM/frontend timing and short A/B diagnostic",
+      "file_count": 1,
+      "logical_bytes": 945,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/sense_frontend_cpu_npu_benchmark_b8_20261017.json": {
+          "batch_size": 8,
+          "seconds": 10.0,
+          "sample_rate": 24000,
+          "warmup": 2,
+          "repeats": 5,
+          "cpu_frontend_seconds": [
+            0.22649230400566012,
+            0.22805565409362316,
+            0.22829078591894358,
+            0.22697847697418183,
+            0.2275204510660842
+          ],
+          "npu_frontend_seconds": [
+            0.051532024051994085,
+            0.05112413095775992,
+            0.051301531959325075,
+            0.05126796197146177,
+            0.051058131037279963
+          ],
+          "cpu_median_seconds": 0.2275204510660842,
+          "npu_median_seconds": 0.05126796197146177,
+          "speedup_cpu_over_npu": 4.437868062567674,
+          "cpu_warmup_seconds": [
+            8.697621588944457,
+            0.23116320499684662
+          ],
+          "npu_warmup_seconds": [
+            0.15832405805122107,
+            0.051837095990777016
+          ],
+          "cpu_last_parts": {
+            "s3": 0.08044022799003869,
+            "mel": 0.14093586197122931,
+            "transfer": 0.0021350650349631906
+          },
+          "npu_last_parts": {
+            "s3": 0.04149433795828372,
+            "mel": 0.0027248780243098736,
+            "transfer": 0.0
+          }
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_dlm_latent_timuse_lora_acoustic_only",
+      "kind": "directory",
+      "reason": "failed initialization before any training checkpoint",
+      "file_count": 22,
+      "logical_bytes": 359288,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/transfusion_dream7b_dlm_latent_timuse_lora_acoustic_only/stage1/runtime.json": {
+          "device": "npu:0",
+          "world_size": 8,
+          "reference_world_size": 8,
+          "accumulation": 1,
+          "batch": {
+            "frames_per_rank": 76800,
+            "max_samples": 128,
+            "max_seconds": 30.0,
+            "window_samples": 65536,
+            "reference_world_size": 8,
+            "micro_frames": 0,
+            "micro_max_samples": 0
+          },
+          "hostname": "szaic-hpc-debug-0003",
+          "torch": "2.6.0+cpu",
+          "smoke": false,
+          "stress": false,
+          "benchmark": false,
+          "training_stage": 1,
+          "resume": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_dlm_latent_timuse_lora_frameequiv",
+      "kind": "directory",
+      "reason": "empty superseded debug output",
+      "file_count": 0,
+      "logical_bytes": 0,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_dynamic10s_bench_local8_20261019",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 36,
+      "logical_bytes": 256888,
+      "status": "deleted",
+      "retained_summaries": {
+        "runs/transfusion_dream7b_dynamic10s_bench_local8_20261019/runtime.json": {
+          "device": "npu:0",
+          "world_size": 8,
+          "reference_world_size": 8,
+          "accumulation": 1,
+          "batch": {
+            "frames_per_rank": 38400,
+            "max_samples": 128,
+            "max_seconds": 10.0,
+            "window_samples": 65536,
+            "reference_world_size": 8,
+            "micro_frames": 0,
+            "micro_max_samples": 0
+          },
+          "hostname": "szaic-hpc-debug-0003",
+          "torch": "2.6.0+cpu",
+          "smoke": false,
+          "stress": false,
+          "benchmark": true,
+          "training_stage": 1,
+          "resume": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_audit_20261018",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 4,
+      "logical_bytes": 89985,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:13+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_audit_local8_20261018",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 154,
+      "logical_bytes": 61856725,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:14+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_audit_local8_baseline_npu_20261019",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 44,
+      "logical_bytes": 810450,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:14+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_audit_local8_fixed_baseline_20261019",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 44,
+      "logical_bytes": 809905,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:14+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_audit_local8_nocheckpoint_20261018",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 4,
+      "logical_bytes": 26985,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:14+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_audit_local8_nocheckpoint_fixed_20261018",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 20,
+      "logical_bytes": 756976,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:14+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_audit_local8_skipmask_20261019",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 44,
+      "logical_bytes": 810038,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:15+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_current_local8_20261019",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 129,
+      "logical_bytes": 59863501,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:15+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_current_local8_baseline_npu_20261019",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 43,
+      "logical_bytes": 773069,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:15+08:00"
+    },
+    {
+      "path": "runs/transfusion_dream7b_fast10s_current_local8_baseline_npu_trace_20261019",
+      "kind": "directory",
+      "reason": "Dream speed/FlashAttention diagnostic",
+      "file_count": 131,
+      "logical_bytes": 73851016,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:16+08:00"
+    },
+    {
+      "path": "tmp/ascend-eval-s3-smoke",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 4,
+      "logical_bytes": 198167,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-eval-s3-smoke/summary.json": {
+          "audio_backend": "s3_sense",
+          "cfm_condition_dir": null,
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt",
+          "checkpoint_step": 150000,
+          "chunk_batch_size": 1,
+          "chunk_seconds": 10.0,
+          "codebook_size": 4096,
+          "codec_sample_rate": 16000,
+          "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "decode_strategy": "legacy",
+          "device": "npu:0",
+          "failed": 0,
+          "failures": [],
+          "file_batch_size": 1,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/aatc_testset_v1_release/noisy",
+          "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-eval-s3-smoke/manifest.jsonl",
+          "max_native_seconds": 10.0,
+          "model_arch": "dream_lora",
+          "num_files": 1,
+          "num_shards": 1,
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-eval-s3-smoke",
+          "overlap_seconds": 1.0,
+          "processed": 1,
+          "prompt": "Restore the speech and make it sound clean and natural.",
+          "restore_mode": "variable_length_capped",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_s3_sense_16k_whisper_layerweighted_lora64_stage2",
+          "seed": 42,
+          "shard_index": 0,
+          "skipped": 0,
+          "source_sample_rate": 16000,
+          "steps": 2,
+          "temperature": 0.0,
+          "token_rate": 50.0,
+          "variable_length": true,
+          "winner_segments": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:16+08:00"
+    },
+    {
+      "path": "tmp/ascend-eval-wavtokenizer-smoke",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 21,
+      "logical_bytes": 202909,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-eval-wavtokenizer-smoke/summary.json": {
+          "audio_backend": "wavtokenizer",
+          "cfm_condition_dir": null,
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_wavtokenizer_16k_whisper_layerweighted_lora64_stage2/checkpoint_step_00150000.pt",
+          "checkpoint_step": 150000,
+          "chunk_batch_size": 4,
+          "chunk_seconds": 10.0,
+          "codebook_size": 4096,
+          "codec_sample_rate": 24000,
+          "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_wavtokenizer_16k_whisper_layerweighted_lora64_stage2/config.json",
+          "decode_strategy": "legacy",
+          "device": "npu:0",
+          "failed": 0,
+          "failures": [],
+          "file_batch_size": 1,
+          "input_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/aatc_testset_v1_release/noisy",
+          "manifest": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-eval-wavtokenizer-smoke/manifest.jsonl",
+          "max_native_seconds": 10.0,
+          "model_arch": "dream_lora",
+          "num_files": 1,
+          "num_shards": 1,
+          "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-eval-wavtokenizer-smoke",
+          "overlap_seconds": 1.0,
+          "processed": 1,
+          "prompt": "Restore the speech and make it sound clean and natural.",
+          "restore_mode": "variable_length_capped",
+          "run_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/train_wavtokenizer_16k_whisper_layerweighted_lora64_stage2",
+          "seed": 42,
+          "shard_index": 0,
+          "skipped": 0,
+          "source_sample_rate": 16000,
+          "steps": 2,
+          "temperature": 0.0,
+          "token_rate": 75.0,
+          "variable_length": true,
+          "winner_segments": null
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:16+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-5da9e0o1",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 19,
+      "logical_bytes": 1613367,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:16+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-8nvlz1wd",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 16,
+      "logical_bytes": 1594861,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:16+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-_cs9_l__",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 22,
+      "logical_bytes": 3246493897,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-training-_cs9_l__/result.json": {
+          "source_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_en75_mls25.yaml",
+          "synthetic_data": true,
+          "steps": [
+            {
+              "step": 1,
+              "loss": 13.4366,
+              "nonfinite_logits": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 13.6775,
+              "nonfinite_logits": 0.0
+            }
+          ],
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-_cs9_l__/runs/full-model-startup/checkpoint_step_00000002.pt"
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:16+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-ddp4-d99kp5tj",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 30,
+      "logical_bytes": 2502407065,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-training-ddp4-d99kp5tj/result.json": {
+          "source_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml",
+          "synthetic_data": true,
+          "num_processes": 4,
+          "accelerate_log_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-ddp4-d99kp5tj/accelerate_logs",
+          "steps": [
+            {
+              "step": 1,
+              "loss": 12.3373,
+              "nonfinite_logits": 0.0
+            }
+          ],
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-ddp4-d99kp5tj/runs/full-model-startup/checkpoint_step_00000001.pt"
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:16+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-ddp4-mbop25i1",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 31,
+      "logical_bytes": 2502408302,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-training-ddp4-mbop25i1/result.json": {
+          "source_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml",
+          "synthetic_data": true,
+          "num_processes": 4,
+          "accelerate_log_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-ddp4-mbop25i1/accelerate_logs",
+          "steps": [
+            {
+              "step": 1,
+              "loss": 12.4081,
+              "nonfinite_logits": 0.0
+            }
+          ],
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-ddp4-mbop25i1/runs/full-model-startup/checkpoint_step_00000001.pt"
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:17+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-ddp4-n9qjuseo",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 29,
+      "logical_bytes": 2502406454,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:17+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-dye81o52",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 19,
+      "logical_bytes": 1602785,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:17+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-m1dzopqk",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 22,
+      "logical_bytes": 2502312820,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-training-m1dzopqk/result.json": {
+          "source_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml",
+          "synthetic_data": true,
+          "steps": [
+            {
+              "step": 1,
+              "loss": 12.0983,
+              "nonfinite_logits": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 13.1426,
+              "nonfinite_logits": 0.0
+            }
+          ],
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-m1dzopqk/runs/full-model-startup/checkpoint_step_00000002.pt"
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:17+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-omkqfnys",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 17,
+      "logical_bytes": 1138906,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:17+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-production-cvg8qg0w",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 9,
+      "logical_bytes": 2500759937,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-training-production-cvg8qg0w/result.json": {
+          "source_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_varlen_wavtokenizer_16k_whisper_lw_lora64_stage1.yaml",
+          "synthetic_data": false,
+          "steps": [
+            {
+              "step": 1,
+              "loss": 13.7075,
+              "nonfinite_logits": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 13.4369,
+              "nonfinite_logits": 0.0
+            }
+          ],
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-production-cvg8qg0w/runs/full-model-startup/checkpoint_step_00000002.pt"
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:17+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-production-ddp4-yymqo__h",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 9,
+      "logical_bytes": 2500797971,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-training-production-ddp4-yymqo__h/result.json": {
+          "source_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml",
+          "synthetic_data": false,
+          "num_processes": 4,
+          "steps": [
+            {
+              "step": 1,
+              "loss": 12.8906,
+              "nonfinite_logits": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 12.4343,
+              "nonfinite_logits": 0.0
+            }
+          ],
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-production-ddp4-yymqo__h/runs/full-model-startup/checkpoint_step_00000002.pt"
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:17+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-production-ndqoil_u",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 9,
+      "logical_bytes": 2500759546,
+      "status": "deleted",
+      "retained_summaries": {
+        "tmp/ascend-training-production-ndqoil_u/result.json": {
+          "source_config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/train_varlen_s3_sense_16k_whisper_lw_lora64_stage1.yaml",
+          "synthetic_data": false,
+          "steps": [
+            {
+              "step": 1,
+              "loss": 13.387,
+              "nonfinite_logits": 0.0
+            },
+            {
+              "step": 2,
+              "loss": 12.8545,
+              "nonfinite_logits": 0.0
+            }
+          ],
+          "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/tmp/ascend-training-production-ndqoil_u/runs/full-model-startup/checkpoint_step_00000002.pt"
+        }
+      },
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-production-sin6xfjy",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 6,
+      "logical_bytes": 59740,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend-training-vt4uu7st",
+      "kind": "directory",
+      "reason": "1-2 update migration training smoke",
+      "file_count": 19,
+      "logical_bytes": 1158702,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_full_model_s3.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 16852,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_full_model_s3_auto.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 8320,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_full_model_s3_spawn.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 18902,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_full_model_s3_spectral_fix.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 18330,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_full_model_wavtokenizer.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 6629,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_full_model_wavtokenizer_spawn.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 21927,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_full_model_wavtokenizer_spectral_fix.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 19017,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_spectral_frontend_tests.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 2356,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_startup",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 4,
+      "logical_bytes": 34942,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_startup_original_s3.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 16992,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_startup_preflight.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 3560,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/ascend_training_data_tests.log",
+      "kind": "file",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 1,
+      "logical_bytes": 2102,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/path-migration-backup-74gkvj7a/_smoke_aatc_delta_cacc",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 10,
+      "logical_bytes": 0,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/path-migration-backup-deq4z4pb/_smoke_aatc_delta_cacc",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 10,
+      "logical_bytes": 0,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    },
+    {
+      "path": "tmp/urgent2026_spksim_smoke",
+      "kind": "directory",
+      "reason": "inference/evaluation/startup smoke or temporary log",
+      "file_count": 12,
+      "logical_bytes": 378529,
+      "status": "deleted",
+      "deleted_at": "2026-11-06T13:46:18+08:00"
+    }
+  ],
+  "resumed_at": "2026-11-06T13:46:13+08:00",
+  "remaining_allocated_file_bytes": 16384,
+  "removed_allocated_file_bytes": 40062009344,
+  "deleted_directories": 46,
+  "deleted_standalone_files": 13,
+  "completed_at": "2026-11-06T13:46:18+08:00",
+  "post_cleanup_verification": {
+    "checked_at": "2026-11-06T13:49:17+08:00",
+    "deleted_paths_absent": 59,
+    "permission_blocked_paths_present": 1,
+    "protected_paths_present": 11,
+    "training_logs_observed_after_cleanup": {
+      "dream_joint_update": 554,
+      "longcat_update": 34097
+    }
+  }
+}

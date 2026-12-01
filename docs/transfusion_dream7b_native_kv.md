@@ -1,5 +1,7 @@
 # Dream-7B native-KV Transfusion
 
+> 2026-11-30归档说明：Dream Transfusion专属配置已按用户要求删除，本文保留历史实验参数和结果，旧启动命令不再作为当前入口。见[本次清理记录](../experiment_docs/inventory_20261130/CLEANUP.md)。
+
 `configs/transfusion/dream7b_native_kv_stage1.yaml` adds the locally available
 Dream-v0-Instruct-7B semantic branch while leaving the Qwen Transfusion configs
 unchanged.  The same adapter also accepts Dream-v0-Base-7B by changing

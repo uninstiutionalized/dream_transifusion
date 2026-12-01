@@ -10,8 +10,8 @@ import time
 
 import yaml
 from .batching import FrameSampler, learning_rate, stage_for_progress, training_finished
-from .step_plans import StepPlanRequired, apply_cfm_plan, select_step_plan
-from enhance_transfusion.batching import load_duration_tables
+from .step_plans import StepPlanRequired, apply_cfm_plan, frame_exposure, select_step_plan
+from enhance_joint_cfm.batching import load_duration_tables
 
 
 def load_config(path):
@@ -45,6 +45,8 @@ def main():
     p.add_argument('--resume', type=Path)
     p.add_argument('--stop-after-updates', type=int)
     p.add_argument('--stress', action='store_true')
+    p.add_argument('--allow-exposure-mismatch', action='store_true',
+                   help='Explicitly permit a non-canonical frame exposure for a diagnostic or historical run')
     args = p.parse_args()
     cfg = load_config(args.config)
     try:
@@ -52,6 +54,18 @@ def main():
     except (StepPlanRequired, ValueError) as exc:
         p.error(str(exc))
     apply_cfm_plan(cfg, step_plan, update_targets=not args.stress)
+    exposure = frame_exposure(
+        cfg['step_plan'], world_size=cfg['world_size'],
+        frames_per_rank=cfg['batch']['frames_per_rank'], accumulation=1)
+    if not exposure['matches_canonical'] and not args.allow_exposure_mismatch:
+        raise ValueError(
+            'Canonical step-plan exposure mismatch: '
+            f"actual {exposure['actual_global_frames_per_update']} vs "
+            f"reference {exposure['canonical_global_frames_per_update']} frames/update "
+            f"({exposure['ratio_to_canonical']:.6f}x). "
+            'Use the canonical 76800 frames/rank for 8 NPU 20k_40k/30k_60k '
+            'or explicitly pass --allow-exposure-mismatch for a diagnostic run.'
+        )
     if args.stress and (args.resume or not args.stop_after_updates or args.stop_after_updates > 6):
         raise ValueError('Stress testing requires 1..6 fresh diagnostic updates')
     target_key = 'target_updates' if 'target_updates' in cfg['stages'][0] else 'target_frames'
@@ -80,6 +94,13 @@ def main():
     from sense.model.paper_frontend import PaperFrontend
     from sense.train.train_cfm_paper import rng_state, restore_rng
     from sense.train.cfm_tracking import start_wandb
+    tokenizer_cfg = cfg.get('semantic_tokenizer', {})
+    tokenizer_type = tokenizer_cfg.get('type', 's3')
+    if tokenizer_type == 'longcat_semantic':
+        from .longcat_frontend import LongCatSemanticFrontend, validate_longcat_waveform_config
+        validate_longcat_waveform_config(tokenizer_cfg)
+    elif tokenizer_type != 's3':
+        raise ValueError(f"Unknown semantic_tokenizer.type={tokenizer_type!r}")
     runtime = cfg['runtime']
     torch.set_num_threads(runtime['threads'])
     torch.set_num_interop_threads(1)
@@ -95,7 +116,20 @@ def main():
         raise FileExistsError('Use explicit resume for an existing checkpoint')
     sig = signature(cfg, acc.num_processes, args.stress)
     set_seed(cfg['seed'])
-    model = CFM(DiT(**cfg['model'], text_num_embeds=4096, mel_dim=100),
+    model_cfg = dict(cfg['model'])
+    configured_num_embeds = model_cfg.pop('text_num_embeds', None)
+    text_alignment = model_cfg.get('text_alignment', 'prefix_pad')
+    if tokenizer_type == 'longcat_semantic':
+        tokenizer_num_embeds = int(tokenizer_cfg.get('codebook_size', 8192))
+    else:
+        tokenizer_num_embeds = 4096
+    text_num_embeds = int(configured_num_embeds or tokenizer_num_embeds)
+    if text_num_embeds != tokenizer_num_embeds:
+        raise ValueError(
+            f'model.text_num_embeds={text_num_embeds} does not match '
+            f'{tokenizer_type} codebook_size={tokenizer_num_embeds}'
+        )
+    model = CFM(DiT(**model_cfg, text_num_embeds=text_num_embeds, mel_dim=100),
         mel_spec_kwargs=dict(target_sample_rate=24000, n_mel_channels=100, hop_length=256,
                              win_length=1024, n_fft=1024, mel_spec_type='bigvgan'), **cfg['cfm'])
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg['stages'][0]['learning_rate'],
@@ -103,12 +137,39 @@ def main():
     model, optimizer = acc.prepare(model, optimizer)
     bare = acc.unwrap_model(model)
     ema = EMA(bare, include_online_model=False).to(acc.device) if acc.is_main_process else None
-    frontend = PaperFrontend(acc.device, cfg['s3_root'], runtime['dsp_device'])
+    if tokenizer_type == 'longcat_semantic':
+        frontend = LongCatSemanticFrontend(
+            acc.device,
+            tokenizer_cfg['longcat_root'],
+            tokenizer_cfg['checkpoint'],
+            runtime['dsp_device'],
+            semantic_source=tokenizer_cfg.get('semantic_source', 'clean'),
+        )
+    else:
+        frontend = PaperFrontend(acc.device, cfg['s3_root'], runtime['dsp_device'])
     device = next(bare.parameters()).device
     api = torch.npu
-    for name, module in [('cfm', bare), ('s3', frontend.s3)]:
+    tokenizer = getattr(frontend, 'tokenizer', None) or getattr(frontend, 's3', None)
+    if tokenizer is None:
+        raise RuntimeError('Frontend has no semantic tokenizer module')
+    frontend_name = getattr(frontend, 'tokenizer_name', 's3_v1')
+    frontend_codebook_size = int(getattr(frontend, 'codebook_size', 4096))
+    frontend_token_rate = float(getattr(frontend, 'token_rate', 50.0))
+    for name, module in [('cfm', bare), ('semantic_tokenizer', tokenizer)]:
         if any(p.device != device for p in module.parameters()):
             raise RuntimeError(f'{name} not on {device}')
+    print(
+        'CFM_FRONTEND_READY '
+        f'tokenizer={frontend_name} '
+        f'semantic_source={getattr(frontend, "semantic_source", "clean")} '
+        f'codebook={frontend_codebook_size} '
+        f'token_rate={frontend_token_rate:.7f} '
+        f'tokenizer_device={device} dsp_device={frontend.dsp_device} '
+        f'waveform_scale={getattr(frontend, "waveform_scale", None)} '
+        f'waveform_convention={getattr(frontend, "waveform_convention", None)} '
+        f'text_alignment={text_alignment}',
+        flush=True,
+    )
     mode = {}
     def observe_mode(module, inputs, kwargs):
         mode['drop'] = bool(kwargs['drop_text'])
@@ -160,13 +221,20 @@ def main():
     loader = make_loader(stage, cursor)
     iterator = iter(loader)
     info = dict(rank=acc.process_index, world_size=acc.num_processes, hostname=os.uname().nodename,
-        device=str(device), s3_device=str(next(frontend.s3.parameters()).device),
+        device=str(device), tokenizer=frontend_name,
+        tokenizer_device=str(next(tokenizer.parameters()).device),
+        tokenizer_codebook_size=frontend_codebook_size,
+        tokenizer_token_rate=frontend_token_rate,
+        semantic_waveform_scale=getattr(frontend, 'waveform_scale', None),
+        semantic_waveform_convention=getattr(frontend, 'waveform_convention', None),
+        text_alignment=text_alignment,
         dsp_device=str(frontend.dsp_device), parameters=sum(p.numel() for p in bare.parameters()),
         torch_version=torch.__version__, torch_npu_version=torch_npu.__version__,
         start_update=update, audio_frames=frames, signature=sig,
         step_plan=cfg.get('step_plan'),
         stage_targets=[s[target_key] for s in cfg['stages']],
         frames_per_rank=cfg['batch']['frames_per_rank'], max_samples=cfg['batch']['max_samples'],
+        exposure=exposure,
         total_memory=api.get_device_properties(device).total_memory, initialization='random CFM/DiT' if not args.resume else str(args.resume))
     (out/f'runtime_rank{acc.process_index}.json').write_text(json.dumps(info, indent=2)+'\n')
     tracker = writer = None
@@ -204,6 +272,8 @@ def main():
             (out/'latest.json').write_text(json.dumps(dict(update=update, audio_frames=frames,
                 stage=stage, checkpoint=target.name))+'\n')
             print(f'CFM_CHECKPOINT update={update} frames={frames} path={target}', flush=True)
+            from urgent_validation.queue import enqueue
+            enqueue(target, update, 'cfm', cfg, diagnostic=bool(runtime['smoke_stage_updates'] or args.stress))
         acc.wait_for_everyone()
     last_saved = -1
     initial_update = update
@@ -336,7 +406,9 @@ def main():
                 for key,value in log.items():
                     writer.add_scalar(key, value, update)
             del features, loss, prediction, pairs
-            if update % runtime['save_every'] == 0:
+            from urgent_validation.queue import due as urgent_validation_due
+            if update % runtime['save_every'] == 0 or urgent_validation_due(
+                    update, diagnostic=bool(runtime['smoke_stage_updates'] or args.stress)):
                 save()
                 last_saved = update
         if last_saved != update:

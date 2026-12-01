@@ -1,5 +1,21 @@
 # Emilia + DNS/DEMAND/ESC-US/Sound-of-Traffic CFM
 
+> 2026-11-30归档说明：Dream Transfusion专属配置已按用户要求删除，本文保留历史实验参数和结果，旧启动命令不再作为当前入口。见[本次清理记录](inventory_20261130/CLEANUP.md)。
+
+> **2026-11-24：按用户要求删除，已退出当前实验清单。**
+> 已删除训练目录
+> `/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_escus_traffic_28x1024_20k40k_8npu_20261018`，
+> 包括 10k–60k checkpoint、`model_last.pt` 链接、训练日志和 W&B/TensorBoard 输出，
+> 合计约 38.40 GiB。删除前 `latest.json` 确认为 stage 2、update 60000。
+> 下文只保留历史说明；原训练目录和权重已不可用，已有推理/评测记录保留。
+> 当前 S3 基线为 [22 层、10s 版本](CFM_EMILIA_S3_22X1024_10S_20K40K_20261111.md)。
+
+> 2026-11-11 实际运行核查：下文的 10s 是后续统一配置说明，不代表历史 60k
+> checkpoint 的实际训练上限。历史运行的 `resolved_config.yaml` 中训练和推理上限
+> 均为 30s；`pairs_rank*.jsonl` 的 808 条记录全部超过 10s，最长 29.033s。
+> 新增的 [22 层 10s 对照](CFM_EMILIA_S3_22X1024_10S_20K40K_20261111.md)
+> 从该运行配置复制，保留原 duration index、数据权重和训练超参数。
+
 本实验登记新的冷启动 CFM。训练入口使用现有 `enhance_cfm.train` 双 stage
 链路，8 卡单机运行，动态帧组批和在线退化逻辑保持当前 CFM 复现一致。
 

@@ -23,7 +23,7 @@ import torchaudio
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SENSE_SRC = _REPO_ROOT / "third_party" / "sense"
 # Checkpoint / ONNX tree only. CFM+DiT+BigVGAN Python lives in DEFAULT_SENSE_SRC.
-DEFAULT_SENSE_ROOT = Path("/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE")
+DEFAULT_SENSE_ROOT = Path("/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE")
 DEFAULT_FM_CONFIG = DEFAULT_SENSE_SRC / "configs" / "SenSE_CFM_Base.yaml"
 DEFAULT_FM_CKPT = Path("/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/SenSE/SenSE_Base/SenSE_CFM.safetensors")
 DEFAULT_VOCODER_DIR = (
@@ -290,12 +290,15 @@ def load_sense_cfm(
         model_cls = DiT
         cfm_cls = CFM
     mel_spec_cfg = cfg.model.mel_spec
+    text_num_embeds = int(cfg.model.get("text_num_embeds", S3_SENSE_CODEBOOK_SIZE))
+    if text_num_embeds <= 0:
+        raise ValueError("CFM text_num_embeds must be positive")
     device = resolve_device(device)
 
     model = cfm_cls(
         transformer=model_cls(
             **cfg.model.arch,
-            text_num_embeds=S3_SENSE_CODEBOOK_SIZE,
+            text_num_embeds=text_num_embeds,
             mel_dim=mel_spec_cfg.n_mel_channels,
         ),
         mel_spec_kwargs=dict(
@@ -427,6 +430,9 @@ class SenseFlowDecoder:
         self.mel_spec_type = str(mel_spec_cfg.mel_spec_type)
         self.cfm_sample_rate = int(mel_spec_cfg.target_sample_rate)
         self.hop_length = int(mel_spec_cfg.hop_length)
+        # Optional inference-only hook for controlled Mel-condition ablations.
+        # The production path leaves this as None.
+        self.condition_mel_transform = None
         if self.sample_rate != self.cfm_sample_rate:
             raise ValueError(
                 f"SenseFlowDecoder sample_rate={self.sample_rate} must match CFM "
@@ -487,6 +493,13 @@ class SenseFlowDecoder:
             src_width=int(wav.shape[-1]),
             dst_width=int(noisy_mel.shape[1]),
         )
+        transform = getattr(self, "condition_mel_transform", None)
+        if transform is not None:
+            noisy_mel = transform(noisy_mel, mel_lens)
+            if noisy_mel.shape != (wav.shape[0], noisy_mel.shape[1], self.mel_spec_cfg.n_mel_channels):
+                raise ValueError(
+                    f"condition_mel_transform changed invalid shape: {tuple(noisy_mel.shape)}"
+                )
         return noisy_mel, target_rms, wav_valid, mel_lens
 
     def _vocode(self, generated_mel: torch.Tensor) -> torch.Tensor:

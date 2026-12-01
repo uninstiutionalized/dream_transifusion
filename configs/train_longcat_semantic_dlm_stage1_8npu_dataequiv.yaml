@@ -1,0 +1,32 @@
+# LongCat semantic Dream LoRA Stage 1, matched by audio exposure.
+#
+# The historical Dream Stage 1 reference exposed about 9.6M audio seconds
+# (100k updates x global batch 32 x fixed 3s).  The unified Emilia pipeline
+# has an observed clipped mean of 8.007s/sample; with 8 NPUs, batch 2 and
+# accumulation 2 this is about 256.2 audio seconds/update.  37,500 updates
+# therefore match the historical exposure within 0.1%.
+extends: train_longcat_semantic_dlm_stage1.yaml
+
+run_name: train_longcat_semantic_dlm_stage1_8npu_dataequiv
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs
+
+# Canonical Emilia OVRL>3.4 recipe and its packed ordered duration tables.
+data_config: configs/data/emilia_ovrl340_noise_full.yaml
+duration_index_dir: runs/transfusion_clean_durations_emilia_full_20261018
+
+# 8 NPUs x 2 samples/rank x 2 accumulation = global batch 32.
+batch_size: 2
+grad_accum_steps: 2
+max_steps: 37500
+save_every: 5000
+
+wandb_tags:
+  - train
+  - longcat-semantic
+  - dream7b
+  - stage1
+  - 8npu
+  - audio-exposure-equivalent
+  - 16khz
+  - varlen
+  - bucket

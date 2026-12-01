@@ -1,0 +1,17 @@
+name: metis_se_infer
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - librosa
+      - soundfile
+      - pyyaml
+      - einops
+      - safetensors
+      - huggingface_hub
+      - peft
+      - langid
+      - transformers
+      - phonemizer

@@ -1,50 +1,32 @@
-# Dream-GSR：基于 Dream 的语音修复/增强工程
+# Dream-GSR：Ascend上的生成式语音增强
 
-> 路径更新于 2026-09-17，当前为昇腾服务器。代码、数据和权重目录见
-> [docs/LOCAL_PATHS.md](docs/LOCAL_PATHS.md)；下面的训练统计与实验结论保留原实验记录。仓库内其他文档（如
-> docs/MODEL_DOWNLOADS.md、docs/VARIABLE_LENGTH.md）若与本文件或实际 configs 不一致，以本文件、
-> configs/*.yaml 与 runs/*/run_metadata.json 为准。
+输入带噪、混响或其他失真的语音，利用语义条件引导SenSE CFM生成增强Mel，再经BigVGAN得到24 kHz音频。当前主要比较离散token、Native DLM连续latent和冻结CTC连续latent三种条件。
 
-第一次了解项目建议先读 [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)，其中按数据准备、
-Stage 1、Stage 2、推理和评测概括了当前主线及核心参数。
+## 当前入口（2026-12-01）
 
-项目说明集中在 `docs/`；实验登记、CFM 训练记录和已完成评测结果集中在
-`experiment_docs/`。其中当前 URGENT CFM/Bridge 输出见
-[experiment_docs/RESULTS_SUMMARY_URGENT_20260922.md](experiment_docs/RESULTS_SUMMARY_URGENT_20260922.md)。
-最新两组 CFM 70k 与 Transfusion 30k 的 URGENT 推理、评分和作业记录见
-[2026-10-14 评测记录](experiment_docs/URGENT_70K_TRANSFUSION_30K_20261014.md)。
-同三组 CFM 的 clean-S3 条件诊断见
-[clean-S3 对照记录](experiment_docs/URGENT_CLEAN_S3_CFM_20261014.md)。
+| 内容 | 入口 |
+|---|---|
+| 模型结构、张量形状、冻结关系、训练与推理入口 | [代码结构](docs/CODE_LAYOUT.md) |
+| 训练数据、筛选条件、动态batch、训练量和测试集 | [数据配方](docs/DATA_RECIPE.md) |
+| 当前五组模型配置及历史差异 | [模型与数据配置目录](docs/MODEL_AND_DATA_CATALOG_20261130.md) |
+| 实验输出、checkpoint、指标源文件和清理记录 | [实验资产总览](experiment_docs/PROJECT_INVENTORY_20261130.md) |
+| 每10k真实生成验证、历史checkpoint补测 | [固定URGENT200](docs/URGENT200_VALIDATION.md) |
+| 逐步loss、学习率和验证指标展示 | [TensorBoard](docs/TENSORBOARD.md) |
+| 运行约束、镜像、数据/权重路径 | [AGENTS.md](AGENTS.md)、[Ascend镜像](docker/README.ascend.md)、[本地路径](docs/LOCAL_PATHS.md) |
 
-新的 CFM、Bridge 和 Transfusion 训练入口统一使用
-[`configs/data/emilia_ovrl340_noise_full.yaml`](configs/data/emilia_ovrl340_noise_full.yaml)：
-clean 为 DNSMOS OVRL >3.40 的 Emilia，噪声为 DNS、DEMAND、ESC-US 和 Sound of Traffic，
-并使用 DNS RIR。数据登记和历史配方归档见
-[`docs/DATASET_INVENTORY_20261016.md`](docs/DATASET_INVENTORY_20261016.md)与
-[`configs/data/README.md`](configs/data/README.md)。2026-10-08 之前的 Emilia+MLS、旧 clean
-和噪声配方仅保留在实验文档中用于复现。
-Dream-7B Transfusion 已于 2026-10-19 启动单机 8 NPU 的 balanced → hard 正式训练：
-Stage 1 为 30,000 次更新，Stage 2 新增 60,000 次更新，累计 90,000 次。
-当前使用 acoustic-only 配置，冻结 Dream/TIMUSE 语义分支，训练 28 层声学分支。
-正式配置、FlashAttention 算子审计、NPU 前端放置和测速结果见
-[Dream 30k/60k 训练记录](experiment_docs/TRANSFUSION_DREAM7B_30K60K_10S_NPU_20261019.md)。
-两阶段均复用 CFM 的数据集和动态帧采样器：clean source 按 canonical duration index
-的保留时长加权，源内文件有放回采样，长语音随机裁至 10 秒；每个 65,536 条采样窗口
-按时长排序、按含 padding 的帧预算组 batch，再打乱 batch 和批内顺序。
-当前 Dream 每卡上限 38,400 帧、128 条样本，标准 CFM/Qwen 配置每卡上限 76,800 帧；
-这个显存适配差异意味着相同步数的音频预算不同。当前 8 卡不做梯度累积或内部微批拆分。
-2026-10-08 停止于 update 185 的早期 Transfusion 实验保留在
-[历史训练记录](experiment_docs/TRANSFUSION_10S_DIRECT_BATCH_20261008.md)。
+近期五组为S3 clean CFM、LongCat clean CFM、LongCat noisy CFM、Native Audio DLM＋CFM联合模型、冻结OmniASR-CTC＋CFM。声学主干均为22层、hidden1024，语义条件512维。Dream7B LoRA/独立Native预测离散token后接CFM的级联路径也保留。
 
-原始 CFM 也已接入 canonical Emilia 数据及 balanced → hard 退化流程，采用最长 10 秒的
-时长排序动态帧 batch，配置和登记见
-[Emilia + full-noise CFM 记录](experiment_docs/CFM_EMILIA_ESCUS_TRAFFIC_28X1024_20261018.md)。
-更早的 Emilia+MLS 和逐条等概率抽样 CFM 配方仅保留作历史复现。
+Native/CTC共享实现已改名为`enhance_joint_cfm/`；`enhance_transfusion`仅为兼容符号链接，模型不作逐层Transfusion交互。Dream Transfusion专属配置和LongCat rate-matched实验已退役。仍被Native配置继承的基础YAML继续保留。
 
-后续双阶段训练必须选择 `20k_40k`（Stage 1 20k + Stage 2 新增 40k）或
-`30k_60k`（Stage 1 30k + Stage 2 新增 60k）。代码会在交互终端询问；VC
-非交互任务必须显式传 `--step-plan`。两套方案的各阶段名义/有效帧数及不同卡数
-适配公式见 [`experiment_docs/TRAINING_STEP_PLANS_20261019.md`](experiment_docs/TRAINING_STEP_PLANS_20261019.md)。
+标准clean是DNSMOS OVRL>3.40的Emilia：8,553,229条、23,674.39小时；合并噪声为280,101条、701.62小时，另用DNS RIR。训练最长10s，按时长动态组batch、补到batch最长，每卡76800 Mel帧。8卡20k＋40k累计60k；4卡40k＋80k累计120k对应相同名义量。历史Native联合实验实际每卡38400帧，需单独标明半预算。
+
+新训练和续训同时保存W&B及TensorBoard逐步loss/学习率，每10000个累计更新发布固定URGENT200真实生成验证。完整1023条URGENT测试包含此监控子集。结果须注明checkpoint、条件来源、CFG、采样步数、切块和幅度约定。
+
+本仓库保存代码、配置和实验记录；音频、权重、外部源码及运行输出需在部署环境中准备。外部基线入口见[gse_baseline](gse_baseline/README.md)，[100ms增量流式测试](docs/GSE_STREAMING_100MS.md)与10s/2s离线切块结果分开记录。
+
+## 历史说明（2026-08，以下不代表当前配置）
+
+下文保留早期WavTokenizer实验设计与运行记录，供旧配置复现。当前S3/LongCat/连续latent结构以本页顶部链接和实际展开配置为准。Dream＋S3级联的详细介绍另见[级联流程说明](docs/PROJECT_OVERVIEW.md)。
 
 ## 1. 项目简介
 
@@ -66,7 +48,7 @@ WavTokenizer token 序列，推理时再把预测的 code 解码成 24 kHz 音�
 - native_audio_dlm：scratch 纯音频 DLM（约 145M 可训练），无 Dream 与文本词表，
   保留相同的条件编码器和 4096 个 WavTokenizer token，作为同数据/同退化下的对照。
 
-## 2. 当前状态一览（2026-08-05）
+## 2. 历史状态一览（2026-08-05）
 
 当前目录已统一到昇腾服务器，以下数量是原实验统计；训练清单已适配当前数据目录：
 

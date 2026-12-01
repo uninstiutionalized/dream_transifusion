@@ -1,0 +1,29 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_audit_qkv_trace6_20261117",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_audit_qkv_trace6_20261117",
+    "relative": "runs/native_pipe_audit_qkv_trace6_20261117",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [
+      {
+        "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/NATIVE_AUDIO_DLM_CFM_PIPELINE_OPTIMIZATION_20261117.md",
+        "kind": "documentation"
+      }
+    ],
+    "dependencies": [],
+    "footprint": {
+      "files": 624,
+      "bytes": 449894724,
+      "allocated_bytes": 451751936,
+      "symlinks": 0,
+      "last_mtime_ns": 1794874881332241000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {},
+  "log_tails": {}
+}

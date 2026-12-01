@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "every_updates": 10000,
+  "dataset": "configs/evaluation/urgent200_manifest.json",
+  "queue_dir": "runs/urgent200_validation/queue",
+  "seed": 0,
+  "semantic_steps": 2,
+  "cfm_steps": 8,
+  "cfg_strength": 0.5,
+  "cfg_null_mode": "token_and_noisy",
+  "chunk_seconds": 10.0,
+  "overlap_seconds": 1.0,
+  "asr_beam_size": 5,
+  "s3_decoder": "runs/cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111/model_60000.pt",
+  "longcat_decoder": "runs/cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111/model_60000.pt",
+  "inference_image": "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-cfm-cann8.2-torch2.6",
+  "quality_image": "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:eval-ascend-cann8.2-v2",
+  "asr_image": "hub.szaic.com/sjtu/sjtu_chenguanyu-dream-gsr:ascend-espnet-cann8.2",
+  "vocoder": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x"
+}

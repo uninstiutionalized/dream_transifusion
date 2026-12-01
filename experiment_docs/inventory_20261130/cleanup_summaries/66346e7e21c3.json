@@ -1,0 +1,253 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2",
+    "relative": "runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [
+      {
+        "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/CFM_LONGCAT_RATE_MATCHED_20261119.md",
+        "kind": "documentation"
+      }
+    ],
+    "dependencies": [],
+    "footprint": {
+      "files": 225,
+      "bytes": 5448734329,
+      "allocated_bytes": 5449248768,
+      "symlinks": 5,
+      "last_mtime_ns": 1795073911508613000,
+      "errors": []
+    },
+    "checkpoint_updates": [
+      2
+    ],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/config.yaml": {
+      "seed": 666,
+      "world_size": 4,
+      "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/sense_src",
+      "semantic_tokenizer": {
+        "type": "longcat_semantic",
+        "semantic_source": "clean",
+        "longcat_root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec",
+        "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/ckpts/LongCatAudioCodec_encoder.pt",
+        "sample_rate": 16000,
+        "codebook_size": 8192,
+        "token_rate": 16.666666666666668,
+        "waveform_convention": "official_pcm16_float",
+        "waveform_scale": 32767.0
+      },
+      "data": {
+        "recipe": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/data_recipe.yaml",
+        "duration_index": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/duration_index.json"
+      },
+      "model": {
+        "text_num_embeds": 8192,
+        "text_alignment": "rate_matched",
+        "text_token_rate": 16.666666666666668,
+        "mel_frame_rate": 93.75,
+        "dim": 1024,
+        "depth": 22,
+        "heads": 16,
+        "ff_mult": 2,
+        "text_dim": 512,
+        "text_mask_padding": true,
+        "conv_layers": 4,
+        "checkpoint_activations": true
+      },
+      "cfm": {
+        "frac_lengths_mask": [
+          1.0,
+          1.0
+        ],
+        "frac_lengths_mask_noisy": [
+          0.0,
+          0.0
+        ],
+        "audio_drop_prob": 0.0,
+        "cond_drop_prob": 0.2
+      },
+      "batch": {
+        "frames_per_rank": 76800,
+        "max_samples": 128,
+        "max_seconds": 10.0,
+        "window_samples": 65536
+      },
+      "stages": [
+        {
+          "name": "balanced",
+          "target_updates": 20000,
+          "learning_rate": 7.5e-05,
+          "warmup_updates": 5000,
+          "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/degradation_balanced.yaml"
+        },
+        {
+          "name": "hard",
+          "target_updates": 60000,
+          "learning_rate": 1.5e-05,
+          "warmup_updates": 0,
+          "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/degradation_hard.yaml"
+        }
+      ],
+      "reference_budget": {
+        "sense_updates": 350000,
+        "sense_global_frames": 153600,
+        "sense_nominal_audio_frames": 53760000000,
+        "estimated_valid_frames_per_update": 580364.1681818182
+      },
+      "runtime": {
+        "threads": 4,
+        "num_workers": 4,
+        "mixed_precision": "bf16",
+        "dsp_device": null,
+        "save_every": 10000,
+        "trace_updates": 2,
+        "memory_every": 100,
+        "log_every": 10,
+        "smoke_stage_updates": 0
+      },
+      "wandb": {
+        "enabled": true,
+        "project": "Dream-GSR-CFM",
+        "mode": "offline",
+        "entity": null,
+        "name": "emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu"
+      },
+      "inference": {
+        "max_seconds": 10.0,
+        "overlap_seconds": 1.0,
+        "steps": 8,
+        "cfg_strength": 0.5
+      },
+      "step_plan": "20k_40k"
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/latest.json": {
+      "update": 2,
+      "audio_frames": 607154,
+      "stage": 1,
+      "checkpoint": "model_2.pt"
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/resolved_config.yaml": {
+      "seed": 666,
+      "world_size": 4,
+      "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/sense_src",
+      "semantic_tokenizer": {
+        "type": "longcat_semantic",
+        "semantic_source": "clean",
+        "longcat_root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec",
+        "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/ckpts/LongCatAudioCodec_encoder.pt",
+        "sample_rate": 16000,
+        "codebook_size": 8192,
+        "token_rate": 16.666666666666668,
+        "waveform_convention": "official_pcm16_float",
+        "waveform_scale": 32767.0
+      },
+      "data": {
+        "recipe": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/data_recipe.yaml",
+        "duration_index": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/duration_index.json"
+      },
+      "model": {
+        "text_num_embeds": 8192,
+        "text_alignment": "rate_matched",
+        "text_token_rate": 16.666666666666668,
+        "mel_frame_rate": 93.75,
+        "dim": 1024,
+        "depth": 22,
+        "heads": 16,
+        "ff_mult": 2,
+        "text_dim": 512,
+        "text_mask_padding": true,
+        "conv_layers": 4,
+        "checkpoint_activations": true
+      },
+      "cfm": {
+        "frac_lengths_mask": [
+          1.0,
+          1.0
+        ],
+        "frac_lengths_mask_noisy": [
+          0.0,
+          0.0
+        ],
+        "audio_drop_prob": 0.0,
+        "cond_drop_prob": 0.2
+      },
+      "batch": {
+        "frames_per_rank": 76800,
+        "max_samples": 128,
+        "max_seconds": 10.0,
+        "window_samples": 65536
+      },
+      "stages": [
+        {
+          "name": "balanced",
+          "target_updates": 20000,
+          "learning_rate": 7.5e-05,
+          "warmup_updates": 5000,
+          "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/degradation_balanced.yaml"
+        },
+        {
+          "name": "hard",
+          "target_updates": 60000,
+          "learning_rate": 1.5e-05,
+          "warmup_updates": 0,
+          "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/degradation_hard.yaml"
+        }
+      ],
+      "reference_budget": {
+        "sense_updates": 350000,
+        "sense_global_frames": 153600,
+        "sense_nominal_audio_frames": 53760000000,
+        "estimated_valid_frames_per_update": 580364.1681818182
+      },
+      "runtime": {
+        "threads": 4,
+        "num_workers": 4,
+        "mixed_precision": "bf16",
+        "dsp_device": null,
+        "save_every": 10000,
+        "trace_updates": 2,
+        "memory_every": 100,
+        "log_every": 10,
+        "smoke_stage_updates": 0
+      },
+      "wandb": {
+        "enabled": true,
+        "project": "Dream-GSR-CFM",
+        "mode": "offline",
+        "entity": null,
+        "name": "emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu"
+      },
+      "inference": {
+        "max_seconds": 10.0,
+        "overlap_seconds": 1.0,
+        "steps": 8,
+        "cfg_strength": 0.5
+      },
+      "step_plan": "20k_40k"
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/wandb_run.json": {
+      "id": "f7183142",
+      "entity": "",
+      "project": "Dream-GSR-CFM",
+      "url": null,
+      "mode": "offline"
+    }
+  },
+  "log_tails": {},
+  "text_tails": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/train.log": {
+      "original_bytes": 45191,
+      "last_8192_bytes": "art_update\": 0, \"audio_frames\": 0, \"signature\": \"97a5595fb95084438cb3020d47b3dfbd7c2e6cfec78020647fc06011216ba829\", \"step_plan\": \"20k_40k\", \"stage_targets\": [20000, 60000], \"frames_per_rank\": 76800, \"max_samples\": 128, \"total_memory\": 65452113920, \"initialization\": \"random CFM/DiT\"}\nCFM_DATALOADER_PREPARE_END rank=0 stage=1\n/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/semantic_tokenizer_general/feature_extractor.py:165: UserWarning: An output with one or more elements was resized since it had shape [16, 17, 32], which does not match the required output shape [16, 32, 32]. This behavior is deprecated, and in a future PyTorch release outputs will not be resized unless they have zero elements. You can explicitly reuse an out tensor t by resizing it, inplace, to zero elements with t.resize_(0). (Triggered internally at /pytorch/aten/src/ATen/native/Resize.cpp:30.)\n  spectrum = torch.fft.rfft(frames)\n/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/semantic_tokenizer_general/feature_extractor.py:165: UserWarning: An output with one or more elements was resized since it had shape [16, 17, 32], which does not match the required output shape [16, 32, 32]. This behavior is deprecated, and in a future PyTorch release outputs will not be resized unless they have zero elements. You can explicitly reuse an out tensor t by resizing it, inplace, to zero elements with t.resize_(0). (Triggered internally at /pytorch/aten/src/ATen/native/Resize.cpp:30.)\n  spectrum = torch.fft.rfft(frames)\n/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/semantic_tokenizer_general/feature_extractor.py:165: UserWarning: An output with one or more elements was resized since it had shape [16, 17, 32], which does not match the required output shape [16, 32, 32]. This behavior is deprecated, and in a future PyTorch release outputs will not be resized unless they have zero elements. You can explicitly reuse an out tensor t by resizing it, inplace, to zero elements with t.resize_(0). (Triggered internally at /pytorch/aten/src/ATen/native/Resize.cpp:30.)\n  spectrum = torch.fft.rfft(frames)\n/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/semantic_tokenizer_general/feature_extractor.py:165: UserWarning: An output with one or more elements was resized since it had shape [16, 17, 32], which does not match the required output shape [16, 32, 32]. This behavior is deprecated, and in a future PyTorch release outputs will not be resized unless they have zero elements. You can explicitly reuse an out tensor t by resizing it, inplace, to zero elements with t.resize_(0). (Triggered internally at /pytorch/aten/src/ATen/native/Resize.cpp:30.)\n  spectrum = torch.fft.rfft(frames)\n.[rank3]:[W1119 15:37:34.246028134 reducer.cpp:1400] Warning: find_unused_parameters=True was specified in DDP constructor, but did not find any unused parameters in the forward pass. This flag results in an extra traversal of the autograd graph every iteration,  which can adversely affect performance. If your model indeed never has any unused parameters in the forward pass, consider turning this flag off. Note that this warning may be a false positive if your model has flow control causing later iterations to have unused parameters. (function operator())\n[rank0]:[W1119 15:37:34.503071002 reducer.cpp:1400] Warning: find_unused_parameters=True was specified in DDP constructor, but did not find any unused parameters in the forward pass. This flag results in an extra traversal of the autograd graph every iteration,  which can adversely affect performance. If your model indeed never has any unused parameters in the forward pass, consider turning this flag off. Note that this warning may be a false positive if your model has flow control causing later iterations to have unused parameters. (function operator())\n[rank1]:[W1119 15:37:34.517505460 reducer.cpp:1400] Warning: find_unused_parameters=True was specified in DDP constructor, but did not find any unused parameters in the forward pass. This flag results in an extra traversal of the autograd graph every iteration,  which can adversely affect performance. If your model indeed never has any unused parameters in the forward pass, consider turning this flag off. Note that this warning may be a false positive if your model has flow control causing later iterations to have unused parameters. (function operator())\n...CFM_STEP {\"update\": 1, \"stage\": 1, \"loss\": 43.444844488072256, \"lr\": 1.5e-08, \"grad_norm\": 30.245250701904297, \"valid_frames\": 303578, \"samples\": 324, \"padded_frames\": 303588, \"padding_fraction\": 3.2939378368013195e-05, \"audio_frames\": 303578, \"audio_hours\": 0.8994903703703704, \"seconds\": 28.85938613815233, \"data_seconds\": 4.009783918969333, \"frontend_seconds\": 10.205011315178126, \"compute_seconds\": 8.034482912160456, \"en_samples\": 165, \"zh_samples\": 147, \"other_samples\": 12, \"fm_loss_unconditional\": 42.72187306481152, \"fm_loss_conditional\": 43.685845547059266}\n[rank2]:[W1119 15:37:42.552595364 reducer.cpp:1400] Warning: find_unused_parameters=True was specified in DDP constructor, but did not find any unused parameters in the forward pass. This flag results in an extra traversal of the autograd graph every iteration,  which can adversely affect performance. If your model indeed never has any unused parameters in the forward pass, consider turning this flag off. Note that this warning may be a false positive if your model has flow control causing later iterations to have unused parameters. (function operator())\nCFM_STEP {\"update\": 2, \"stage\": 1, \"loss\": 42.679691411705804, \"lr\": 3e-08, \"grad_norm\": 33.66561508178711, \"valid_frames\": 303576, \"samples\": 324, \"padded_frames\": 303588, \"padding_fraction\": 3.952725404166024e-05, \"audio_frames\": 607154, \"audio_hours\": 1.7989748148148148, \"seconds\": 4.267150506842881, \"data_seconds\": 0.09529843786731362, \"frontend_seconds\": 0.6383901806548238, \"compute_seconds\": 3.4235622701235116, \"en_samples\": 138, \"zh_samples\": 174, \"other_samples\": 12, \"fm_loss_conditional\": 42.679691411705804}\n('Warning: torch.save with \"_use_new_zipfile_serialization = False\" is not recommended for npu tensor, which may bring unexpected errors and hopefully set \"_use_new_zipfile_serialization = True\"', 'if it is necessary to use this, please convert the npu tensor to cpu tensor for saving')\nCFM_CHECKPOINT update=2 frames=607154 path=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/model_2.pt\nCFM_COMPLETE rank=1 update=2 frames=607154CFM_COMPLETE rank=2 update=2 frames=607154\nCFM_COMPLETE rank=3 update=2 frames=607154\n\nCFM_COMPLETE rank=0 update=2 frames=607154\nwandb: \nwandb: Run history:\nwandb: memory/rank0/allocated_gib ▁█\nwandb:      memory/rank0/free_gib █▁\nwandb:  memory/rank0/reserved_gib ▁█\nwandb: memory/rank1/allocated_gib ▁█\nwandb:      memory/rank1/free_gib █▁\nwandb:  memory/rank1/reserved_gib ▁█\nwandb: memory/rank2/allocated_gib ▁█\nwandb:      memory/rank2/free_gib █▁\nwandb:  memory/rank2/reserved_gib ▁█\nwandb: memory/rank3/allocated_gib ▁█\nwandb:                        +26 ...\nwandb: \nwandb: Run summary:\nwandb: memory/rank0/allocated_gib 24.71638\nwandb:      memory/rank0/free_gib 27.98236\nwandb:  memory/rank0/reserved_gib 31.00391\nwandb: memory/rank1/allocated_gib 23.43955\nwandb:      memory/rank1/free_gib 29.45284\nwandb:  memory/rank1/reserved_gib 29.53516\nwandb: memory/rank2/allocated_gib 23.44007\nwandb:      memory/rank2/free_gib 29.45019\nwandb:  memory/rank2/reserved_gib 29.53711\nwandb: memory/rank3/allocated_gib 23.43955\nwandb:                        +26 ...\nwandb: \nwandb: You can sync this run to the cloud by running:\nwandb: wandb sync /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/wandb/offline-run-20261119_153709-f7183142\nwandb: Find logs at: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/wandb/offline-run-20261119_153709-f7183142/logs\n"
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2/npu_smi_20261119_153448.log": {
+      "original_bytes": 23176,
+      "last_8192_bytes": "BM-Usage(MB)        |\n+===========================+===============+====================================================+\n| 0     910B4-1             | OK            | 94.2        34                0    / 0             |\n| 0                         | 0000:C1:00.0  | 0           0    / 0          12279/ 65536         |\n+===========================+===============+====================================================+\n| 1     910B4-1             | OK            | 98.5        33                0    / 0             |\n| 0                         | 0000:C2:00.0  | 0           0    / 0          11706/ 65536         |\n+===========================+===============+====================================================+\n| 2     910B4-1             | OK            | 88.7        32                0    / 0             |\n| 0                         | 0000:81:00.0  | 0           0    / 0          10774/ 65536         |\n+===========================+===============+====================================================+\n| 3     910B4-1             | OK            | 90.3        32                0    / 0             |\n| 0                         | 0000:82:00.0  | 0           0    / 0          10775/ 65536         |\n+===========================+===============+====================================================+\n+---------------------------+---------------+----------------------------------------------------+\n| NPU     Chip              | Process id    | Process name             | Process memory(MB)      |\n+===========================+===============+====================================================+\n| 0       0                 | 775           | python3.10               | 8926                    |\n+===========================+===============+====================================================+\n| 1       0                 | 776           | python3.10               | 8354                    |\n+===========================+===============+====================================================+\n| 2       0                 | 777           | python3.10               | 7422                    |\n+===========================+===============+====================================================+\n| 3       0                 | 778           | python3.10               | 7422                    |\n+===========================+===============+====================================================+\n2026-11-19T15:37:54+08:00\n+------------------------------------------------------------------------------------------------+\n| npu-smi 25.5.6                   Version: 25.5.6                                               |\n+---------------------------+---------------+----------------------------------------------------+\n| NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|\n| Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |\n+===========================+===============+====================================================+\n| 0     910B4-1             | OK            | 94.7        35                0    / 0             |\n| 0                         | 0000:C1:00.0  | 0           0    / 0          36881/ 65536         |\n+===========================+===============+====================================================+\n| 1     910B4-1             | OK            | 98.3        34                0    / 0             |\n| 0                         | 0000:C2:00.0  | 0           0    / 0          35377/ 65536         |\n+===========================+===============+====================================================+\n| 2     910B4-1             | OK            | 95.6        33                0    / 0             |\n| 0                         | 0000:81:00.0  | 0           0    / 0          35379/ 65536         |\n+===========================+===============+====================================================+\n| 3     910B4-1             | OK            | 97.3        34                0    / 0             |\n| 0                         | 0000:82:00.0  | 0           0    / 0          35378/ 65536         |\n+===========================+===============+====================================================+\n+---------------------------+---------------+----------------------------------------------------+\n| NPU     Chip              | Process id    | Process name             | Process memory(MB)      |\n+===========================+===============+====================================================+\n| 0       0                 | 775           | python3.10               | 33529                   |\n+===========================+===============+====================================================+\n| 1       0                 | 776           | python3.10               | 32025                   |\n+===========================+===============+====================================================+\n| 2       0                 | 777           | python3.10               | 32027                   |\n+===========================+===============+====================================================+\n| 3       0                 | 778           | python3.10               | 32025                   |\n+===========================+===============+====================================================+\n2026-11-19T15:38:25+08:00\n+------------------------------------------------------------------------------------------------+\n| npu-smi 25.5.6                   Version: 25.5.6                                               |\n+---------------------------+---------------+----------------------------------------------------+\n| NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|\n| Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |\n+===========================+===============+====================================================+\n| 0     910B4-1             | OK            | 94.5        35                0    / 0             |\n| 0                         | 0000:C1:00.0  | 0           0    / 0          3404 / 65536         |\n+===========================+===============+====================================================+\n| 1     910B4-1             | OK            | 91.5        34                0    / 0             |\n| 0                         | 0000:C2:00.0  | 0           0    / 0          3403 / 65536         |\n+===========================+===============+====================================================+\n| 2     910B4-1             | OK            | 89.7        33                0    / 0             |\n| 0                         | 0000:81:00.0  | 0           0    / 0          6508 / 65536         |\n+===========================+===============+====================================================+\n| 3     910B4-1             | OK            | 91.5        33                0    / 0             |\n| 0                         | 0000:82:00.0  | 0           0    / 0          5486 / 65536         |\n+===========================+===============+====================================================+\n+---------------------------+---------------+----------------------------------------------------+\n| NPU     Chip              | Process id    | Process name             | Process memory(MB)      |\n+===========================+===============+====================================================+\n| No running processes found in NPU 0                                                            |\n+===========================+===============+====================================================+\n| No running processes found in NPU 1                                                            |\n+===========================+===============+====================================================+\n| No running processes found in NPU 2                                                            |\n+===========================+===============+====================================================+\n| No running processes found in NPU 3                                                            |\n+===========================+===============+====================================================+\n"
+    }
+  }
+}

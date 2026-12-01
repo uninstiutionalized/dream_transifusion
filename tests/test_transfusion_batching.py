@@ -10,8 +10,8 @@ from itertools import islice
 from pathlib import Path
 
 from enhance_cfm.batching import FrameSampler
-from enhance_transfusion.batching import EffectiveFrameSampler, PackedDurations, load_duration_tables, reference_batch_slices
-from enhance_transfusion.config import load_config, validate_training_resume
+from enhance_joint_cfm.batching import EffectiveFrameSampler, PackedDurations, load_duration_tables, reference_batch_slices
+from enhance_joint_cfm.config import load_config, validate_training_resume
 
 
 class DurationBatchingTests(unittest.TestCase):

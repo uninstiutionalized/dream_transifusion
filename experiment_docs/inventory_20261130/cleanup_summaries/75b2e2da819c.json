@@ -1,0 +1,219 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117",
+    "relative": "runs/local_bucket_dynamic_1npu_20261117",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [
+      {
+        "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long/config.json",
+        "kind": "temporary_reference"
+      },
+      {
+        "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long/wandb_run.json",
+        "kind": "temporary_reference"
+      }
+    ],
+    "dependencies": [],
+    "footprint": {
+      "files": 12,
+      "bytes": 72723,
+      "allocated_bytes": 102400,
+      "symlinks": 4,
+      "last_mtime_ns": 1794929821973848000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117/config.json": {
+      "seed": 666,
+      "step_plan": "20k_40k",
+      "training_stage": 1,
+      "qwen_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/llm/Qwen3-0.6B-Base",
+      "dream_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/models/Dream-v0-Instruct-7B",
+      "whisper_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/whisper/large-v3.pt",
+      "s3_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/s3tokenizer",
+      "vocoder_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/bigvgan_v2_24khz_100band_256x",
+      "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/src",
+      "output_dir": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117",
+      "data": {
+        "loader": "frame_pairs",
+        "config": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/configs/data/emilia_ovrl340_noise_full.yaml",
+        "degradation": "configs/degradation/v2_stage1_balanced.yaml",
+        "sample_rate": 24000,
+        "seconds": 10.0,
+        "variable_length": true,
+        "min_original_sample_rate": 0,
+        "samples_per_epoch": 100000,
+        "batch_size": 2,
+        "num_workers": 2,
+        "batching": "dynamic_frames",
+        "duration_index": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_clean_durations_emilia_full_20261018/index.json",
+        "sort_window_batches": 256,
+        "spectral_device": "npu"
+      },
+      "batch": {
+        "frames_per_rank": 38400,
+        "max_samples": 128,
+        "max_seconds": 10.0,
+        "window_samples": 65536,
+        "reference_world_size": 8,
+        "bucket_boundaries_frames": null,
+        "micro_frames": 0,
+        "micro_max_samples": 0
+      },
+      "model": {
+        "codebook_size": 4096,
+        "mel_dim": 100,
+        "use_noisy_mel": true,
+        "noisy_mel_layout": "prefix",
+        "semantic_fm_grad": true,
+        "semantic_fm_conditioning": "dlm_latent",
+        "semantic_mode": "full",
+        "acoustic_mode": "full",
+        "lora_rank": 64,
+        "lora_alpha": 128,
+        "lora_dropout": 0.05,
+        "timuse_lora_path": null,
+        "gradient_checkpointing": true,
+        "semantic_gradient_checkpointing": false,
+        "acoustic_gradient_checkpointing": true,
+        "varlen_attention": false,
+        "a800_fast_path": false,
+        "dream_skip_full_mask": false,
+        "semantic_architecture": "native",
+        "acoustic_hidden_size": 768,
+        "acoustic_intermediate_size": 3008,
+        "acoustic_num_hidden_layers": 19,
+        "acoustic_num_attention_heads": 12,
+        "acoustic_num_key_value_heads": 4,
+        "acoustic_head_dim": 64,
+        "acoustic_rope_theta": 1000000.0,
+        "acoustic_max_position_embeddings": 32768,
+        "semantic_mask_ratio_min": 0.15,
+        "semantic_mask_ratio_max": 0.95,
+        "semantic_mask_ratio_schedule": "cosine",
+        "semantic_mask_pattern": "mixed",
+        "semantic_span_mask_min": 5,
+        "semantic_span_mask_max": 50
+      },
+      "conditioning": {
+        "pred_condition_prob": 0.0,
+        "cond_drop_prob": 0.2
+      },
+      "optim": {
+        "schedule_start_update": 0,
+        "semantic_lr": 0.0001,
+        "acoustic_lr": 0.0001,
+        "semantic_warmup": 5000,
+        "acoustic_warmup": 5000,
+        "max_updates": 20000,
+        "min_lr_ratio": 0.1,
+        "weight_decay": 0.01,
+        "grad_accumulation": 1,
+        "max_grad_norm": 1.0,
+        "ntp_weight": 1.0,
+        "fm_weight": 1.0,
+        "mixed_precision": "bf16"
+      },
+      "runtime": {
+        "cpu_threads": 4,
+        "save_every": 5000,
+        "log_every": 1,
+        "valid_every": 1000,
+        "valid_batches": 2,
+        "gradient_as_bucket_view": true
+      },
+      "wandb": {
+        "enabled": true,
+        "project": "Dream-GSR-Transfusion",
+        "mode": "offline"
+      },
+      "inference": {
+        "steps": 8,
+        "semantic_steps": 2,
+        "cfg_strength": 0.5,
+        "temperature": 0.0,
+        "token_length_slack": 1.2,
+        "chunk_seconds": 10.0,
+        "overlap_seconds": 1.0
+      }
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117/runtime.json": {
+      "device": "npu",
+      "world_size": 1,
+      "reference_world_size": 8,
+      "accumulation": 1,
+      "batch": {
+        "frames_per_rank": 38400,
+        "max_samples": 128,
+        "max_seconds": 10.0,
+        "window_samples": 65536,
+        "reference_world_size": 8,
+        "bucket_boundaries_frames": null,
+        "micro_frames": 0,
+        "micro_max_samples": 0
+      },
+      "hostname": "szaic-hpc-debug-0003",
+      "torch": "2.6.0+cpu",
+      "smoke": false,
+      "stress": false,
+      "benchmark": true,
+      "training_stage": 1,
+      "resume": null,
+      "init_checkpoint": null,
+      "initialization": {}
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117/wandb_run.json": {
+      "id": "7sx1hplf",
+      "mode": "offline",
+      "project": "Dream-GSR-Transfusion",
+      "directory": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117/wandb/offline-run-20261117_233554-7sx1hplf/files"
+    }
+  },
+  "log_tails": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117/train_rank0.jsonl": {
+      "samples": 40,
+      "loss": 52.06690673828125,
+      "ntp_loss": 8.460000610351562,
+      "semantic_loss": 8.460000610351562,
+      "dlm_loss": 8.460000610351562,
+      "fm_loss": 43.60690612792969,
+      "token_accuracy": 0.00013966480446927373,
+      "valid_frames": 37520,
+      "audio_seconds": 400.0,
+      "generated_tokens": 0,
+      "generation_capped": 0,
+      "fraction_gt": 0.85,
+      "fm_gt": 44.583259133731616,
+      "fraction_predicted": 0.0,
+      "fraction_drop": 0.15,
+      "fm_drop": 38.07422383626302,
+      "update": 4,
+      "stage": 1,
+      "rank": 0,
+      "stage_update": 4,
+      "step_s": 4.048816240858287,
+      "data_s": 0.043072482105344534,
+      "frontend_enqueue_s": 0.3448645491153002,
+      "accumulation_batches": 1,
+      "forward_backward_passes": 1,
+      "local_samples": 40,
+      "max_mel_frames": 938,
+      "grad_norm": 50.2467041015625,
+      "consumed_audio_hours": 0.4444255574544271,
+      "cursor": [
+        0,
+        4
+      ],
+      "lr_semantic": 8e-08,
+      "lr_acoustic": 8e-08,
+      "peak_allocated_gib": 43.16852951049805,
+      "peak_reserved_gib": 45.21875
+    }
+  }
+}

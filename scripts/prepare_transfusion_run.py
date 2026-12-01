@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from enhance_transfusion.config import load_config, validate
+from enhance_joint_cfm.config import load_config, validate
 from enhance_cfm.step_plans import apply_transfusion_plan
 
 
@@ -25,7 +25,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     source = out / 'source'
     source.mkdir()
-    for package in ('enhance_transfusion', 'enhance_cfm', 'enhance_dream',
+    for package in ('enhance_joint_cfm', 'enhance_cfm', 'enhance_dream',
                     'online_degrade_pairs', 'third_party', 'tests'):
         shutil.copytree(ROOT/package, source/package,
             ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.git'))

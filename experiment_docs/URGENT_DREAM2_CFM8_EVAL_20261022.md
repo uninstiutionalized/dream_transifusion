@@ -1,5 +1,8 @@
 # URGENT Dream 2 步 + CFM 8 步质量评测（2026-10-22）
 
+> 2026-11-24：本文使用的旧 S3 28 层 CFM 训练目录与 checkpoint 已按用户要求删除。
+> 本文保留历史评测结果，以下 CFM checkpoint 路径已不可用；见[删除记录](CFM_EMILIA_ESCUS_TRAFFIC_28X1024_20261018.md)。
+
 ## 评测对象
 
 - 测试集：`/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/urgent2026_test/track1/nonblind_test_noisy`

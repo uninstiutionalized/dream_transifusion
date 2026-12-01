@@ -30,12 +30,12 @@ def main():
                         help='Shortest context prefix row as a fraction of its maximum')
     args = parser.parse_args()
 
-    from enhance_transfusion.runtime import setup_runtime
+    from enhance_joint_cfm.runtime import setup_runtime
     setup_runtime(4)
     import torch
     import torch_npu
     from torch.nn import functional as F
-    from enhance_transfusion.layers import PackedAttentionPlan, packed_attention
+    from enhance_joint_cfm.layers import PackedAttentionPlan, packed_attention
 
     torch.npu.set_device(0)
     torch.manual_seed(906)

@@ -1,0 +1,25 @@
+{
+  "checked_at": "2026-11-30T07:08:24.696531+00:00",
+  "errors": [],
+  "markdown_links_checked": 890,
+  "remaining_yaml_configs": 117,
+  "deleted_temp_roots": 57,
+  "remaining_permission_blocked": [
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_dlm_latent_frameequiv_19200_20261020"
+  ],
+  "checkpoint_removal_scope": "only five smoke checkpoints at updates 1 or 2",
+  "config_loader": "all remaining Transfusion model configurations pass actual load_config; other YAML inheritance resolves",
+  "tests": {
+    "command": "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/test_transfusion_warmstart.py -q --disable-warnings",
+    "environment": "existing local CFM container d179461867ff; CPU",
+    "passed": 4,
+    "warnings": 5
+  },
+  "protected_paths": [
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_latent_cfm_joint_20k40k/stage2/model_55000.pt",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/model_60000.pt",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/clean_gt_nisqa_examples_20261130",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/tensorboard_recent_20261129",
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/urgent1023_local0123_20261129"
+  ]
+}

@@ -1,12 +1,22 @@
 # Dream-GSR / TIMUSE 实验登记
 
+> 2026-12-01：[URGENT200 每10k生成验证与历史checkpoint补测](URGENT200_VALIDATION_20261201.md)，LongCat rate-matched退役后为5组36个checkpoint；[代码包改名与退役记录](JOINT_CFM_RENAME_LONGCAT_RETIRE_20261201.md)。
+
+> 2026-12-01：[CFM loss 与实际生成质量差异审计](CFM_LOSS_GENERATION_AUDIT_20261201.md)：末 500 步日志、Native 训推条件/长度差异、连续模型与 S3 采样协议差异及验证缺口。
+
+> 2026-12-01：[CTC 同分布 500 条与 Native 联合模型 URGENT 评测](CTC_TRAIN500_NATIVE_URGENT_20261201.md)。
+
+> 2026-11-30：当前统一入口为[模型、数据与实验资产总览](PROJECT_INVENTORY_20261130.md)。
+> 本文保留历史实验说明；Dream Transfusion专属配置已按用户要求退役删除，历史权重和结果仍保留。
+> 旧smoke/debug/benchmark/profiler输出的清理状态见[逐目录记录](inventory_20261130/CLEANUP.md)。
+
 本文档把师兄论文 `icassp_paper/gyw论文.pdf`、当前仓库的配置和 `runs/` 产物对齐。路径均以当前服务器为准：
 
 ```text
 PROJECT=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr
 DATA=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset
 CKPT=/aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints
-SENSE=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE
+SENSE=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE
 ```
 
 “已运行”表示仓库中存在 checkpoint、推理产物或评测日志；只有“论文配置”而没有本地产物的内容，标为论文/外部基线。
@@ -90,18 +100,26 @@ SENSE=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE
 
 | 配置 | 评测输出目录 | DNSMOS SIG/BAK/OVRL | NISQA MOS | UTMOS |
 | --- | --- | ---: | ---: | ---: |
-| 严格 enhancement FT（9k） | `CGY_WORK/code/SenSE/ckpts/SenSE_CFM_Base_clean24k_enhancement_ft/oracle_token_infer_9kstep/urgent2026_simulation_non_blind/eval` | 3.363 / 3.977 / 3.067 | 3.436 | 2.546 |
-| CFG 专项 FT（10k） | `CGY_WORK/code/SenSE/ckpts/SenSE_CFM_Base_clean24k_enhancement_ft_cfg10/oracle_token_infer_10kstep/urgent2026_simulation_non_blind/eval` | 3.368 / 3.971 / 3.068 | 3.430 | 2.528 |
-| Scratch CFM（6k 推理输出） | `CGY_WORK/code/SenSE/ckpts/SenSE_CFM_Base_clean24k_enhancement_scratch/oracle_token_infer_6kstep_crossfade/urgent2026_simulation_non_blind/eval` | 3.304 / 3.974 / 3.015 | 3.534 | 2.409 |
+| 严格 enhancement FT（9k） | `CGY_WORK/code/gse_baseline/SenSE/ckpts/SenSE_CFM_Base_clean24k_enhancement_ft/oracle_token_infer_9kstep/urgent2026_simulation_non_blind/eval` | 3.363 / 3.977 / 3.067 | 3.436 | 2.546 |
+| CFG 专项 FT（10k） | `CGY_WORK/code/gse_baseline/SenSE/ckpts/SenSE_CFM_Base_clean24k_enhancement_ft_cfg10/oracle_token_infer_10kstep/urgent2026_simulation_non_blind/eval` | 3.368 / 3.971 / 3.068 | 3.430 | 2.528 |
+| Scratch CFM（6k 推理输出） | `CGY_WORK/code/gse_baseline/SenSE/ckpts/SenSE_CFM_Base_clean24k_enhancement_scratch/oracle_token_infer_6kstep_crossfade/urgent2026_simulation_non_blind/eval` | 3.304 / 3.974 / 3.015 | 3.534 | 2.409 |
 
 ### 4.1 Ascend CFM/Bridge 对照
+
+2026-11-24：按用户要求删除 S3 28 层、30s、20k＋40k 旧实验的全部训练输出与
+checkpoint，已退出当前有效实验清单；[删除记录](CFM_EMILIA_ESCUS_TRAFFIC_28X1024_20261018.md)。
+S3 22 层、10s 基线继续保留，旧模型的历史评测数值保留供查阅。
+
+2026-11-11 新增[LongCat 官方幅度 CFM](CFM_LONGCAT_OFFICIAL_22X1024_10S_20K40K_20261111.md)：
+22层、10s、20k＋40k，与同期S3基线对齐，明确 `waveform_scale=32767.0`。
+旧LongCat CFM因漏缩放已作废，训练及两路推理结果按用户要求删除。
 
 大多数历史 Ascend 基线把 `audio_drop_prob=0`、`cond_drop_prob=0`，主要比较初始化和 flow 输入结构；当前另有 `cond_drop_prob=0.2` 的 hot CFM 与 Legacy-input Bridge 对照，用于验证 CFG null 分支确实参与训练。完整目录、任务状态和 checkpoint 保留策略见 [`ASCEND_CFM_EXPERIMENTS.md`](ASCEND_CFM_EXPERIMENTS.md)。
 
 | 实验 | 配置 | 关键参数和结构 |
 | --- | --- | --- |
 | **预训练 FT 复现** | `repro_9000.yaml`、`repro_4500_b16.yaml` | 原始 CFM；加载 Base；8 NPU × batch 8（global 64）复现 9000 steps，另有 8 NPU × batch 16、4500 steps 吞吐对照；24 kHz、10 s 变长、LR `1e-5` |
-| **冷启动 CFM** | `coldstart_cfm_20000_8npu.yaml`（以及 4 NPU、LR `1e-4` 版本） | 原始 CFM 架构，随机初始化；8 NPU × batch 16（global 128）；20k updates；LR `1e-5`（另有 LR `1e-4` 敏感性实验） |
+| **S3 CFM 22 层统一基线** | [`emilia_s3_merged_noise_22x1024_10s_20k40k_8npu.yaml`](../configs/sense_cfm_ascend/emilia_s3_merged_noise_22x1024_10s_20k40k_8npu.yaml) | Emilia / 合并噪声；22×1024、最长 10s、20k＋40k；替代旧单阶段 20k coldstart 的基线位置，详见[任务记录](CFM_EMILIA_S3_22X1024_10S_20K40K_20261111.md) |
 | **冷启动 Bridge** | `coldstart_bridge_20000_8npu.yaml`（以及 4 NPU LR `1e-4` 版本） | 新 `HotStartCFM/HotStartDiT`；以 noisy Mel 为 flow 起点 `x0`，向 clean Mel `x1` 流动；架构中没有第二个 `cond_noisy` 分支；随机初始化；8 NPU × batch 16、20k |
 | **热启动 CFM（原始架构）** | `hotstart_cfm_20000_b16_4npu.yaml` | 名称中的 hotstart 指加载 SenSE Base，但结构仍为原始 CFM；4 NPU × batch 16、20k、LR `1e-5` |
 | **热启动 CFM + CFG 训练** | `hotstart_cfm_20000_b16_4npu_cond02.yaml` | 在上项基础上设置 `cond_drop_prob=0.2`；4 NPU × batch 16、20k、LR `1e-5`；当前任务仍在运行 |
@@ -112,6 +130,12 @@ SENSE=/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE
 所有 Ascend CFM 训练都使用 `data_clean24k.yaml` 的在线退化数据：LibriTTS-R、DNS clean、VCTK、Expresso 等 clean source，加 DNS/DEMAND noise 与 DNS RIR；最长 10 s、24 kHz、100-band BigVGAN Mel。
 
 ## 5. 推理和 CFG 对照
+
+2026-11-29 [论文 checkpoint 来源核对](TIMUSE_PAPER_CHECKPOINT_AUDIT_20261129.md)：
+确认论文系统为 Dream150k + enhancement FT9k CFM；CFM 实体已搬至
+`CGY_WORK/code/gse_baseline/SenSE/ckpts/SenSE_CFM_Base_clean24k_enhancement_ft/model_last_9000step_infer.safetensors`，
+旧 `checkpoints/SenSE` 映射失效。近期 Clean GT S3（OVRL 2.983）与 Dream 两步
+（OVRL 3.074）两行属于自训 20k+40k CFM，不能当作论文原始权重的结果。
 
 ### 5.1 已实际运行的 CFM 权重对照
 
@@ -184,9 +208,9 @@ runs/inference_urgent26_nonblind_{a800_cfm,coldstart_cfm,coldstart_bridge,
 
 ## 7. 性能/工程实验（不属于质量基线）
 
-仓库还有大量用于迁移和性能定位的目录：`runs/cfm_debug_*`、`runs/cfm_timing_*`、`runs/debug_infer_*`、`runs/debug_cfm_threads_20260920/t{1,4,8,32,64}`、Ascend smoke 和 DDP smoke。
+历史迁移和性能定位使用过 `runs/cfm_debug_*`、`runs/cfm_timing_*`、`runs/debug_infer_*`、`runs/debug_cfm_threads_20260920/t{1,4,8,32,64}`、Ascend smoke 和 DDP smoke。这些名称是历史记录；2026-11-06 已按用户要求清理现存的独立临时产物，实际删除与权限未完成项见[清理记录](SMOKE_CLEANUP_20261106.md)。
 
-- CANN 8.2 下 Mel/STFT 暂放 CPU，S3 tokenizer/量化主体放 NPU；因此 CPU 线程数会影响每个 update。
+- 当前 Ascend 主路径在 NPU 上执行 Mel/STFT、S3 tokenizer/量化和模型计算；CPU 线程主要服务音频解码、DataLoader 与元数据处理。
 - 已记录 4 NPU 线程对照：1 线程约 2.51 s/update，4 线程约 1.87 s，8 线程约 1.84 s，32/64 线程反而变慢。
 - 正式 Ascend 训练默认建议 `CFM_CPU_THREADS=4`/NPU；这些 timing、smoke、断点续训和 VC 提交实验不应当作为模型效果对比。
 
@@ -209,6 +233,15 @@ whisper_lora64_s2_150k__cfm_ft_9000__nfe8__cfg0.5__token_only__urgent_nonblind
 
 ## 9. 关键证据索引
 
+- [TIMUSE 论文 CFM FT9k + Clean GT S3 补测](TIMUSE_PAPER_GT_S3_URGENT_20261129.md)：VC 单 task 两卡，论文 token-only CFG=0.5、CFM 8 步，完整 URGENT2026 1023 条，自动衔接质量与 ASR 评测。
+- [TIMUSE 论文 Clean GT S3 幅度修复重测](TIMUSE_PAPER_GT_S3_RAW_GAIN_20261129.md)：保留 noisy 原始幅度，替代上项 peak-normalized 补测作为主结果；VC 两卡，CFM 8 步，完整质量及 ASR 评测。
+- [自训 S3 CFM60k Clean GT 核查](S3_CFM60K_GT_GAIN_AUDIT_20261129.md)：旧 token 原始幅度可逐样本复现；当前 fresh-token 管线使 10 条中 2.9002% token 改变，已完成同样本评分。
+- [自训 S3 CFM60k Clean GT 修复管线全量重测](S3_CFM60K_CLEAN_GT_FIXED_20261129.md)：本地 NPU7 已完成 1023 条推理及完整质量/ASR，CFM8/CFG0.5/token_and_noisy。OVRL=2.986、UTMOS=2.202、NISQA=3.356、CAcc=0.9109、WER=0.1709、CER=0.0891；与旧 GT 几乎不变，此前处理调整未解释感知指标差距。
+- [Clean GT / Dream 两步 NISQA 大差距试听](CLEAN_GT_NISQA_EXAMPLES_20261130.md)：两模型平均差值前三为 348、984、296；已导出 18 路原始音频、自包含试听页、GT/ASR 文本及 token 使用核查。暂未发现明显的 token 接线错误，尚未确认差距根因。
+- [Clean GT 与训练 S3 前端实测](S3_GT_TRAINING_TOKEN_PARITY_20261130.md)：本地 NPU7，6 条/8 窗/2336 token，一致率 99.8716%；3 个差异分别来自裁剪/重采样顺序和重采样设备，统一后 100% 一致；混合 batch 无差异，348/296 两条极端 NISQA 样例 token 完全相同。
+
+- 外部流式增强基线：[100 ms 增量验证记录](GSE_STREAMING_100MS_20261128.md)。本地 0–3 卡四组各 10 条 URGENT + 4 条边界输入全部通过 CPU/NPU 对照；修复 RT-SEMamba 精确 GELU 差异，当前 RTF 仍大于 1。保留历史离线结果。
+- 外部流式增强基线全量运行：[URGENT2026 1023 条、100 ms 增量推理](GSE_STREAMING_URGENT1023_20261129.md)。2026-11-29 用户授权本地 0/1/2/3 卡分别运行 Stream.FM、Real-time RE-USE、RT-SEMamba KD1/KD8；使用已验证的 CPU DSP + NPU 网络路径。
 - 论文：`icassp_paper/gyw论文.pdf`，第 2 页 §2.2--2.4，第 3 页 §3.1.1--3.1.3。
 - Dream 主线说明：`../docs/PROJECT_OVERVIEW.md`。
 - CFM/A800 记录：`FINAL_CFM_TRAINING.md`。

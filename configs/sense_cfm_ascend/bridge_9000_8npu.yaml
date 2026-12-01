@@ -1,6 +1,6 @@
 run_name: sense_cfm_noisy_to_clean_bridge_ascend8
 seed: 666
-sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/src
+sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src
 data:
   data_config: configs/sense_cfm_ascend/data_clean24k.yaml
   degradation_config: configs/sense_cfm_ascend/v2_unified.yaml

@@ -1,0 +1,64 @@
+# LongCat semantic DLM Stage 1.  Dream predicts the clean LongCat semantic
+# stream from degraded audio and Whisper conditions; labels are not oracle
+# tokens extracted from the noisy input.
+extends: train_base.yaml
+data_config: data/emilia_ovrl340_noise_full.yaml
+
+run_name: train_longcat_semantic_dlm_stage1
+sample_rate: 16000
+codec_sample_rate: 16000
+seconds: 10.0
+variable_length: true
+length_bucketing: true
+length_bucket_boundaries_sec: [3, 4.5, 6, 7.5, 9, 10]
+duration_index_dir: configs/duration_index
+batch_size: 2
+grad_accum_steps: 2
+num_workers: 4
+mixed_precision: bf16
+
+audio_backend: longcat_semantic
+audio_token_rate: 16.6666667
+audio_codebook_size: 8192
+longcat_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec
+longcat_encoder_config: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/configs/LongCatAudioCodec_encoder.yaml
+longcat_encoder_ckpt: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/ckpts/LongCatAudioCodec_encoder.pt
+sense_load_decoder: false
+
+condition_mode: semantic
+semantic_backbone: whisper
+whisper_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/checkpoints/whisper/large-v3.pt
+whisper_sample_rate: 16000
+whisper_layer_weighting: true
+whisper_layer_weighting_init: uniform
+condition_time_mode: target
+condition_rate_hz: 16.6666667
+fusion_mode: concat_mlp
+condition_dropout: 0.05
+
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: all-linear
+train_mode: lora
+gradient_checkpointing: false
+
+degradation_pipeline: v2
+degradation_config: configs/degradation/v2_stage1_balanced_16k.yaml
+degradation_seed: 42
+max_steps: 50000
+lr: 5.0e-5
+warmup_steps: 1000
+lr_schedule: cosine
+save_every: 10000
+span_mask_min: 1
+span_mask_max: 17
+
+wandb_tags:
+  - train
+  - longcat-semantic
+  - dream7b
+  - stage1
+  - 16khz
+  - varlen
+  - bucket

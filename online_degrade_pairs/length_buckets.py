@@ -7,6 +7,7 @@ import random
 from pathlib import Path
 from typing import Any, Sequence
 
+import numpy as np
 from torch.utils.data import Sampler
 
 
@@ -53,9 +54,31 @@ def load_duration_index(path: str | Path) -> dict[str, float]:
     return out
 
 
+def load_duration_values(path: str | Path) -> dict[str, float] | np.ndarray:
+    """Load either a keyed JSON duration index or a packed float32 table.
+
+    The canonical Emilia manifests are packed path tables.  Their duration
+    sidecars are ordered ``.f32le`` arrays with one value per manifest row;
+    keeping that representation avoids materializing multi-million-entry JSON
+    maps just to construct length buckets.
+    """
+    path = Path(path).expanduser()
+    if path.suffix == ".f32le":
+        values = np.fromfile(path, dtype="<f4")
+        if values.ndim != 1 or values.size == 0:
+            raise ValueError(f"Packed duration index is empty: {path}")
+        return values
+    return load_duration_index(path)
+
+
 def resolve_duration_index_path(duration_index_dir: str | Path, source_name: str) -> Path:
     root = Path(duration_index_dir).expanduser()
     path = root / f"{source_name}.durations.json"
+    if path.is_file():
+        return path
+    packed_path = root / f"{source_name}.f32le"
+    if packed_path.is_file():
+        return packed_path
     if not path.is_file():
         raise FileNotFoundError(
             f"Missing duration index for source {source_name!r}: {path}. "
@@ -66,7 +89,7 @@ def resolve_duration_index_path(duration_index_dir: str | Path, source_name: str
 
 def build_filelist_bucket_indices(
     relative_files: Sequence[str],
-    durations: dict[str, float],
+    durations: dict[str, float] | Sequence[float] | np.ndarray,
     boundaries_sec: Sequence[float],
     *,
     source_name: str,
@@ -76,11 +99,15 @@ def build_filelist_bucket_indices(
     missing = 0
     for index, rel in enumerate(relative_files):
         key = str(rel).replace("\\", "/")
-        duration = durations.get(key)
-        if duration is None:
-            # Some migrated filelists store corpus-relative paths while their
-            # older HF/parquet duration index is keyed by utterance id.
-            duration = durations.get(Path(key).stem)
+        if isinstance(durations, dict):
+            duration = durations.get(key)
+            if duration is None:
+                # Some migrated filelists store corpus-relative paths while
+                # their older HF/parquet duration index is keyed by utterance
+                # id.
+                duration = durations.get(Path(key).stem)
+        else:
+            duration = float(durations[index]) if index < len(durations) else None
         if duration is None:
             missing += 1
             continue

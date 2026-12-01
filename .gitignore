@@ -63,3 +63,15 @@ evaluation/espnet
 docker/nltk_data*
 docker/*whl
 demos/
+
+# Local experiment tracking and one-off debug configurations.
+wandb/
+/bash/
+/configs/transfusion/_debug_*.yaml
+
+# Publish project adapters, not downloaded upstream trees or audio/weights.
+/gse_baseline/*
+!/gse_baseline/README.md
+!/gse_baseline/*.py
+!/gse_baseline/environments/
+!/gse_baseline/streaming/

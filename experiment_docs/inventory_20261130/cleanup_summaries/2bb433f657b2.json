@@ -1,0 +1,73 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2",
+    "relative": "gse_baseline/runs/urgent_smoke2",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [],
+    "dependencies": [],
+    "footprint": {
+      "files": 13,
+      "bytes": 1545818,
+      "allocated_bytes": 1589248,
+      "symlinks": 0,
+      "last_mtime_ns": 1795634082649871000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [
+      {
+        "directory": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test2",
+        "scores": {
+          "UTMOS": 3.59,
+          "SIG": 3.732,
+          "BAK": 4.198,
+          "OVRL": 3.525,
+          "P808": 4.219
+        },
+        "files": {
+          "_utmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test2/_utmos.json",
+          "_dnsmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test2/_dnsmos.json"
+        },
+        "sample_counts": {
+          "_utmos.json": 1,
+          "_dnsmos.json": 1
+        },
+        "csv_unique_ids": {
+          "_utmos.json": 1,
+          "_dnsmos.json": 1
+        }
+      },
+      {
+        "directory": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3",
+        "scores": {
+          "UTMOS": 3.59,
+          "SIG": 3.732,
+          "BAK": 4.198,
+          "OVRL": 3.525,
+          "P808": 4.219,
+          "NISQA_MOS": 4.721
+        },
+        "files": {
+          "_utmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3/_utmos.json",
+          "_dnsmos.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3/_dnsmos.json",
+          "_nisqa.json": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2/reuse/eval_ascend_test3/_nisqa.json"
+        },
+        "sample_counts": {
+          "_utmos.json": 1,
+          "_dnsmos.json": 1,
+          "_nisqa.json": 1
+        },
+        "csv_unique_ids": {
+          "_utmos.json": 1,
+          "_dnsmos.json": 1,
+          "_nisqa.json": 1
+        }
+      }
+    ],
+    "reviewed": true
+  },
+  "saved_metadata": {},
+  "log_tails": {}
+}

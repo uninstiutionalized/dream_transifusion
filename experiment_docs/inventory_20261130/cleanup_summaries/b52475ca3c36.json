@@ -1,0 +1,24 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/gap_urgenet_urgent2026/npu_smoke10",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/gap_urgenet_urgent2026/npu_smoke10",
+    "relative": "gse_baseline/runs/gse_baseline_urgent/gap_urgenet_urgent2026/npu_smoke10",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [],
+    "dependencies": [],
+    "footprint": {
+      "files": 10,
+      "bytes": 4327986,
+      "allocated_bytes": 4345856,
+      "symlinks": 0,
+      "last_mtime_ns": 1795677705521654000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {},
+  "log_tails": {}
+}

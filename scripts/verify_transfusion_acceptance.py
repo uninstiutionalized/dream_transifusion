@@ -18,8 +18,8 @@ def main():
     import soundfile as sf
     import numpy as np
     if args.prepare_fixtures:
-        from enhance_transfusion.config import load_config
-        from enhance_transfusion.data import fixture_batches
+        from enhance_joint_cfm.config import load_config
+        from enhance_joint_cfm.data import fixture_batches
         cfg = load_config(args.config)
         out = Path(args.prepare_fixtures)
         out.mkdir(parents=True, exist_ok=True)

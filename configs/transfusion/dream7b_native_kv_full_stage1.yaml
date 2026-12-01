@@ -1,6 +1,0 @@
-# Full-parameter Dream semantic ablation.  It has the same architecture and
-# positions as dream7b_native_kv_stage1, with a separate semantic LR.
-extends: dream7b_native_kv_stage1.yaml
-output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_native_kv_full/stage1
-model:
-  semantic_mode: full

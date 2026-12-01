@@ -34,7 +34,7 @@ Dream-GSR 的 `cfm_clean24k_ft_winner` 评测使用了 **SenSE CFM Base 的增�
 - 初始化权重：`checkpoints/SenSE/SenSE_Base/SenSE_CFM.safetensors`
 - 最终推理权重：`checkpoints/SenSE/SenSE_CFM_Base_clean24k_enhancement_ft/model_last_9000step_infer.safetensors`
 - 历史评测记录使用同一步的 `model_last_9000step.pt`；本机保留了其推理用 safetensors 导出文件。
-- 微调程序和运行配置在相邻的 `CGY_WORK/code/SenSE` 仓库；本仓库只集成冻结的推理解码器。
+- 微调程序和运行配置在相邻的 `CGY_WORK/code/gse_baseline/SenSE` 仓库；本仓库只集成冻结的推理解码器。
 
 训练 Dream 的 Stage 1 / Stage 2 **不是**训练这个 CFM 的两个阶段。CFM 从预训练 Base
 独立微调；Dream 也独立训练；二者只在推理时串接。
@@ -85,11 +85,11 @@ BigVGAN 不参与 CFM 的梯度训练，只在推理时把输出 Mel 转成波�
 | 32 | 2.49 s | 0.9 s |
 | 64 | 9.29 s | 8.0 s |
 
-原因是当前 CANN 8.2 环境下 Mel/STFT 前端暂时放在 CPU，而 VC 会把节点级线程数
-（通常为 64）继承给每一个分布式进程。8 卡时若不限制线程，会产生 8×64 个竞争
-线程，CPU 前端反而成为瓶颈。综合速度和资源余量，生产训练默认使用 **4 线程/NPU**；
-8 卡即约 32 个 CPU 线程。训练入口支持用 `CFM_CPU_THREADS` 覆盖该值，当前默认值
-已设为 4；不建议在 8 卡任务中使用 32 或 64。
+这是旧 CFM 训练快照的设备口径：当时的 Mel/STFT 前端暂时放在 CPU，而 VC 会把
+节点级线程数（通常为 64）继承给每一个分布式进程。当前统一后的 Ascend CFM/Native
+主路径使用 NPU real-STFT/Mel；CPU 前端只通过显式 parity/debug 配置启用。若复现
+这份历史记录，仍需使用它登记的 CPU 配置和 **4 线程/NPU**，不能将旧计时直接视为
+当前路径的实现结论。
 
 测试输出保存在 `runs/debug_cfm_threads_20260920/t{1,4,8,32,64}`，对应诊断任务
 `job-178987433253072191181-chenguanyu` 和 `job-178987892926022505025-chenguanyu`。

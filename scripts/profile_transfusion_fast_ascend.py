@@ -33,16 +33,16 @@ def main():
     p.add_argument('--force-fixed-fixture', action='store_true',
                    help='Pad/crop the first 40 decoded rows to 10 s for isolated shape timing')
     args = p.parse_args()
-    from enhance_transfusion.config import load_config
-    from enhance_transfusion.runtime import setup_runtime, seed_all, make_optimizer, set_learning_rates, device_audit, Timer, sync
+    from enhance_joint_cfm.config import load_config
+    from enhance_joint_cfm.runtime import setup_runtime, seed_all, make_optimizer, set_learning_rates, device_audit, Timer, sync
     cfg = load_config(args.config)
     setup_runtime(4)
     import torch
     import torch_npu
     from accelerate import Accelerator
     from accelerate.utils import DistributedDataParallelKwargs
-    from enhance_transfusion.model import build_model
-    from enhance_transfusion.data import Frontend, create_loader
+    from enhance_joint_cfm.model import build_model
+    from enhance_joint_cfm.data import Frontend, create_loader
     acc = Accelerator(mixed_precision='bf16', kwargs_handlers=[DistributedDataParallelKwargs(
         broadcast_buffers=False, gradient_as_bucket_view=True)])
     if acc.device.type != 'npu':
@@ -66,7 +66,7 @@ def main():
         (out/'config.json').write_text(json.dumps(cfg, indent=2)+'\n')
         (out/'args.json').write_text(json.dumps(vars(args), default=str, indent=2)+'\n')
         (out/'source_sha256.json').write_text(json.dumps({str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest()
-            for f in sorted((ROOT/'enhance_transfusion').glob('*.py'))}, indent=2)+'\n')
+            for f in sorted((ROOT/'enhance_joint_cfm').glob('*.py'))}, indent=2)+'\n')
     seed_all(cfg['seed'])
     # Replay reference rank 0 on every diagnostic rank for identical B40/10s
     # compute shapes. Production training still uses distinct sampler ranks.

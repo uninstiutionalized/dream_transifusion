@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import yaml
 from enhance_cfm.batching import FrameSampler
-from enhance_transfusion.batching import load_duration_tables
-from enhance_transfusion.config import load_config
+from enhance_joint_cfm.batching import load_duration_tables
+from enhance_joint_cfm.config import load_config
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)

@@ -392,7 +392,7 @@ class HeterogeneousCleanDataset(Dataset):
                 bucket_sampling_weights,
                 build_filelist_bucket_indices,
                 build_hf_bucket_indices,
-                load_duration_index,
+                load_duration_values,
                 normalize_bucket_boundaries,
                 resolve_duration_index_path,
             )
@@ -405,7 +405,7 @@ class HeterogeneousCleanDataset(Dataset):
             self.bucket_boundaries_sec = normalize_bucket_boundaries(boundaries, float(max_seconds))
             for source in self.sources:
                 dur_path = resolve_duration_index_path(duration_index_dir, source.name)
-                durations = load_duration_index(dur_path)
+                durations = load_duration_values(dur_path)
                 if isinstance(source, FileListSource):
                     buckets = build_filelist_bucket_indices(
                         source.manifest.files,

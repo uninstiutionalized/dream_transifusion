@@ -114,8 +114,12 @@ def main() -> None:
     p.add_argument("--wav", type=Path, required=True)
     p.add_argument("--eval-dir", type=Path, required=True)
     p.add_argument("--dnsmos-dir", type=Path, required=True)
-    p.add_argument("--sig-om", type=Path, required=True)
-    p.add_argument("--p808-om", type=Path, required=True)
+    p.add_argument("--sig-om", type=Path, default=None)
+    p.add_argument("--p808-om", type=Path, default=None)
+    p.add_argument(
+        "--dnsmos-backend", choices=("auto", "om", "onnx"), default="auto",
+        help="DNSMOS backend. auto uses OM only when both OM files exist.",
+    )
     p.add_argument("--utmos-cache", type=Path, required=True)
     p.add_argument("--nisqa-repo", type=Path, default=None)
     p.add_argument("--nisqa-weights", type=Path, default=None)
@@ -142,17 +146,39 @@ def main() -> None:
     from evaluation.nisqa import calculate_nisqa_score
     from evaluation.utmos import calculate_utmos_score
 
-    print("[DNSMOS] Ascend ACL OM", flush=True)
+    print("[DNSMOS] quality backend selection", flush=True)
     # ACL is process-global.  The ACL OM runner finalizes it when its Python
     # objects are destroyed, which can poison a subsequent torch_npu init in
     # the same process.  Run DNSMOS in a short-lived child so its ACL state is
     # isolated from UTMOS/NISQA.
     dnsmos_env = os.environ.copy()
-    dnsmos_env.update(
-        DNSMOS_BACKEND="om",
-        DNSMOS_SIG_OM=str(args.sig_om),
-        DNSMOS_P808_OM=str(args.p808_om),
+    use_om = (
+        args.dnsmos_backend == "om"
+        or (
+            args.dnsmos_backend == "auto"
+            and args.sig_om is not None
+            and args.p808_om is not None
+            and args.sig_om.is_file()
+            and args.p808_om.is_file()
+        )
     )
+    if use_om:
+        if args.sig_om is None or args.p808_om is None:
+            raise ValueError("DNSMOS OM backend requires --sig-om and --p808-om")
+        dnsmos_env.update(
+            DNSMOS_BACKEND="om",
+            DNSMOS_SIG_OM=str(args.sig_om),
+            DNSMOS_P808_OM=str(args.p808_om),
+        )
+        print(f"[DNSMOS] backend=om sig={args.sig_om} p808={args.p808_om}", flush=True)
+    else:
+        dnsmos_env["DNSMOS_BACKEND"] = "onnx"
+        # CANNExecutionProvider in the current eval image aborts with
+        # ``free(): invalid pointer`` on the DNSMOS graph.  The ONNX models
+        # are small and the CPU provider is stable; keep the other metrics on
+        # NPU and only force DNSMOS onto CPU in this fallback.
+        dnsmos_env["DNSMOS_FORCE_CPU"] = "1"
+        print("[DNSMOS] backend=onnx (OM files unavailable)", flush=True)
     subprocess.run(
         [
             sys.executable,
@@ -165,7 +191,7 @@ def main() -> None:
             "--dnsmos_path",
             str(args.dnsmos_dir),
             "--workers",
-            "1",
+            os.environ.get("DNSMOS_WORKERS", "4"),
         ],
         env=dnsmos_env,
         check=True,

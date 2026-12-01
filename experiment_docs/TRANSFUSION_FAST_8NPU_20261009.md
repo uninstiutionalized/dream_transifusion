@@ -1,5 +1,11 @@
 # Transfusion fast 8-NPU training — 2026-10-09
 
+> 2026-11-06：按用户要求暂不继续此 Qwen3-0.6B 实验，已删除
+> `runs/transfusion_fast_8npu_20261009/`（含 checkpoint 和日志，约 11 GB）。
+> 本文保留历史记录，下面的启动状态和产物路径不代表当前仍在运行或可用。
+> 代码、配置保留；当前 Dream-7B 联合训练另见
+> [新实验记录](TRANSFUSION_JOINT_FROM90K_20K40K_20261106.md)。
+
 ## 启动登记
 
 - 运行方式：本地 Docker，单机 `szaic-hpc-debug-0003`，8 张 Ascend 910B4；不占用 VC 额度。

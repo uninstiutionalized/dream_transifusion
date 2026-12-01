@@ -11,8 +11,15 @@ Dream-GSR 的 Ascend 路径把此前因复数幅值算子限制而搬到 CPU 的
 
 - `MelAcousticEncoder` 和 `WhisperSemanticEncoder` 在输入是 NPU 时使用该前端；
 - `S3TokenizerTarget` 在 NPU 上提取 S3 log-Mel，再把 Mel 直接送入 NPU quantizer；
-- `enhance_transfusion.spectral.SpectralFrontend` 复用同一实现；
+- `enhance_joint_cfm.spectral.SpectralFrontend` 复用同一实现；
 - `scripts/train_sense_cfm_ascend.py` 默认使用 `NPUFrontendBatchProcessor`。旧的 `CPUFrontendBatchProcessor` 仅保留作显式 CPU 参考和调试路径。
+
+Dream+DiT 基础路径也遵循同一放置规则：`MelAcousticEncoder` 的 real-STFT/Mel、
+WavLM/Whisper 的重采样和 log-Mel、条件投影、Dream、WavTokenizer 的 Encodec
+编码器/量化器都在目标 NPU。冻结的 WavLM/Whisper 在训练模式下固定为 eval；重采样
+kernel 使用进程级缓存，避免每个 batch 在 CPU 重建。`train.py` 和
+`scripts/infer_batch.py` 会分别写出 `device_audit.json` / `devices.json`，列出
+主要子模块的参数和 buffer 设备；CPU 只保留音频读取、在线退化、元数据和写盘。
 
 I/O、音频解码、随机退化、写盘和 DNSMOS/ASR 的 CPU 推理不属于模型频谱前端，不做不必要的设备迁移。
 

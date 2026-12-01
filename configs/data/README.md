@@ -1,5 +1,8 @@
 # Active training data
 
+Current inventory sizes, local paths, dynamic batches and exposure comparisons
+are documented in [the data guide](../../docs/DATA_RECIPE.md).
+
 `emilia_ovrl340_noise_full.yaml` is the only approved data recipe for new
 training jobs. It contains:
 

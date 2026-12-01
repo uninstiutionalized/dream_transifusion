@@ -9,6 +9,6 @@
   },
   {
     "name": "sense_emilia_70k",
-    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/SenSE/runs/cfm_emilia_4x_8npu_20261008/resume_10000_keepall_20261009/model_70000.pt"
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/runs/cfm_emilia_4x_8npu_20261008/resume_10000_keepall_20261009/model_70000.pt"
   }
 ]

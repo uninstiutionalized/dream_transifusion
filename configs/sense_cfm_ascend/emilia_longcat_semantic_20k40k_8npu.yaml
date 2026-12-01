@@ -1,0 +1,81 @@
+# INVALID HISTORICAL CONFIG: the unscaled CFM run was deleted on 2026-11-11.
+# Use emilia_longcat_official_22x1024_10s_20k40k_8npu.yaml instead.
+# This legacy config intentionally fails the official waveform-convention guard.
+# LongCat semantic-token cold-start CFM on the canonical filtered Emilia set.
+# Stage targets are applied by --step-plan 20k_40k (20k + 40k new updates).
+seed: 666
+world_size: 8
+sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src
+
+data:
+  recipe: configs/data/emilia_ovrl340_noise_full.yaml
+  duration_index: runs/transfusion_clean_durations_emilia_full_20261018/index.json
+
+semantic_tokenizer:
+  type: longcat_semantic
+  longcat_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec
+  checkpoint: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/ckpts/LongCatAudioCodec_encoder.pt
+  sample_rate: 16000
+  codebook_size: 8192
+  token_rate: 16.6666667
+
+model:
+  text_num_embeds: 8192
+  dim: 1024
+  depth: 22
+  heads: 16
+  ff_mult: 2
+  text_dim: 512
+  text_mask_padding: true
+  conv_layers: 4
+  checkpoint_activations: true
+
+cfm:
+  frac_lengths_mask: [1.0, 1.0]
+  frac_lengths_mask_noisy: [0.0, 0.0]
+  audio_drop_prob: 0.0
+  cond_drop_prob: 0.2
+
+batch:
+  frames_per_rank: 76800
+  max_samples: 128
+  max_seconds: 10.0
+  window_samples: 65536
+
+stages:
+  - name: balanced
+    target_updates: 20000
+    learning_rate: 0.000075
+    warmup_updates: 5000
+    degradation: configs/degradation/v2_stage1_balanced.yaml
+  - name: hard
+    target_updates: 60000
+    learning_rate: 0.000015
+    warmup_updates: 0
+    degradation: configs/degradation/v2_stage2_hard.yaml
+
+runtime:
+  threads: 4
+  num_workers: 4
+  mixed_precision: bf16
+  dsp_device: null
+  save_every: 2500
+  trace_updates: 2
+  memory_every: 100
+  log_every: 10
+  smoke_stage_updates: 0
+
+wandb:
+  enabled: true
+  project: Dream-GSR-CFM
+  mode: offline
+  entity: null
+  name: null
+
+inference:
+  max_seconds: 10.0
+  overlap_seconds: 1.0
+  steps: 8
+  cfg_strength: 0.5
+
+version: 1

@@ -14,6 +14,7 @@ CHECKPOINT=$1
 INPUT_DIR=$2
 OUTPUT_DIR=$3
 WORKDIR=${WORKDIR:-/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr}
+VOCODER_PATH=${VOCODER_PATH:-/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x}
 
 test -f "$CHECKPOINT"
 test -d "$INPUT_DIR"
@@ -50,13 +51,14 @@ for shard in 0 1 2 3; do
     source /usr/local/Ascend/ascend-toolkit/set_env.sh 2>/dev/null || true
     cd "$WORKDIR"
     export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4
-    python -m enhance_transfusion.inference \
+    python -m enhance_joint_cfm.inference \
       --checkpoint "$LOCAL_CKPT" \
       --input "$TMP_ROOT/input/$shard" \
       --output-dir "$OUTPUT_DIR/shard${shard}" \
       --device "npu:${shard}" \
       --semantic-steps 2 --steps 8 --cfg-strength 0.5 --temperature 0.0 \
-      --chunk-seconds 10 --overlap-seconds 1 --seed 0
+      --chunk-seconds 10 --overlap-seconds 1 --seed 0 \
+      --vocoder-path "$VOCODER_PATH"
   ) >"$OUTPUT_DIR/shard${shard}.log" 2>&1 &
   pids[$shard]=$!
 done

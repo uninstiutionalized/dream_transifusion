@@ -2,6 +2,10 @@
 
 Dream-7B DLM latent 条件 + Transfusion 声学分支；两阶段累计 90,000 updates。
 
+2026-11-06 定性补充：这里评测的是**冻结语义、仅训练声学的初始化基线**，没有
+S3/DLM 优化和 flow 到 Dream 的梯度回传。后续联合训练另见
+[90k 起点 + 新增 20k/40k](TRANSFUSION_JOINT_FROM90K_20K40K_20261106.md)。
+
 - Checkpoint：`/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/transfusion_dream7b_30k60k_10s_npu/stage2/model_90000.pt`
 - 训练记录：[30k + 60k](TRANSFUSION_DREAM7B_30K60K_10S_NPU_20261019.md)。
 - 第二阶段训练配置：semantic/acoustic LR `1e-5/2e-5`，warmup `0/0`，`cond_drop_prob=0.2`；语义分支冻结。

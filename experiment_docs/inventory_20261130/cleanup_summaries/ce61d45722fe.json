@@ -1,0 +1,134 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail",
+    "relative": "runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [],
+    "dependencies": [],
+    "footprint": {
+      "files": 197,
+      "bytes": 5224871,
+      "allocated_bytes": 5652480,
+      "symlinks": 0,
+      "last_mtime_ns": 1795073605913876000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail/config.yaml": {
+      "seed": 666,
+      "world_size": 4,
+      "sense_src": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/sense_src",
+      "semantic_tokenizer": {
+        "type": "longcat_semantic",
+        "semantic_source": "clean",
+        "longcat_root": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec",
+        "checkpoint": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/LongCat-Audio-Codec/ckpts/LongCatAudioCodec_encoder.pt",
+        "sample_rate": 16000,
+        "codebook_size": 8192,
+        "token_rate": 16.666666666666668,
+        "waveform_convention": "official_pcm16_float",
+        "waveform_scale": 32767.0
+      },
+      "data": {
+        "recipe": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/data_recipe.yaml",
+        "duration_index": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_uniform_30k60k_8npu_20261009/source/duration_index.json"
+      },
+      "model": {
+        "text_num_embeds": 8192,
+        "text_alignment": "rate_matched",
+        "text_token_rate": 16.666666666666668,
+        "mel_frame_rate": 93.75,
+        "dim": 1024,
+        "depth": 22,
+        "heads": 16,
+        "ff_mult": 2,
+        "text_dim": 512,
+        "text_mask_padding": true,
+        "conv_layers": 4,
+        "checkpoint_activations": true
+      },
+      "cfm": {
+        "frac_lengths_mask": [
+          1.0,
+          1.0
+        ],
+        "frac_lengths_mask_noisy": [
+          0.0,
+          0.0
+        ],
+        "audio_drop_prob": 0.0,
+        "cond_drop_prob": 0.2
+      },
+      "batch": {
+        "frames_per_rank": 76800,
+        "max_samples": 128,
+        "max_seconds": 10.0,
+        "window_samples": 65536
+      },
+      "stages": [
+        {
+          "name": "balanced",
+          "target_updates": 20000,
+          "learning_rate": 7.5e-05,
+          "warmup_updates": 5000,
+          "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/degradation_balanced.yaml"
+        },
+        {
+          "name": "hard",
+          "target_updates": 60000,
+          "learning_rate": 1.5e-05,
+          "warmup_updates": 0,
+          "degradation": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/degradation_hard.yaml"
+        }
+      ],
+      "reference_budget": {
+        "sense_updates": 350000,
+        "sense_global_frames": 153600,
+        "sense_nominal_audio_frames": 53760000000,
+        "estimated_valid_frames_per_update": 580364.1681818182
+      },
+      "runtime": {
+        "threads": 4,
+        "num_workers": 4,
+        "mixed_precision": "bf16",
+        "dsp_device": null,
+        "save_every": 10000,
+        "trace_updates": 2,
+        "memory_every": 100,
+        "log_every": 10,
+        "smoke_stage_updates": 0
+      },
+      "wandb": {
+        "enabled": true,
+        "project": "Dream-GSR-CFM",
+        "mode": "offline",
+        "entity": null,
+        "name": "emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu"
+      },
+      "inference": {
+        "max_seconds": 10.0,
+        "overlap_seconds": 1.0,
+        "steps": 8,
+        "cfg_strength": 0.5
+      },
+      "step_plan": "20k_40k"
+    }
+  },
+  "log_tails": {},
+  "text_tails": {
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail/npu_smi_20261119_153245.log": {
+      "original_bytes": 5794,
+      "last_8192_bytes": "2026-11-19T15:32:45+08:00\n+------------------------------------------------------------------------------------------------+\n| npu-smi 25.5.6                   Version: 25.5.6                                               |\n+---------------------------+---------------+----------------------------------------------------+\n| NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|\n| Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |\n+===========================+===============+====================================================+\n| 0     910B4-1             | OK            | 94.1        34                0    / 0             |\n| 0                         | 0000:C1:00.0  | 0           0    / 0          3403 / 65536         |\n+===========================+===============+====================================================+\n| 1     910B4-1             | OK            | 91.3        33                0    / 0             |\n| 0                         | 0000:C2:00.0  | 0           0    / 0          3403 / 65536         |\n+===========================+===============+====================================================+\n| 2     910B4-1             | OK            | 88.6        32                0    / 0             |\n| 0                         | 0000:81:00.0  | 0           0    / 0          3403 / 65536         |\n+===========================+===============+====================================================+\n| 3     910B4-1             | OK            | 90.2        32                0    / 0             |\n| 0                         | 0000:82:00.0  | 0           0    / 0          3404 / 65536         |\n+===========================+===============+====================================================+\n+---------------------------+---------------+----------------------------------------------------+\n| NPU     Chip              | Process id    | Process name             | Process memory(MB)      |\n+===========================+===============+====================================================+\n| No running processes found in NPU 0                                                            |\n+===========================+===============+====================================================+\n| No running processes found in NPU 1                                                            |\n+===========================+===============+====================================================+\n| No running processes found in NPU 2                                                            |\n+===========================+===============+====================================================+\n| No running processes found in NPU 3                                                            |\n+===========================+===============+====================================================+\n2026-11-19T15:33:16+08:00\n+------------------------------------------------------------------------------------------------+\n| npu-smi 25.5.6                   Version: 25.5.6                                               |\n+---------------------------+---------------+----------------------------------------------------+\n| NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|\n| Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |\n+===========================+===============+====================================================+\n| 0     910B4-1             | OK            | 94.2        34                0    / 0             |\n| 0                         | 0000:C1:00.0  | 0           0    / 0          3473 / 65536         |\n+===========================+===============+====================================================+\n| 1     910B4-1             | OK            | 91.6        33                0    / 0             |\n| 0                         | 0000:C2:00.0  | 0           0    / 0          3472 / 65536         |\n+===========================+===============+====================================================+\n| 2     910B4-1             | OK            | 88.7        32                0    / 0             |\n| 0                         | 0000:81:00.0  | 0           0    / 0          3472 / 65536         |\n+===========================+===============+====================================================+\n| 3     910B4-1             | OK            | 90.3        32                0    / 0             |\n| 0                         | 0000:82:00.0  | 0           0    / 0          3473 / 65536         |\n+===========================+===============+====================================================+\n+---------------------------+---------------+----------------------------------------------------+\n| NPU     Chip              | Process id    | Process name             | Process memory(MB)      |\n+===========================+===============+====================================================+\n| 0       0                 | 81            | python3.10               | 121                     |\n+===========================+===============+====================================================+\n| 1       0                 | 82            | python3.10               | 121                     |\n+===========================+===============+====================================================+\n| 2       0                 | 83            | python3.10               | 121                     |\n+===========================+===============+====================================================+\n| 3       0                 | 84            | python3.10               | 121                     |\n+===========================+===============+====================================================+\n"
+    },
+    "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail/train.log": {
+      "original_bytes": 14337,
+      "last_8192_bytes": "tils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/_path_manager.py:66: UserWarning: Permission mismatch: The owner of /usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/lib/libop_plugin_atb.so does not match.\n  warnings.warn(f\"Permission mismatch: The owner of {path} does not match.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/latest owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n/usr/local/python3.10.15/lib/python3.10/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /usr/local/Ascend/ascend-toolkit/8.2.RC1/aarch64-linux/ascend_toolkit_install.info owner does not match the current owner.\n  warnings.warn(f\"Warning: The {path} owner does not match the current owner.\")\n[rank3]: Traceback (most recent call last):\n[rank3]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 196, in _run_module_as_main\n[rank3]:     return _run_code(code, main_globals, None,\n[rank3]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 86, in _run_code\n[rank3]:     exec(code, run_globals)\n[rank3]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 414, in <module>\n[rank3]:     main()\n[rank3]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 118, in main\n[rank3]:     model = CFM(DiT(**model_cfg, text_num_embeds=text_num_embeds, mel_dim=100),\n[rank3]: TypeError: DiT.__init__() got an unexpected keyword argument 'text_alignment'\n[rank0]: Traceback (most recent call last):\n[rank0]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 196, in _run_module_as_main\n[rank0]:     return _run_code(code, main_globals, None,\n[rank0]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 86, in _run_code\n[rank0]:     exec(code, run_globals)\n[rank0]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 414, in <module>\n[rank0]:     main()\n[rank0]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 118, in main\n[rank0]:     model = CFM(DiT(**model_cfg, text_num_embeds=text_num_embeds, mel_dim=100),\n[rank0]: TypeError: DiT.__init__() got an unexpected keyword argument 'text_alignment'\n[rank2]: Traceback (most recent call last):\n[rank2]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 196, in _run_module_as_main\n[rank2]:     return _run_code(code, main_globals, None,\n[rank2]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 86, in _run_code\n[rank2]:     exec(code, run_globals)\n[rank2]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 414, in <module>\n[rank2]:     main()\n[rank2]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 118, in main\n[rank2]:     model = CFM(DiT(**model_cfg, text_num_embeds=text_num_embeds, mel_dim=100),\n[rank2]: TypeError: DiT.__init__() got an unexpected keyword argument 'text_alignment'\n[rank1]: Traceback (most recent call last):\n[rank1]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 196, in _run_module_as_main\n[rank1]:     return _run_code(code, main_globals, None,\n[rank1]:   File \"/usr/local/python3.10.15/lib/python3.10/runpy.py\", line 86, in _run_code\n[rank1]:     exec(code, run_globals)\n[rank1]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 414, in <module>\n[rank1]:     main()\n[rank1]:   File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119/source/enhance_cfm/train.py\", line 118, in main\n[rank1]:     model = CFM(DiT(**model_cfg, text_num_embeds=text_num_embeds, mel_dim=100),\n[rank1]: TypeError: DiT.__init__() got an unexpected keyword argument 'text_alignment'\n[ERROR] 2026-11-19-15:33:17 (PID:84, Device:3, RankID:-1) ERR99999 UNKNOWN applicaiton exception\n[ERROR] 2026-11-19-15:33:17 (PID:83, Device:2, RankID:-1) ERR99999 UNKNOWN applicaiton exception\n[ERROR] 2026-11-19-15:33:18 (PID:81, Device:0, RankID:-1) ERR99999 UNKNOWN applicaiton exception\n[ERROR] 2026-11-19-15:33:18 (PID:82, Device:1, RankID:-1) ERR99999 UNKNOWN applicaiton exception\nW1119 15:33:23.114000 57 torch/distributed/elastic/multiprocessing/api.py:897] Sending process 82 closing signal SIGTERM\nW1119 15:33:23.115000 57 torch/distributed/elastic/multiprocessing/api.py:897] Sending process 83 closing signal SIGTERM\nW1119 15:33:23.115000 57 torch/distributed/elastic/multiprocessing/api.py:897] Sending process 84 closing signal SIGTERM\nE1119 15:33:23.362000 57 torch/distributed/elastic/multiprocessing/api.py:869] failed (exitcode: 1) local_rank: 0 (pid: 81) of binary: /usr/local/python3.10.15/bin/python3.10\nTraceback (most recent call last):\n  File \"/aistor/sjtu/hpc_stor01/home/chenguanyu/.local/bin/accelerate\", line 7, in <module>\n    sys.exit(main())\n  File \"/usr/local/python3.10.15/lib/python3.10/site-packages/accelerate/commands/accelerate_cli.py\", line 50, in main\n    args.func(args)\n  File \"/usr/local/python3.10.15/lib/python3.10/site-packages/accelerate/commands/launch.py\", line 1190, in launch_command\n    multi_gpu_launcher(args)\n  File \"/usr/local/python3.10.15/lib/python3.10/site-packages/accelerate/commands/launch.py\", line 815, in multi_gpu_launcher\n    distrib_run.run(args)\n  File \"/usr/local/python3.10.15/lib/python3.10/site-packages/torch/distributed/run.py\", line 909, in run\n    elastic_launch(\n  File \"/usr/local/python3.10.15/lib/python3.10/site-packages/torch/distributed/launcher/api.py\", line 138, in __call__\n    return launch_agent(self._config, self._entrypoint, list(args))\n  File \"/usr/local/python3.10.15/lib/python3.10/site-packages/torch/distributed/launcher/api.py\", line 269, in launch_agent\n    raise ChildFailedError(\ntorch.distributed.elastic.multiprocessing.errors.ChildFailedError: \n============================================================\nenhance_cfm.train FAILED\n------------------------------------------------------------\nFailures:\n  <NO_OTHER_FAILURES>\n------------------------------------------------------------\nRoot Cause (first observed failure):\n[0]:\n  time      : 2026-11-19_15:33:23\n  host      : szaic-hpc-debug-0003\n  rank      : 0 (local_rank: 0)\n  exitcode  : 1 (pid: 81)\n  error_file: <N/A>\n  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html\n============================================================\n[ERROR] 2026-11-19-15:33:23 (PID:57, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception\n"
+    }
+  }
+}

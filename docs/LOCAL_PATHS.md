@@ -10,7 +10,8 @@
 | 代码 | `/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code` |
 
 项目源码、训练输出和配置文件位于 `code/dream-gsr`。
-SenSE 外部资源位于 `code/SenSE`，WavLM 原始权重位于
+SenSE 外部资源位于 `code/gse_baseline/SenSE`，UniPASE 位于
+`code/gse_baseline/unipase`；WavLM 原始权重位于
 `code/AudioFeatExtraction/wavlm/pretrained`。`code/sure-evaluation` 是指向
 现有 `CGY_WORK/tools/sure-evaluation` 的软链接。
 
@@ -74,6 +75,11 @@ python -m unittest discover -s tests -p test_relocate_paths.py -v
 
 ## Training Startup
 
+2026-11-06：本节旧启动 smoke 的临时目录、日志和 checkpoint 已按用户要求清理。
+下文路径保留作历史标识；必要的 `result.json` 内容已汇入
+[清理清单](../experiment_docs/SMOKE_CLEANUP_20261106.json)，说明见
+[清理记录](../experiment_docs/SMOKE_CLEANUP_20261106.md)。
+
 2026-09-17 已通过 `vc` 实测单 NPU 的完整 Dream-7B LoRA 训练链路。
 使用独立生成的测试音频，不是正式训练语料，也不是小模型替代品。
 保留配置中的 batch size、LoRA rank、精度、条件编码器、tokenizer 和退化策略；
@@ -116,7 +122,8 @@ WavTokenizer/Whisper: job-178961679012091552854-chenguanyu
 
 启动过程中修复了 NPU 初始化后的 DataLoader fork 锁等待，以及 CANN 不支持
 复数 `abs` 的频谱前处理问题。DataLoader 在 NPU 上使用 `spawn`；Mel/S3/Whisper
-频谱前处理使用 CPU，模型编码器、投影层、量化器和 Dream 仍在 NPU 上运行。
+频谱前处理、模型编码器、投影层、量化器和 Dream 均在 NPU 上运行。CPU 频谱
+路径仅作为显式 parity/debug 参考。
 `vc` 不再覆盖固定物理卡号，由调度器设置设备可见性。23 项相关回归测试通过。
 
 原始全量清单启动日志在 `tmp/ascend_startup_original_s3.log`，此前在首个 batch 因

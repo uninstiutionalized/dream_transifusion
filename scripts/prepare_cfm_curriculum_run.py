@@ -42,9 +42,9 @@ def main():
         shutil.copytree(ROOT/package, source/package, ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
     (source/'configs').mkdir()
     shutil.copy2(ROOT/'configs'/'training_step_plans.yaml', source/'configs'/'training_step_plans.yaml')
-    (source/'enhance_transfusion').mkdir()
+    (source/'enhance_joint_cfm').mkdir()
     for name in ('__init__.py','batching.py'):
-        shutil.copy2(ROOT/'enhance_transfusion'/name, source/'enhance_transfusion'/name)
+        shutil.copy2(ROOT/'enhance_joint_cfm'/name, source/'enhance_joint_cfm'/name)
     original_sense = Path(cfg['sense_src'])/'sense'
     for path in original_sense.rglob('*.py'):
         if '__pycache__' in path.parts:

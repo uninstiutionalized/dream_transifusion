@@ -1,0 +1,472 @@
+{
+  "records": [
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_latent_cfm_2npu",
+      "status": "deleted",
+      "allocated_bytes": 3994796032,
+      "bytes": 3994751738,
+      "files": 17,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/272ed3a16270.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_ctc_validation_8npu_20261124",
+      "status": "deleted",
+      "allocated_bytes": 3994972160,
+      "bytes": 3994870499,
+      "files": 35,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/6415474b4e89.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4",
+      "status": "deleted",
+      "allocated_bytes": 114688,
+      "bytes": 81657,
+      "files": 13,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/edf152ea729c.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_small",
+      "status": "deleted",
+      "allocated_bytes": 86016,
+      "bytes": 45001,
+      "files": 15,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/68838164b468.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_cfm_only_local4_v2",
+      "status": "deleted",
+      "allocated_bytes": 212992,
+      "bytes": 151914,
+      "files": 21,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/bc6f6ec4f53a.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_debug_native_latent_joint_local4_small",
+      "status": "deleted",
+      "allocated_bytes": 135168,
+      "bytes": 82487,
+      "files": 21,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/c8bd2122874c.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_input_20261119",
+      "status": "deleted",
+      "allocated_bytes": 0,
+      "bytes": 0,
+      "files": 0,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/e4acbb4f214c.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/_smoke_random_longcat_output_20261119",
+      "status": "deleted",
+      "allocated_bytes": 909312,
+      "bytes": 856887,
+      "files": 20,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/b713b8a317fe.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_smoke2",
+      "status": "deleted",
+      "allocated_bytes": 5449248768,
+      "bytes": 5448734329,
+      "files": 225,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/66346e7e21c3.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/cfm_emilia_longcat_rate_matched_22x1024_10s_20k40k_4npu_20261119_startup_fail",
+      "status": "deleted",
+      "allocated_bytes": 5652480,
+      "bytes": 5224871,
+      "files": 197,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/ce61d45722fe.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/debug_dlm_latent_frameequiv_19200_20261020",
+      "status": "retained_permission_denied",
+      "error": "[Errno 13] Permission denied: 'launch.sh'",
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/6f1e00bce110.json",
+      "remaining_files": [
+        "launch.sh",
+        "launch.log"
+      ],
+      "reason": "目录属于guxiaoyu，ACL不授予当前用户写权限；在自有容器中以root重试仍被共享存储拒绝。保留目录，不更改他人ACL。"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117",
+      "status": "deleted",
+      "allocated_bytes": 102400,
+      "bytes": 72723,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/75b2e2da819c.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261117_long",
+      "status": "deleted",
+      "allocated_bytes": 163840,
+      "bytes": 137205,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/4b9feec6f4e4.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_1npu_20261118_fair",
+      "status": "deleted",
+      "allocated_bytes": 139264,
+      "bytes": 111096,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/9fd85f924380.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117",
+      "status": "deleted",
+      "allocated_bytes": 8192,
+      "bytes": 4186,
+      "files": 2,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/9f4915dd2504.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_dynamic_4npu_20261117_b",
+      "status": "deleted",
+      "allocated_bytes": 8192,
+      "bytes": 4188,
+      "files": 2,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/a365c2e5ed0a.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117",
+      "status": "deleted",
+      "allocated_bytes": 118784,
+      "bytes": 89092,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/7f613217394e.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse",
+      "status": "deleted",
+      "allocated_bytes": 61440,
+      "bytes": 34991,
+      "files": 9,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/eba5f05065f0.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse2",
+      "status": "deleted",
+      "allocated_bytes": 110592,
+      "bytes": 80897,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/071f0a91445d.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_coarse3",
+      "status": "deleted",
+      "allocated_bytes": 131072,
+      "bytes": 103364,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/a95af5d04439.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_correct",
+      "status": "deleted",
+      "allocated_bytes": 159744,
+      "bytes": 127831,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/227b9f17a5ee.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_fullshape",
+      "status": "deleted",
+      "allocated_bytes": 122880,
+      "bytes": 85201,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/4c52cb14bc05.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/local_bucket_fixed_1npu_20261117_long",
+      "status": "deleted",
+      "allocated_bytes": 184320,
+      "bytes": 155111,
+      "files": 12,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/32f6082c1f5c.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke",
+      "status": "deleted",
+      "allocated_bytes": 151552,
+      "bytes": 120215,
+      "files": 17,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/0cf05bf5e63c.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke2",
+      "status": "deleted",
+      "allocated_bytes": 151552,
+      "bytes": 120213,
+      "files": 17,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/8c89d02f17ad.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_exact_smoke4",
+      "status": "deleted",
+      "allocated_bytes": 7969906688,
+      "bytes": 7969738212,
+      "files": 70,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/f3031d7dec84.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke",
+      "status": "deleted",
+      "allocated_bytes": 155648,
+      "bytes": 126434,
+      "files": 17,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/505376af79e9.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native162m_joint_smoke2",
+      "status": "deleted",
+      "allocated_bytes": 319488,
+      "bytes": 243616,
+      "files": 33,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/b7278f114ec3.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_20261116",
+      "status": "deleted",
+      "allocated_bytes": 2219868160,
+      "bytes": 2216989415,
+      "files": 969,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/4839f504fbf0.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_bucket_20261117",
+      "status": "deleted",
+      "allocated_bytes": 2035531776,
+      "bytes": 2032689158,
+      "files": 944,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/31e3fc6dc565.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_fastmask_20261117",
+      "status": "deleted",
+      "allocated_bytes": 683991040,
+      "bytes": 681509044,
+      "files": 848,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/6a88ccc282c0.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_indexselect_20261117",
+      "status": "deleted",
+      "allocated_bytes": 2046578688,
+      "bytes": 2043751495,
+      "files": 947,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/24c1267868d5.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_novarlen_20261116",
+      "status": "deleted",
+      "allocated_bytes": 2107916288,
+      "bytes": 2105106451,
+      "files": 942,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/c1c22d39e1b6.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_rope_20261117",
+      "status": "deleted",
+      "allocated_bytes": 2052210688,
+      "bytes": 2049368133,
+      "files": 948,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/4f23bc930c38.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_swiglu_20261116",
+      "status": "deleted",
+      "allocated_bytes": 2127216640,
+      "bytes": 2124409302,
+      "files": 940,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/8bc4632e984c.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_audio_dlm_cfm_pipeline_profiler_trueoverlap_20261117",
+      "status": "deleted",
+      "allocated_bytes": 2113130496,
+      "bytes": 2110340521,
+      "files": 940,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/6e26ff7838ac.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_cpu_frontend_bench6_20261117",
+      "status": "deleted",
+      "allocated_bytes": 262144,
+      "bytes": 198385,
+      "files": 27,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/03b3ebc597fa.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_fastmask6_20261117",
+      "status": "deleted",
+      "allocated_bytes": 266240,
+      "bytes": 209945,
+      "files": 27,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/98cbb41b2539.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_formal_oldmask6_20261117",
+      "status": "deleted",
+      "allocated_bytes": 266240,
+      "bytes": 209508,
+      "files": 27,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/98c04fce2e80.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_audit_nosync_trace6_20261117",
+      "status": "deleted",
+      "allocated_bytes": 445218816,
+      "bytes": 443350759,
+      "files": 624,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/4f8edf4173c2.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_audit_qkv_trace6_20261117",
+      "status": "deleted",
+      "allocated_bytes": 451751936,
+      "bytes": 449894724,
+      "files": 624,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/67e559f6bb11.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_mask_candidate_trace6_20261117",
+      "status": "deleted",
+      "allocated_bytes": 455741440,
+      "bytes": 453892990,
+      "files": 628,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/3fb95acdff1d.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/native_pipe_nofind_trace6_20261117",
+      "status": "deleted",
+      "allocated_bytes": 445870080,
+      "bytes": 443962068,
+      "files": 648,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/647b4deb9cb3.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_batch_b4_10_20261126",
+      "status": "deleted",
+      "allocated_bytes": 0,
+      "bytes": 0,
+      "files": 0,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/dd55b31174cf.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_batch_b4_10_20261126e",
+      "status": "deleted",
+      "allocated_bytes": 1495040,
+      "bytes": 1480122,
+      "files": 10,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/3c605079b409.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench",
+      "status": "deleted",
+      "allocated_bytes": 0,
+      "bytes": 0,
+      "files": 0,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/191fe2430d84.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench10_8k_20261126",
+      "status": "deleted",
+      "allocated_bytes": 4345856,
+      "bytes": 4328326,
+      "files": 10,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/bad08f20eb8f.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench10_8k_20261126d",
+      "status": "deleted",
+      "allocated_bytes": 4345856,
+      "bytes": 4328326,
+      "files": 10,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/2c3f0a28f917.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_bench8k",
+      "status": "deleted",
+      "allocated_bytes": 24576,
+      "bytes": 17796,
+      "files": 2,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/517907215239.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_smoke_8k_20261126b",
+      "status": "deleted",
+      "allocated_bytes": 294912,
+      "bytes": 292322,
+      "files": 1,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/358db11390ec.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_smoke_8k_20261126c",
+      "status": "deleted",
+      "allocated_bytes": 958464,
+      "bytes": 954086,
+      "files": 2,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/a95b1219339a.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke",
+      "status": "deleted",
+      "allocated_bytes": 663552,
+      "bytes": 661764,
+      "files": 1,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/e4f358b362d8.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/urgent_smoke2",
+      "status": "deleted",
+      "allocated_bytes": 1589248,
+      "bytes": 1545818,
+      "files": 13,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/2bb433f657b2.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent_streaming_100ms/npu0123_20261129_init_failed",
+      "status": "deleted",
+      "allocated_bytes": 49152,
+      "bytes": 18763,
+      "files": 8,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/a416aa8f2f09.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/gap_urgenet_urgent2026/npu_smoke10",
+      "status": "deleted",
+      "allocated_bytes": 4345856,
+      "bytes": 4327986,
+      "files": 10,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/b52475ca3c36.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0",
+      "status": "deleted",
+      "allocated_bytes": 12288,
+      "bytes": 8805,
+      "files": 1,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/6057346f7355.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0_v2",
+      "status": "deleted",
+      "allocated_bytes": 4096,
+      "bytes": 3306,
+      "files": 1,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/caa48bbc8add.json"
+    },
+    {
+      "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/gse_baseline_urgent/metis_se_urgent2026/smoke_npu0_v3",
+      "status": "deleted",
+      "allocated_bytes": 339968,
+      "bytes": 333825,
+      "files": 3,
+      "summary": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/inventory_20261130/cleanup_summaries/991e426427f5.json"
+    }
+  ],
+  "updated_at": "2026-11-30T06:53:57.620475+00:00"
+}

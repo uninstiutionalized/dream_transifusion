@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>TIMUSE · 论文模型试听</title>
+<style>
+:root{color-scheme:dark;--bg:#0b101a;--panel:#131c2b;--text:#edf2fa;--muted:#9aaac2;--line:rgba(170,192,224,.13);--mint:#74e2c3;--gold:#f4c477;--purple:#bdacff}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:112px}body{margin:0;background:radial-gradient(ellipse at 9% 0%,#15332f77,transparent 33%),radial-gradient(ellipse at 94% 8%,#35295066,transparent 32%),var(--bg);color:var(--text);font:15px/1.65 Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}button,a,input{-webkit-tap-highlight-color:transparent}button,input{font:inherit}a{color:inherit;text-decoration:none}button{cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible,audio:focus-visible{outline:2px solid var(--mint);outline-offset:5px}button{color:inherit}button:disabled{opacity:.5;cursor:wait}::selection{background:#74e2c340}header{position:sticky;top:0;z-index:10;background:#0b101aeF;backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}.topbar{max-width:1240px;margin:auto;padding:17px 36px;display:flex;justify-content:space-between;align-items:center;gap:18px}.brand{display:flex;align-items:center;gap:12px}.brand-mark{width:36px;height:36px;border:1px solid #74e2c344;border-radius:11px;display:flex;align-items:center;justify-content:center;gap:3px;background:#74e2c30b}.brand-mark i{display:block;width:3px;background:var(--mint);border-radius:2px}.brand-mark i:nth-child(1),.brand-mark i:nth-child(5){height:9px}.brand-mark i:nth-child(2),.brand-mark i:nth-child(4){height:17px}.brand-mark i:nth-child(3){height:25px}.brand strong{font-size:17px;letter-spacing:2px}.brand small{display:block;font-size:9px;line-height:1.1;color:var(--muted);letter-spacing:2px}.header-meta{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}.live-dot{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px #74e2c355}.header-meta span:last-child{padding-left:12px;border-left:1px solid var(--line)}main{max-width:1240px;margin:auto;padding:0 36px}.hero{padding:62px 0 34px;display:grid;grid-template-columns:1fr auto;align-items:end;gap:32px}.eyebrow{font-size:10px;font-weight:650;letter-spacing:2px;color:var(--muted)}.hero .eyebrow{color:var(--mint);font-size:11px}.hero h1{margin:14px 0 18px;font-size:clamp(30px,4.2vw,49px);font-weight:650;letter-spacing:-1.5px;line-height:1.3}.hero h1 span{color:var(--mint)}.hero p{margin:0;max-width:620px;color:var(--muted);font-size:14px;line-height:1.9}.hero-stats{display:flex;gap:30px;padding-bottom:6px}.hero-stats div{padding-left:20px;border-left:1px solid var(--line)}.hero-stats strong{display:block;font-size:31px;font-weight:550;line-height:1.3;font-variant-numeric:tabular-nums}.hero-stats span{font-size:11px;color:var(--muted)}.pills{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 0}.pill{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:4px 10px;color:#becbdd;background:#ffffff03}.sample-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:4px 0 28px}.sample-link{display:flex;align-items:center;gap:14px;padding:17px 20px;border:1px solid var(--line);border-radius:12px;background:#ffffff03;transition:background .15s,border-color .15s}.sample-link:hover,.sample-link.active{background:#74e2c30a;border-color:#74e2c350}.nav-index{font-size:11px;color:#7488a1;align-self:flex-start;padding-top:3px}.sample-link strong{display:block;font-size:14px;font-weight:550}.sample-link small{color:var(--muted);font-size:11px}.nav-delta{margin-left:auto;font-size:15px;color:var(--purple);font-variant-numeric:tabular-nums;white-space:nowrap}.nav-delta span{display:block;text-align:right;font-size:9px;color:var(--muted);letter-spacing:1px}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:20px;border-block:1px solid var(--line);padding:15px 0}.sync-control{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12px}.sync-control input{appearance:none;width:31px;height:18px;border-radius:12px;border:1px solid #546176;background:#243043;cursor:pointer;position:relative;margin:0}.sync-control input:before{content:"";position:absolute;top:3px;left:3px;width:10px;height:10px;background:#bac8db;border-radius:50%;transition:transform .15s}.sync-control input:checked{background:#214b42;border-color:#529d89}.sync-control input:checked:before{transform:translateX(13px);background:var(--mint)}.toolbar-tip{font-size:11px;color:var(--muted);margin-right:auto}.pause-all{background:#1a2435;border:1px solid var(--line);padding:6px 13px;border-radius:7px;font-size:11px;white-space:nowrap}.pause-all:hover{background:#263247}.sample{padding:36px 0 38px;border-bottom:1px solid var(--line)}.sample-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}.sample-identity{display:flex;align-items:center;gap:15px}.sample-number{width:43px;height:43px;border:1px solid #74e2c325;border-radius:12px;background:#74e2c309;display:grid;place-items:center;color:var(--mint);font-size:14px}.sample-heading .eyebrow{font-size:8px;letter-spacing:1.7px}.sample-heading h2{margin:0;font-size:21px;font-weight:550;letter-spacing:.1px}.sample-meta{display:flex;gap:15px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}.comparison{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;margin-bottom:20px;border-radius:12px;padding:21px 24px;background:#111a28;border:1px solid var(--line)}.small-label{font-size:10px;letter-spacing:.6px;color:var(--muted)}blockquote{font-size:16px;font-weight:450;line-height:1.7;margin:7px 0 0;overflow-wrap:anywhere}.score-comparison{display:flex;align-items:center;gap:18px;padding-left:25px;border-left:1px solid var(--line)}.score-comparison>div{display:flex;flex-direction:column}.score-comparison strong{font-size:26px;line-height:1.4;font-weight:550;font-variant-numeric:tabular-nums}.gold{color:var(--gold)}.purple{color:var(--purple)}.score-arrow{color:#586b85}.score-delta{margin-left:3px;padding:8px 12px;border-radius:8px;background:#bdacff0b;color:var(--purple);font-size:16px;font-variant-numeric:tabular-nums}.score-delta small{display:block;color:#a39bbb;font-size:9px}.track-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.track{--accent:#8bafd2;--tint:#1d2b3d;border:1px solid var(--line);border-top:2px solid color-mix(in srgb,var(--accent) 55%,transparent);border-radius:13px;padding:21px 23px;background:linear-gradient(130deg,color-mix(in srgb,var(--tint) 50%,#131c2b),#121b2a 65%);overflow:hidden;transition:border-color .2s,box-shadow .2s}.track-clean{--accent:var(--mint);--tint:#1e3b34}.track-noisy{--accent:#8ba9c9;--tint:#25354b}.track-paper_gt{--accent:var(--gold);--tint:#3d3024}.track-paper_dream{--accent:var(--purple);--tint:#312a4a}.track.is-playing{border-color:var(--accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 15%,transparent),0 8px 35px #0003}.track-top{display:flex;align-items:center;justify-content:space-between;min-height:26px;gap:15px}.track-badge{display:flex;align-items:center;gap:7px;font-size:9px;letter-spacing:1.6px;color:var(--accent);font-weight:650}.track-badge i{height:5px;width:5px;background:currentColor;border-radius:50%}.source-badge{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:2px 7px}.track-score{display:flex;align-items:baseline;gap:8px}.track-score span{font-size:9px;color:var(--muted);letter-spacing:1px}.track-score strong{font-size:19px;color:var(--accent);font-weight:550;font-variant-numeric:tabular-nums}.track h3{font-size:19px;font-weight:550;margin:12px 0 0;letter-spacing:.1px}.track-subtitle{color:var(--accent);opacity:.8;font-size:10px;margin:2px 0 12px;letter-spacing:.3px}.track-description{font-size:12px;margin:0;color:var(--muted)}.waveform{position:relative;margin:17px 0 12px;height:64px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 7%,transparent) var(--progress,0%),transparent var(--progress,0%));border-radius:5px}.waveform:before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--line)}.waveform svg{width:100%;height:64px;fill:var(--accent);opacity:.65;position:relative}.is-playing .waveform svg{opacity:1}audio{display:block;width:100%;height:39px;color-scheme:dark;border-radius:8px}.track-footer{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:var(--muted)}.track-footer>div{display:flex;gap:15px}.text-button{font-size:11px;color:#b8c6da;padding:3px 0;border:0;background:transparent}.text-button:hover{color:var(--accent)}.track-details{border-top:1px solid var(--line);margin-top:15px;padding-top:12px}.track-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);cursor:pointer}.track-details summary::-webkit-details-marker{display:none}.track-details summary span{color:var(--accent)}.track-details[open] summary{margin-bottom:17px}.track-details[open] summary span{transform:rotate(45deg)}.hypothesis{font-size:13px;line-height:1.8;margin:7px 0 15px;overflow-wrap:anywhere}.subscores{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.subscores>div{padding:8px;border-radius:6px;background:#ffffff04;text-align:center}.subscores span{display:block;font-size:10px;color:var(--muted)}.subscores strong{font-size:14px;font-weight:450;color:var(--accent);font-variant-numeric:tabular-nums}.play-error{font-size:12px;color:#ffacac}footer{padding:30px 0 40px;color:var(--muted);font-size:11px}.footer-title{display:flex;align-items:center;justify-content:space-between;color:#b4c1d4;margin-bottom:12px}.footer-title strong{font-size:11px;letter-spacing:1.5px;font-weight:550}footer p{max-width:850px;margin:5px 0;font-size:11px;line-height:1.9}
+@media(min-width:1400px){.hero{padding-top:74px}}@media(max-width:900px){.hero{grid-template-columns:1fr}.hero-stats{gap:30px}.hero-stats div{padding-left:0;border:0}.hero-stats strong{font-size:23px}.comparison{grid-template-columns:1fr}.score-comparison{padding:16px 0 0;border-left:0;border-top:1px solid var(--line)}.toolbar-tip{display:none}.sample-link{padding:13px;gap:10px}.nav-delta{font-size:12px}.sample-link strong{font-size:12px}.nav-index{display:none}}@media(max-width:600px){.topbar{padding:14px 18px}main{padding:0 18px}.header-meta span:last-child{display:none}.hero{padding-top:37px;gap:24px}.hero h1{font-size:32px;letter-spacing:-.6px}.hero p{font-size:13px}.hero-stats{gap:35px}.sample-nav{gap:7px}.sample-link{display:block;padding:11px}.sample-link strong{font-size:11px}.sample-link small{font-size:10px}.nav-delta{display:block;margin-top:6px;font-size:13px}.nav-delta span{display:none}.sample{padding-top:27px}.track-grid{grid-template-columns:1fr}.track{padding:18px}.comparison{padding:17px;gap:16px}.sample-meta{gap:9px;font-size:10px}.sample-heading h2{font-size:19px}.score-comparison{gap:15px}.score-comparison strong{font-size:25px}.score-delta{margin-left:auto}.score-comparison .small-label{font-size:9px}.sample-number{width:36px;height:39px}.sample-identity{gap:10px}.toolbar{gap:10px}.sync-control{font-size:11px}.footer-title{font-size:10px}.hero-stats span{font-size:10px}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="topbar"><a class="brand" href="#top" aria-label="TIMUSE 试听页顶部"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><strong>TIMUSE</strong><small>LISTENING ROOM</small></span></a><div class="header-meta"><span class="live-dot"></span><span>论文模型 · FT9k</span><span>URGENT 2026</span></div></div></header>
+<main id="top">
+<div class="hero"><div><div class="eyebrow">SEMANTIC TOKENS / AUDIO COMPARISON</div><h1>听见差异，<br><span>从原音到重建。</span></h1><p>对比干净语义 token 与 Dream 两步预测的重建效果。<br>同一条音频、同一个论文模型，四路声音并排试听。</p><div class="pills"><span class="pill">SenSE CFM · 论文 FT9k</span><span class="pill">S3 semantic tokens</span><span class="pill">原始幅度</span></div></div><div class="hero-stats"><div><strong>03</strong><span>差异样例</span></div><div><strong>02</strong><span>Dream 步数</span></div><div><strong>08</strong><span>CFM 步数</span></div></div></div>
+<nav class="sample-nav" aria-label="跳转到试听样例">{{SAMPLE_NAV}}</nav>
+<div class="toolbar"><label class="sync-control"><input id="sync-toggle" type="checkbox" checked>切换时保持时间点</label><span class="toolbar-tip">比较同一片段，或选择「从头播放」完整聆听。</span><button class="pause-all" id="pause-all" type="button">Ⅱ 暂停全部</button></div>
+{{SAMPLES}}
+<footer><div class="footer-title"><strong>TIMUSE / LISTENING ROOM</strong><span>URGENT 2026 · 论文模型对比</span></div><p>绿色播放器为数据集原始 GT；琥珀色播放器为以 Clean GT token 为条件的模型重建。全部音频保留原文件采样率与幅度，页面波形取自对应音频。</p><p>这里沿用此前选出的 3 条差异样例，不代表全量表现。NISQA 为回归预测，可能超过 5。论文 Dream 输出来自历史 CUDA 推理，GT token 重建来自 NPU；详细转写与子项可在音频卡片中展开。</p></footer>
+</main>
+<script>
+const audios = [...document.querySelectorAll('audio')];
+const active = {};
+const sync = document.getElementById('sync-toggle');
+const cardFor = audio => audio.closest('.track');
+function reportError(audio) {
+  const note = cardFor(audio).querySelector('.play-error');
+  note.hidden = false;
+  note.textContent = '浏览器暂时无法播放此音频，可以下载原文件试听。';
+}
+function playFromStart(audio) {
+  audio.dataset.fromZero = '1';
+  audio.currentTime = 0;
+  audio.play().catch(() => { delete audio.dataset.fromZero; reportError(audio); });
+}
+audios.forEach(audio => {
+  audio.addEventListener('play', () => {
+    const previous = active[audio.dataset.group];
+    if (sync.checked && previous && previous !== audio && !audio.dataset.fromZero) {
+      const position = previous.currentTime;
+      const seek = () => {
+        audio.currentTime = Math.min(position, Number.isFinite(audio.duration) ? Math.max(0, audio.duration - .05) : position);
+      };
+      if (audio.readyState >= 1) seek();
+      else audio.addEventListener('loadedmetadata', seek, {once: true});
+    }
+    audios.forEach(other => { if (other !== audio) other.pause(); });
+    delete audio.dataset.fromZero;
+    active[audio.dataset.group] = audio;
+    cardFor(audio).classList.add('is-playing');
+    cardFor(audio).querySelector('.play-error').hidden = true;
+  });
+  for (const event of ['pause', 'ended']) audio.addEventListener(event, () => cardFor(audio).classList.remove('is-playing'));
+  audio.addEventListener('timeupdate', () => {
+    const percent = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration * 100 : 0;
+    cardFor(audio).querySelector('.waveform').style.setProperty('--progress', `${percent}%`);
+  });
+  audio.addEventListener('error', () => reportError(audio));
+});
+document.querySelectorAll('.restart').forEach(button => button.addEventListener('click', () => playFromStart(document.getElementById(button.dataset.target))));
+document.querySelectorAll('.download').forEach(button => button.addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.href = document.getElementById(button.dataset.target).src;
+  link.download = button.dataset.filename;
+  document.body.appendChild(link); link.click(); link.remove();
+}));
+document.getElementById('pause-all').addEventListener('click', () => audios.forEach(audio => audio.pause()));
+const links = [...document.querySelectorAll('.sample-link')];
+if ('IntersectionObserver' in window) {
+  const observer = new IntersectionObserver(entries => {
+    const current = entries.find(entry => entry.isIntersecting);
+    if (current) links.forEach(link => link.classList.toggle('active', link.hash === '#' + current.target.id));
+  }, {rootMargin: '-85px 0px -55% 0px'});
+  document.querySelectorAll('.sample').forEach(section => observer.observe(section));
+}
+</script>
+</body>
+</html>

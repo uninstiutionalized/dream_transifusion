@@ -4,7 +4,7 @@
 import torch.nn as nn
 from torch.nn import functional as F
 from alias_free_activation.torch.filter import LowPassFilter1d
-from alias_free_activation.torch.filter import kaiser_sinc_filter1d
+from alias_free_activation.torch.filter import kaiser_sinc_filter1d, replicate_pad_1d
 
 
 class UpSample1d(nn.Module):
@@ -29,7 +29,8 @@ class UpSample1d(nn.Module):
     def forward(self, x):
         _, C, _ = x.shape
 
-        x = F.pad(x, (self.pad, self.pad), mode="replicate")
+        # Ascend: F.pad(replicate) corrupts some 3-D shapes; use the safe helper.
+        x = replicate_pad_1d(x, self.pad, self.pad)
         x = self.ratio * F.conv_transpose1d(
             x, self.filter.expand(C, -1, -1), stride=self.stride, groups=C
         )

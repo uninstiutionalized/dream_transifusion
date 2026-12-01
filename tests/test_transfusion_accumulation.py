@@ -3,9 +3,9 @@ import copy
 from unittest.mock import patch
 
 import torch
-from enhance_transfusion.batching import reference_batch_slices
-from enhance_transfusion.config import load_config
-from enhance_transfusion.train import enabled_modes, metric_sums, metric_means
+from enhance_joint_cfm.batching import reference_batch_slices
+from enhance_joint_cfm.config import load_config
+from enhance_joint_cfm.train import enabled_modes, metric_sums, metric_means
 from test_transfusion import tiny, batch
 
 
@@ -17,8 +17,8 @@ def test_two_batch_accumulation_matches_full_branch_gradients():
     modes = torch.tensor([0, 2, 0, 2, 0, 2])
     def constant_time(*args, **kwargs):
         return torch.full(args, .4, **kwargs)
-    with patch('enhance_transfusion.model.torch.rand', constant_time), \
-         patch('enhance_transfusion.model.torch.randn_like', torch.ones_like):
+    with patch('enhance_joint_cfm.model.torch.rand', constant_time), \
+         patch('enhance_joint_cfm.model.torch.randn_like', torch.ones_like):
         loss, _ = model(data, forced_modes=modes)
         loss.backward()
         for left, right in reference_batch_slices(6, 2, 7, frame_budget=21):

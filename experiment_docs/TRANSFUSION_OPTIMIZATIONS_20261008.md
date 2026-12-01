@@ -4,7 +4,7 @@
 
 ## 实现
 
-- `enhance_transfusion/layers.py` 新增 TND 变长 attention。每个 batch 行按照有效 mask 打包，使用 `actual_seq_qlen/actual_seq_kvlen` 传给 CANN `npu_fusion_attention`；语义支路使用独立的 causal segment，声学支路使用独立的 query/key segment。padding 和 CFG 丢弃的语义 key 不进入 attention，RoPE 仍在打包前按原始绝对位置计算。
+- `enhance_joint_cfm/layers.py` 新增 TND 变长 attention。每个 batch 行按照有效 mask 打包，使用 `actual_seq_qlen/actual_seq_kvlen` 传给 CANN `npu_fusion_attention`；语义支路使用独立的 causal segment，声学支路使用独立的 query/key segment。padding 和 CFG 丢弃的语义 key 不进入 attention，RoPE 仍在打包前按原始绝对位置计算。
 - 昇腾路径保留原生 GQA（Q 16 heads、K/V 8 heads），不再 `repeat_interleave` K/V。无法使用融合算子的 CPU/旧路径仍保留显式 GQA fallback。
 - Q/K 的 RMSNorm 继续使用 `npu_rms_norm`，RoPE 改用 `npu_rotary_mul`；split-half 的 Qwen3 旋转公式和旧实现一致。`TRANSFUSION_NPU_FUSED_ROPE=0` 可关闭 RoPE fused kernel。
 - 当前 batch 没有 padding 或 CFG key drop 时跳过 TND 打包；CPU 保留 dense reference 路径，便于 checkpoint 和数值回归。`model.varlen_attention: false` 或 `TRANSFUSION_VARLEN_ATTENTION=0` 可关闭变长路径。

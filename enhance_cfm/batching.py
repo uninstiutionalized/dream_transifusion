@@ -19,7 +19,7 @@ class FrameSampler:
         if (not durations or len(durations) != len(weights) or any(len(x) == 0 for x in durations)
                 or not 0 <= rank < world_size or self.frame_budget < math.ceil(max_seconds * 24000 / 256)
                 or max_samples < 1 or window_samples < world_size or window_samples % world_size):
-            raise ValueError('Invalid duration/frame/rank/window configuration')
+            raise ValueError(f'Invalid duration/frame/rank/window configuration: world={world_size} rank={rank} frame_budget={self.frame_budget} max_samples={max_samples} window={window_samples} max_seconds={max_seconds}')
         self.cumulative = []
         for w in weights:
             if not math.isfinite(w) or w <= 0:

@@ -7,10 +7,10 @@ import pytest
 import torch
 from torch.nn import functional as F
 
-from enhance_transfusion.config import DEFAULTS, merge, validate
-from enhance_transfusion.layers import QwenSpec, attention
-from enhance_transfusion.model import Transfusion, load_timuse_lora, sample_modes, valid_mask
-from enhance_transfusion.runtime import (make_optimizer, set_learning_rates, save_checkpoint,
+from enhance_joint_cfm.config import DEFAULTS, merge, validate
+from enhance_joint_cfm.layers import QwenSpec, attention
+from enhance_joint_cfm.model import Transfusion, load_timuse_lora, sample_modes, valid_mask
+from enhance_joint_cfm.runtime import (make_optimizer, set_learning_rates, save_checkpoint,
     load_checkpoint, export_checkpoint)
 
 
@@ -179,7 +179,7 @@ def test_strict_pretrained_loading(tmp_path):
 
 
 def test_scalar_cfg_zero_and_wave_stitch():
-    from enhance_transfusion.inference import chunk_starts, stitch
+    from enhance_joint_cfm.inference import chunk_starts, stitch
     starts = chunk_starts(1010, 1000, 100)
     assert starts == [0, 900]
     torch.testing.assert_close(stitch([torch.ones(1000), torch.ones(110)], starts, 1010), torch.ones(1010))
@@ -191,7 +191,7 @@ def test_scalar_cfg_zero_and_wave_stitch():
 
 
 def test_generation_adapter_merge_is_temporary_and_refreshes():
-    from enhance_transfusion.layers import LoRALinear, merged_lora_weights
+    from enhance_joint_cfm.layers import LoRALinear, merged_lora_weights
     model = tiny('lora').eval()
     module = next(x for x in model.semantic.modules() if isinstance(x, LoRALinear))
     torch.nn.init.normal_(module.lora_b, std=.1)
@@ -209,7 +209,7 @@ def test_generation_adapter_merge_is_temporary_and_refreshes():
 
 
 def test_timuse_lora_import_maps_only_dream_adapters(tmp_path):
-    from enhance_transfusion.layers import LoRALinear, set_branch_mode
+    from enhance_joint_cfm.layers import LoRALinear, set_branch_mode
 
     class FakeBranch(torch.nn.Module):
         def __init__(self):
@@ -360,7 +360,7 @@ def test_ode_updates_only_gaussian_flow_and_keeps_observed_mel(monkeypatch, use_
 
 
 def test_legacy_checkpoint_and_layout_mismatch(tmp_path):
-    from enhance_transfusion.runtime import training_state
+    from enhance_joint_cfm.runtime import training_state
     legacy = tiny(layout='concat', semantic_fm_grad=False)
     cfg = copy.deepcopy(DEFAULTS)
     cfg['model'].pop('noisy_mel_layout')  # An actual pre-prefix checkpoint config.
@@ -387,7 +387,7 @@ def test_legacy_checkpoint_and_layout_mismatch(tmp_path):
 
 
 def test_layout_config_compatibility():
-    from enhance_transfusion.config import load_config, ROOT
+    from enhance_joint_cfm.config import load_config, ROOT
     legacy = load_config(ROOT / 'configs/transfusion/qwen3_06b.yaml')
     prefix = load_config(ROOT / 'configs/transfusion/qwen3_06b_prefix.yaml')
     no_noisy = load_config(ROOT / 'configs/transfusion/qwen3_06b_prefix_no_noisy.yaml')
@@ -450,8 +450,8 @@ def test_predicted_fm_gradient_is_independent_of_gt():
 @pytest.mark.parametrize('drop,use_noisy_mel', [(False, True), (False, False), (True, True)])
 def test_split_branches_match_joint_mot_forward_and_gradients(drop, use_noisy_mel):
     """YuE2-style per-type QKV in one attention must match our split execution."""
-    from enhance_transfusion.layers import rotary_factors
-    from enhance_transfusion.model import positions_from_mask
+    from enhance_joint_cfm.layers import rotary_factors
+    from enhance_joint_cfm.model import positions_from_mask
     model, data = tiny(use_noisy_mel=use_noisy_mel).eval(), batch()
     reference = copy.deepcopy(model)
     context = model.encode_semantics(data['condition'], data['condition_mask'], data['codes'], data['code_lengths'])[1]

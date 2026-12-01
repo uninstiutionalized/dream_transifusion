@@ -1,0 +1,33 @@
+{
+  "original_path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_batch_b4_10_20261126e",
+  "record": {
+    "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/gse_baseline/runs/reuse_batch_b4_10_20261126e",
+    "relative": "gse_baseline/runs/reuse_batch_b4_10_20261126e",
+    "action": "delete",
+    "reason": "人工复核为闲置 smoke/debug/benchmark/profiler 或失败启动输出；配置引用仅是输出地址，非保留任务的输入；删除前归档小型配置、统计和日志尾部",
+    "references": [
+      {
+        "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/scripts/maintenance/cleanup_inventory_temps.py",
+        "kind": "code_or_config"
+      },
+      {
+        "path": "/aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/experiment_docs/GSE_BASELINE_SOURCES_20261126.md",
+        "kind": "documentation"
+      }
+    ],
+    "dependencies": [],
+    "footprint": {
+      "files": 10,
+      "bytes": 1480122,
+      "allocated_bytes": 1495040,
+      "symlinks": 0,
+      "last_mtime_ns": 1795651215402403000,
+      "errors": []
+    },
+    "checkpoint_updates": [],
+    "metrics": [],
+    "reviewed": true
+  },
+  "saved_metadata": {},
+  "log_tails": {}
+}

@@ -11,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from enhance_transfusion.batching import EffectiveFrameSampler, load_duration_tables
+from enhance_joint_cfm.batching import EffectiveFrameSampler, load_duration_tables
 # The package __init__ imports audio/torch; this compact index module is pure Python.
 module_spec = importlib.util.spec_from_file_location('frame_audit_paths', ROOT/'online_degrade_pairs/packed_paths.py')
 path_module = importlib.util.module_from_spec(module_spec)

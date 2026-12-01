@@ -1,5 +1,7 @@
 # Transfusion Dream-7B DLM 实验启动说明
 
+> 2026-11-30归档说明：Dream Transfusion专属配置已按用户要求删除，本文保留历史实验参数和结果，旧启动命令不再作为当前入口。见[本次清理记录](inventory_20261130/CLEANUP.md)。
+
 请在 `dream-gsr` 仓库启动两个独立的 8 卡 Transfusion 实验。
 
 ## 启动约束

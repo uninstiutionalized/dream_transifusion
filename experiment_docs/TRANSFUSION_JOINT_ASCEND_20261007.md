@@ -46,7 +46,7 @@ Prior runs/checkpoints were preserved. No full 20,000-step run is submitted.
 
 Single-NPU parent `job-179138271017824132854-chenguanyu`, task suffix `-master-0`:
 Completed (3 m 37 s), 1 NPU / 8 CPUs / 96G on the fixed node. Ran CPU/NPU pytest followed
-by `enhance_transfusion.train --config configs/transfusion/smoke_prefix.yaml
+by `enhance_joint_cfm.train --config configs/transfusion/smoke_prefix.yaml
 --output-dir runs/transfusion_joint_20261007/single --smoke`.
 Batch 1, 2 s audio, 3 updates, then validation and checkpoint verification.
 Verified checkpoint `single/model_3.pt`; metrics `single/train_rank0.jsonl`,

@@ -15,7 +15,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / 'configs' / 'training_step_plans.yaml'
-CANONICAL_PLANS = ('20k_40k', '30k_60k')
+CANONICAL_PLANS = ('20k_40k', '30k_60k', '40k_80k')
 ALIASES = {
     'a': '20k_40k',
     '20k40k': '20k_40k',
@@ -23,6 +23,8 @@ ALIASES = {
     'b': '30k_60k',
     '30k60k': '30k_60k',
     '30k+60k': '30k_60k',
+    '40k80k': '40k_80k',
+    '40k+80k': '40k_80k',
 }
 
 
@@ -52,8 +54,9 @@ def normalize_step_plan(value: str | None) -> str:
     if value is None:
         raise StepPlanRequired(
             'Training step plan is required; choose --step-plan 20k_40k '
-            '(Stage 1 20k + Stage 2 40k) or --step-plan 30k_60k '
-            '(Stage 1 30k + Stage 2 60k)'
+            '(Stage 1 20k + Stage 2 40k), --step-plan 30k_60k '
+            '(Stage 1 30k + Stage 2 60k), or --step-plan 40k_80k '
+            '(Stage 1 40k + Stage 2 80k)'
         )
     key = str(value).strip().lower()
     key = ALIASES.get(key, key)
@@ -132,3 +135,33 @@ def updates_for_nominal_frames(name: str, *, stage: int, world_size: int,
     details = plan_details(name)
     target = details['stages'][f'stage{stage}']['nominal_frames']
     return math.ceil(target / (world_size * frames_per_rank))
+
+
+def frame_exposure(name: str, *, world_size: int, frames_per_rank: int,
+                   accumulation: int = 1) -> dict:
+    """Describe actual versus canonical frames seen by one optimizer update.
+
+    The named step plans are defined against the canonical eight-rank budget,
+    rather than against an arbitrary local batch size.  Keeping this arithmetic
+    in one helper lets both CFM and Transfusion reject a run whose update count
+    silently represents a different amount of audio.
+    """
+    if world_size < 1 or frames_per_rank < 1 or accumulation < 1:
+        raise ValueError('world_size, frames_per_rank and accumulation must be positive')
+    reference = registry()['reference']
+    canonical = int(reference['nominal_global_frames_per_update'])
+    actual = int(world_size) * int(frames_per_rank) * int(accumulation)
+    return {
+        'reference_world_size': int(reference['world_size']),
+        'reference_frames_per_rank': int(reference['frames_per_rank']),
+        'canonical_global_frames_per_update': canonical,
+        'actual_global_frames_per_update': actual,
+        'ratio_to_canonical': actual / canonical,
+        'matches_canonical': actual == canonical,
+        'stage1_updates_for_same_exposure': updates_for_nominal_frames(
+            name, stage=1, world_size=world_size,
+            frames_per_rank=frames_per_rank * accumulation),
+        'stage2_new_updates_for_same_exposure': updates_for_nominal_frames(
+            name, stage=2, world_size=world_size,
+            frames_per_rank=frames_per_rank * accumulation),
+    }

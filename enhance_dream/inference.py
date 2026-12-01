@@ -74,6 +74,21 @@ def _to_mono_batch(wav: torch.Tensor) -> torch.Tensor:
     raise ValueError(f"Unexpected wav rank {wav.dim()} with shape {tuple(wav.shape)}")
 
 
+def _peak_normalize_waveform(wav: torch.Tensor) -> torch.Tensor:
+    """Match the training data loader's per-file peak normalization.
+
+    ``online_degrade_pairs.audio_sources`` resamples first, then divides each
+    clean utterance by its absolute peak before cropping/degradation.  The
+    inference path must apply the same operation independently at the Dream
+    and CFM sample rates; otherwise LongCat's fbank sees a different amplitude
+    distribution and its semantic labels can change substantially.
+    """
+    if not wav.is_floating_point():
+        wav = wav.to(torch.float32)
+    peak = wav.abs().amax().clamp_min(1e-8)
+    return wav / peak
+
+
 def _pad_mono_waveforms(
     wavs: list[torch.Tensor],
     *,
@@ -147,9 +162,9 @@ def _resample_mono_batch(
     if int(source_sample_rate) == int(target_sample_rate):
         return wav
     if wav.device.type == "npu":
-        from enhance_dream.npu_spectral import NPUResampler
+        from enhance_dream.npu_spectral import get_npu_resampler
 
-        return NPUResampler(source_sample_rate, target_sample_rate, wav.device)(wav)
+        return get_npu_resampler(source_sample_rate, target_sample_rate, wav.device)(wav)
     return torchaudio.functional.resample(wav, source_sample_rate, target_sample_rate)
 
 
@@ -407,6 +422,11 @@ def restore_codes(
         raise ValueError(f"winner_segments must be positive, got {winner_segments}")
 
     model.eval()
+    # Oracle evaluation supplies clean tokens for the same window. Everything
+    # downstream (CFM condition, lengths, vocoder and stitching) stays shared.
+    oracle = getattr(model, "oracle_codes", None)
+    if callable(oracle):
+        return oracle(target_num_tokens, code_lengths)
     if condition_embeds.dim() != 3:
         raise ValueError(f"Expected condition_embeds [B, Ls, H], got {tuple(condition_embeds.shape)}")
 
@@ -554,7 +574,12 @@ def restore_codes(
         pred_lm_ids = model.audio_codes_to_lm_ids(audio_logits.argmax(dim=-1))
         target[leftover] = pred_lm_ids[leftover]
 
-    return model.lm_ids_to_audio_codes(target)
+    # Keep the final two-step (or multi-step) Dream token IDs available to
+    # inference callers.  They are detached immediately so retaining an
+    # utterance's tokens does not retain the model graph or NPU storage.
+    codes = model.lm_ids_to_audio_codes(target)
+    model._last_pred_codes = codes.detach().cpu()
+    return codes
 
 
 @torch.no_grad()
@@ -692,6 +717,11 @@ def restore_waveform_chunks(
             device=pred_codes.device
         ).unsqueeze(1)
         pred_codes = pred_codes.masked_fill(pad_codes, 0)
+
+    if getattr(model, "_capture_token_chunks", None) is not None:
+        lengths = code_lengths.tolist() if code_lengths is not None else [L] * len(pred_codes)
+        for row, length in zip(pred_codes.detach().cpu(), lengths):
+            model._capture_token_chunks.append(row[:int(length)].tolist())
 
     # CFM / BigVGAN condition at the decoder rate (e.g. 24 kHz). Prefer a
     # caller-supplied native-rate waveform over upsampling the Dream path.
@@ -1132,6 +1162,8 @@ def restore_waveform_chunked(
         "winner_segments": int(winner_segments) if strategy == "winner" else None,
         "cfm_condition_override": bool(cfm_condition_wav is not None),
         "restore_mode": "variable_length_chunked" if variable_length else "fixed_length",
+        "pred_token_ids": getattr(model, "_last_pred_codes", None).tolist()
+        if getattr(model, "_last_pred_codes", None) is not None else None,
     }
     return wav_out, info
 
@@ -1219,6 +1251,8 @@ def restore_waveforms_varlen(
         "winner_segments": int(winner_segments) if strategy == "winner" else None,
         "cfm_condition_override": bool(cfm_wavs is not None),
         "file_batch_size": len(wavs),
+        "pred_token_ids": getattr(model, "_last_pred_codes", None).tolist()
+        if getattr(model, "_last_pred_codes", None) is not None else None,
     }
     return parts, info
 
@@ -1256,6 +1290,8 @@ def enhance_one_file(
     winner_segments: int = DEFAULT_WINNER_SEGMENTS,
     cfm_condition_path: str | None = None,
     variable_length: bool = False,
+    noisy_normalization: str = "peak",
+    output_peak_guard: bool = False,
 ) -> dict:
     """
     Restore one degraded audio file.
@@ -1276,30 +1312,51 @@ def enhance_one_file(
     not force a lossy 24k→16k→24k round-trip. ``cfm_condition_path`` optionally
     swaps in an oracle-clean (or other) CFM condition at that same decoder rate;
     Dream still conditions on the degraded file at ``source_sample_rate``.
+
+    ``noisy_normalization="none"`` preserves the observed waveform gain.
+    Training normalizes clean speech before degradation, which does not imply
+    independently peak-normalizing the resulting noisy condition. ``peak`` is
+    retained for reproducing historical runs using that preprocessing.
+    ``output_peak_guard`` applies one attenuation factor to the final utterance
+    only when necessary to avoid clipping during PCM16 export.
     """
     if model is None:
         raise ValueError("enhance_one_file requires model=...")
+    if noisy_normalization not in {"none", "peak"}:
+        raise ValueError(f"Unknown noisy_normalization={noisy_normalization!r}")
+    normalize = _peak_normalize_waveform if noisy_normalization == "peak" else lambda wav: wav
     strategy = normalize_decode_strategy(decode_strategy)
     backend = resolve_audio_backend(audio_backend=audio_backend, codec=codec)
     model.eval()
 
+    model._capture_token_chunks = []
+
     wav_native, in_sr = load_audio(degraded_path)
     wav_native = convert_channels(wav_native, 1)
     wav_native = _to_mono_1d(wav_native).cpu()
-    wav_source = _resample_waveform(wav_native, in_sr, source_sample_rate)
+    # Apply the explicitly selected input policy before planning windows.
+    wav_source = normalize(
+        _resample_waveform(wav_native, in_sr, source_sample_rate)
+    )
     wav_source = _to_mono_1d(wav_source).cpu()
 
     decoder_sr = int(backend.decoder.sample_rate)
     if cfm_condition_path:
         cond_src, cond_sr = load_audio(cfm_condition_path)
         cond_src = convert_channels(cond_src, 1)
-        cond_src = _resample_waveform(cond_src, cond_sr, decoder_sr)
+        cond_src = normalize(
+            _resample_waveform(cond_src, cond_sr, decoder_sr)
+        )
         cfm_wav = _to_mono_1d(cond_src).cpu()
     else:
         # Keep CFM at the decoder native rate (typically 24 kHz), not the Dream
         # source rate. Resample from the original file rate to avoid a lossy
         # 24k→16k→24k round-trip when Dream runs at 16 kHz.
-        cfm_wav = _to_mono_1d(_resample_waveform(wav_native, in_sr, decoder_sr)).cpu()
+        cfm_wav = _to_mono_1d(
+            normalize(
+                _resample_waveform(wav_native, in_sr, decoder_sr)
+            )
+        ).cpu()
 
     native_varlen = uses_native_varlen_restore(
         int(wav_source.numel()),
@@ -1341,9 +1398,21 @@ def enhance_one_file(
             variable_length=variable_length,
         )
         restore_mode = "variable_length_chunked" if variable_length else "fixed_length"
-    wav_np = wav_out.numpy()
+    if not torch.isfinite(wav_out).all():
+        raise ValueError(f"Nonfinite restored audio: {degraded_path}")
+    output_peak_before_guard = float(wav_out.abs().max())
+    output_gain = min(1.0, 0.999 / max(output_peak_before_guard, 1e-8)) if output_peak_guard else 1.0
+    wav_np = (wav_out * output_gain).numpy()
     out_sr = int(backend.decoder.sample_rate)
     sf.write(output_path, wav_np, out_sr, subtype="PCM_16")
+
+    cap = int(round(chunk_seconds * source_sample_rate))
+    hop = int(round((chunk_seconds - overlap_seconds) * source_sample_rate))
+    starts = [0] if native_varlen else (
+        _varlen_chunk_starts if variable_length else _chunk_starts
+    )(int(wav_source.numel()), cap, hop)
+    if len(starts) != len(model._capture_token_chunks):
+        raise RuntimeError("Incomplete token capture: window count differs from token batches")
 
     return {
         "input_path": degraded_path,
@@ -1367,4 +1436,18 @@ def enhance_one_file(
         "cfm_condition_path": cfm_condition_path,
         "cfm_condition_override": bool(cfm_condition_path),
         "restore_mode": restore_mode,
+        "noisy_normalization": noisy_normalization,
+        "output_peak_guard": bool(output_peak_guard),
+        "output_peak_before_guard": output_peak_before_guard,
+        "output_gain": output_gain,
+        "pred_token_ids": chunk_info.get("pred_token_ids"),
+        "token_chunks": [
+            {"start_sample": start, "valid_samples": min(cap, int(wav_source.numel()) - start),
+             "sample_rate": source_sample_rate, "window_samples": cap if not native_varlen else int(wav_source.numel()),
+             "token_ids": ids}
+            for start, ids in zip(
+                starts,
+                model._capture_token_chunks,
+            )
+        ],
     }
