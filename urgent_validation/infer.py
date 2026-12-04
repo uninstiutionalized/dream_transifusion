@@ -10,6 +10,15 @@ import sys
 from .queue import ROOT, atomic_json, read
 
 
+def continuous_condition_args(config, inputs):
+    """Preserve the checkpoint's clean/noisy CTC condition in generation."""
+    model = config['model']
+    if (model.get('semantic_architecture') == 'ctc_latent_cfm'
+            and model.get('ctc_condition_source', 'noisy') == 'clean'):
+        return ['--clean-input', str(Path(inputs).parent / 'clean')]
+    return []
+
+
 def decoder_config(cfg, family='cfm'):
     if family == 'legacy_cfm':
         arch = dict(cfg['model']['arch'])
@@ -47,6 +56,9 @@ def make_decoder(spec, checkpoint, cfg, family='cfm'):
 
 
 def cfm(spec, checkpoint, rows, output):
+    if spec['training_config'].get('semantic_tokenizer', {}).get('type') == 'g2p':
+        from .g2p import infer
+        return infer(spec, checkpoint, rows, output)
     import soundfile as sf
     import torch
     from enhance_dream.inference import (_resample_waveform, _fit_restored_length,
@@ -223,8 +235,10 @@ def main():
                 '--cfg-strength', str(p['cfg_strength']), '--chunk-seconds', str(p['chunk_seconds']),
                 '--overlap-seconds', str(p['overlap_seconds']), '--seed', str(p['seed']),
                 '--vocoder-path', p['vocoder']]
+            command += continuous_condition_args(spec['training_config'], inputs)
             atomic_json(output.parent/'inference_protocol.json', dict(weights='model',
                 semantic_source=spec['training_config']['model']['semantic_architecture'],
+                ctc_condition_source=spec['training_config']['model'].get('ctc_condition_source', 'noisy'),
                 semantic_steps=(None if spec['training_config']['model']['semantic_architecture'] == 'ctc_latent_cfm'
                                 else p['semantic_steps']),
                 cfm_steps=p['cfm_steps'], sampler='uniform_euler',

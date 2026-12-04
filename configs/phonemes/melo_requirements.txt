@@ -1,0 +1,24 @@
+# CPU-only, isolated --target installation. No TTS weights or BERT weights.
+numpy==1.26.4
+transformers==4.27.4
+huggingface-hub==0.36.2
+g2p-en==2.1.0
+nltk==3.9.2
+pypinyin==0.55.0
+cn2an==0.5.23
+jieba==0.42.1
+num2words==0.5.14
+inflect==7.0.0
+unidecode==1.3.7
+unidic-lite==1.0.8
+mecab-python3==1.0.9
+fugashi==1.3.0
+pykakasi==2.2.1
+g2pkk==0.1.2
+python-mecab-ko==1.3.7
+python-mecab-ko-dic==2.1.1.post2
+jamo==0.4.1
+anyascii==0.3.2
+gruut[de,es,fr]==2.2.3
+pytest==8.4.1
+pyyaml==6.0.3

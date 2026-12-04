@@ -1,5 +1,16 @@
 # TensorBoard 记录与查看
 
+2026-12-04已将[可下载的精简快照](../experiment_docs/tensorboard_snapshot_20261204/README.md)
+纳入Git仓库：7组模型的每100步训练loss原始值，以及38个完成的URGENT200验证点
+（CAcc/WER/CER、DNSMOS、NISQA），合计约1.17 MB。该目录可直接作为TensorBoard logdir，
+不需要本地训练权重或原始runs；具体启动命令、截止步数和数据量差异见快照说明。
+
+2026-12-02 用户要求本次 clean-CTC + noisy-Mel CFM 重跑采用稀疏记录并暂时关闭 W&B：
+`runtime.tensorboard_every=100`，loss 每 100 个 updates 写窗口算术均值，
+另保留首步和末步；学习率与累计计数写窗口末端值，每步原始 JSONL 继续保留。
+该实验不适用下文旧的逐步 event/W&B 默认要求，详见
+[实验记录](../experiment_docs/CTC_CLEAN_LATENT_CFM_20261202.md)。
+
 2026-12-01起新增[固定URGENT200真实生成验证](URGENT200_VALIDATION.md)。每10000个累计update的DNSMOS、NISQA、CAcc/WER/CER写入`valid_urgent200/*`；当前五组补测的统一实时event目录为`runs/urgent200_validation/tensorboard/`，不是旧loss快照。LongCat rate-matched已按用户要求移除。横轴选Step，刷新间隔设30秒。
 
 2026-11-24 用户确认以下方式可以访问，后续训练曲线优先按此方式展示：

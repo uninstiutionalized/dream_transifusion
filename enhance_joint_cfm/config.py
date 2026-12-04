@@ -87,6 +87,7 @@ DEFAULTS = {
         'cfm_checkpoint_activations': True,
         'latent_projector_hidden_size': 768,
         'ctc_hidden_size': 1024,
+        'ctc_condition_source': 'noisy',
         'acoustic_hidden_size': 1024,
         'acoustic_intermediate_size': 3072,
         'acoustic_num_hidden_layers': 28,
@@ -113,7 +114,7 @@ DEFAULTS = {
         'weight_decay': 0.01, 'grad_accumulation': 1, 'max_grad_norm': 1.0,
         'ntp_weight': 1.0, 'fm_weight': 1.0, 'mixed_precision': 'bf16',
     },
-    'runtime': {'cpu_threads': 4, 'save_every': 1000, 'log_every': 1,
+    'runtime': {'cpu_threads': 4, 'save_every': 1000, 'log_every': 1, 'tensorboard_every': 1,
                 'valid_every': 1000, 'valid_batches': 2,
                 # Let DDP expose gradients as views into its communication
                 # buckets after the first reduction, avoiding a second full
@@ -218,6 +219,8 @@ def validate(cfg):
         if cfg['model']['cfm_heads'] <= 0:
             raise ValueError('native_latent_cfm cfm_heads must be positive')
     if architecture == 'ctc_latent_cfm':
+        if cfg['model'].get('ctc_condition_source', 'noisy') not in ('noisy', 'clean'):
+            raise ValueError('model.ctc_condition_source must be noisy or clean')
         if conditioning != 'ctc_latent':
             raise ValueError('ctc_latent_cfm requires model.semantic_fm_conditioning=ctc_latent')
         if cfg['conditioning']['pred_condition_prob'] != 0:
@@ -295,6 +298,8 @@ def validate(cfg):
         raise ValueError('Supported mixed precision: bf16 or no')
     if cfg['runtime']['log_every'] < 1 or cfg['runtime']['valid_batches'] < 1 or cfg['runtime']['valid_every'] < 0:
         raise ValueError('Invalid logging/validation interval or validation batch count')
+    if type(cfg['runtime']['tensorboard_every']) is not int or cfg['runtime']['tensorboard_every'] < 1:
+        raise ValueError('runtime.tensorboard_every must be a positive integer')
     if not isinstance(cfg['runtime'].get('gradient_as_bucket_view', True), bool):
         raise ValueError('runtime.gradient_as_bucket_view must be a boolean')
     if cfg['data']['num_workers'] < 0 or cfg['data']['samples_per_epoch'] < cfg['data']['batch_size']:

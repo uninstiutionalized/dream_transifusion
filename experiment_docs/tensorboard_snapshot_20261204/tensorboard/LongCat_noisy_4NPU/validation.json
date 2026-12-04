@@ -1,0 +1,494 @@
+[
+  {
+    "update": 10000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_10000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 2.172951271512218,
+      "DNSMOS_BAK": 2.770332045997342,
+      "DNSMOS_OVRL": 1.7720250314866826,
+      "DNSMOS_P808": 2.706909034252167,
+      "NISQA_MOS": 1.6088025762500002,
+      "NISQA_NOISINESS": 2.3137155769999977,
+      "NISQA_DISCONTINUITY": 2.7826311805000006,
+      "NISQA_COLORATION": 2.556530490000001,
+      "NISQA_LOUDNESS": 2.5828538395,
+      "CAcc": 0.628553523614197,
+      "WER": 0.4714064914992272,
+      "CER": 0.37144647638580297
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.6066651179140966,
+      "train_window500/fm_conditioned": 0.5170472436126741,
+      "exposure/audio_hours": 8540.063537777778
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00010000/metrics_summary.json",
+    "source_sha256": "f3e68fa9b5bfcaacda737b4e65306e537d2bef8fefde119a3baaba2ab13563e4"
+  },
+  {
+    "update": 20000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_20000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 2.8566913585555915,
+      "DNSMOS_BAK": 3.5312682786147205,
+      "DNSMOS_OVRL": 2.4721388300857634,
+      "DNSMOS_P808": 3.24653693318367,
+      "NISQA_MOS": 2.5097716832000003,
+      "NISQA_NOISINESS": 3.2955644803000017,
+      "NISQA_DISCONTINUITY": 3.4704882059999993,
+      "NISQA_COLORATION": 2.9744520315000007,
+      "NISQA_LOUDNESS": 2.8963866425000004,
+      "CAcc": 0.6103799920241555,
+      "WER": 0.5153013910355487,
+      "CER": 0.38962000797584456
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5273302075486364,
+      "train_window500/fm_conditioned": 0.44252425694121644,
+      "exposure/audio_hours": 17077.73701925926
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00020000/metrics_summary.json",
+    "source_sha256": "4cc8f68201e70358053e4ffa1b0f3cbd7c1bb47db1c9667f1d1980aabc4617ec"
+  },
+  {
+    "update": 30000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_30000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.0469227765775644,
+      "DNSMOS_BAK": 3.735360267135113,
+      "DNSMOS_OVRL": 2.6992575591907637,
+      "DNSMOS_P808": 3.3898493349552155,
+      "NISQA_MOS": 2.77623630675,
+      "NISQA_NOISINESS": 3.539346926299998,
+      "NISQA_DISCONTINUITY": 3.648106213500002,
+      "NISQA_COLORATION": 3.142060323999999,
+      "NISQA_LOUDNESS": 2.9891758495000005,
+      "CAcc": 0.6324275052697544,
+      "WER": 0.5255023183925811,
+      "CER": 0.36757249473024556
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5123618722003265,
+      "train_window500/fm_conditioned": 0.4225290264168141,
+      "exposure/audio_hours": 25613.17457777778
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00030000/metrics_summary.json",
+    "source_sha256": "a1fe32c24fc83d8f1ab887346722aa68b3836544dde7f801f2f261af12cd0cb9"
+  },
+  {
+    "update": 40000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_40000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.1384387844020263,
+      "DNSMOS_BAK": 3.788825068954979,
+      "DNSMOS_OVRL": 2.794345343666866,
+      "DNSMOS_P808": 3.436606018543243,
+      "NISQA_MOS": 2.867896752549999,
+      "NISQA_NOISINESS": 3.6250021353500013,
+      "NISQA_DISCONTINUITY": 3.711438391499998,
+      "NISQA_COLORATION": 3.1828454565000004,
+      "NISQA_LOUDNESS": 3.019803396000001,
+      "CAcc": 0.6601720503617615,
+      "WER": 0.5242658423493045,
+      "CER": 0.3398279496382385
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.49634948534904527,
+      "train_window500/fm_conditioned": 0.4100337488373763,
+      "exposure/audio_hours": 34148.481834074075
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00040000/metrics_summary.json",
+    "source_sha256": "5ecbaf70819fab95beee68b8dcb1ce70ff8514a610ad1860bbc0efc3300213ca"
+  },
+  {
+    "update": 50000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_50000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.1866686023352715,
+      "DNSMOS_BAK": 3.83961948610531,
+      "DNSMOS_OVRL": 2.8563767516926366,
+      "DNSMOS_P808": 3.4996199870109557,
+      "NISQA_MOS": 2.9553288739500005,
+      "NISQA_NOISINESS": 3.7161376302000027,
+      "NISQA_DISCONTINUITY": 3.7380224670000013,
+      "NISQA_COLORATION": 3.2356293934999987,
+      "NISQA_LOUDNESS": 3.057668222000001,
+      "CAcc": 0.6613114567310432,
+      "WER": 0.5360123647604328,
+      "CER": 0.33868854326895687
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5636825437891668,
+      "train_window500/fm_conditioned": 0.4926609851111187,
+      "exposure/audio_hours": 42681.48654222222
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00050000/metrics_summary.json",
+    "source_sha256": "e205d741af940d5bcefa5de49ca287bd1355e1d41dee20cfb9f2a3d1871e233d"
+  },
+  {
+    "update": 60000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_60000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.2181225245371605,
+      "DNSMOS_BAK": 3.8585639075733775,
+      "DNSMOS_OVRL": 2.893635824468951,
+      "DNSMOS_P808": 3.527875394821167,
+      "NISQA_MOS": 3.0206216536499992,
+      "NISQA_NOISINESS": 3.7533031707999993,
+      "NISQA_DISCONTINUITY": 3.7745709509999976,
+      "NISQA_COLORATION": 3.269796379499999,
+      "NISQA_LOUDNESS": 3.0803985885000014,
+      "CAcc": 0.6772631459009856,
+      "WER": 0.5329211746522411,
+      "CER": 0.3227368540990144
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5577557386632087,
+      "train_window500/fm_conditioned": 0.48811370596025594,
+      "exposure/audio_hours": 51215.80177481482
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00060000/metrics_summary.json",
+    "source_sha256": "de7bd4c786c649ddea5ffbd2b7f99eb5f9d888422eb0372ccfeb2718346a43cf"
+  },
+  {
+    "update": 70000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_70000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.2404044384652373,
+      "DNSMOS_BAK": 3.8617503678953846,
+      "DNSMOS_OVRL": 2.913726600071799,
+      "DNSMOS_P808": 3.539127389192581,
+      "NISQA_MOS": 3.0442844907000013,
+      "NISQA_NOISINESS": 3.750578261999998,
+      "NISQA_DISCONTINUITY": 3.7788324529999966,
+      "NISQA_COLORATION": 3.270586548,
+      "NISQA_LOUDNESS": 3.0811328545,
+      "CAcc": 0.6848401982567083,
+      "WER": 0.5109737248840803,
+      "CER": 0.3151598017432917
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5623566990866302,
+      "train_window500/fm_conditioned": 0.48554287643415767,
+      "exposure/audio_hours": 59752.39011259259
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00070000/metrics_summary.json",
+    "source_sha256": "1124c3dd84e18b56e48a0191bbab0934db11a9c84c9de8a8bf1370a632c134a9"
+  },
+  {
+    "update": 80000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_80000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.2560868166976604,
+      "DNSMOS_BAK": 3.887292227715236,
+      "DNSMOS_OVRL": 2.9392698277968408,
+      "DNSMOS_P808": 3.5450650000572206,
+      "NISQA_MOS": 3.0775029681499997,
+      "NISQA_NOISINESS": 3.761949205500001,
+      "NISQA_DISCONTINUITY": 3.803145583499998,
+      "NISQA_COLORATION": 3.292700495,
+      "NISQA_LOUDNESS": 3.093668248500001,
+      "CAcc": 0.6872899219506636,
+      "WER": 0.5100463678516228,
+      "CER": 0.3127100780493363
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5529362515986589,
+      "train_window500/fm_conditioned": 0.4837078493893039,
+      "exposure/audio_hours": 68287.18765333333
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00080000/metrics_summary.json",
+    "source_sha256": "c770d4884a6a9af3de7e67d5a5d99b4d762cec9188a4f26569cef46dbdd28568"
+  },
+  {
+    "update": 90000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_90000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.26215743779799,
+      "DNSMOS_BAK": 3.8963091400918417,
+      "DNSMOS_OVRL": 2.9470887846342864,
+      "DNSMOS_P808": 3.548270983695984,
+      "NISQA_MOS": 3.0843423922,
+      "NISQA_NOISINESS": 3.7673674732,
+      "NISQA_DISCONTINUITY": 3.838806755,
+      "NISQA_COLORATION": 3.2923940660000017,
+      "NISQA_LOUDNESS": 3.0983039960000003,
+      "CAcc": 0.6927590725232153,
+      "WER": 0.5180834621329212,
+      "CER": 0.3072409274767846
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.549844923982311,
+      "train_window500/fm_conditioned": 0.4802845738756124,
+      "exposure/audio_hours": 76827.08491555555
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00090000/metrics_summary.json",
+    "source_sha256": "a0d1c31e8749f4c559aada23c42f4b0aea1070fbd2cfac3023744c7245b823ff"
+  },
+  {
+    "update": 100000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_100000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.2613346973190365,
+      "DNSMOS_BAK": 3.8981305921851788,
+      "DNSMOS_OVRL": 2.947593784363607,
+      "DNSMOS_P808": 3.5473498666286467,
+      "NISQA_MOS": 3.09285129435,
+      "NISQA_NOISINESS": 3.772628564249997,
+      "NISQA_DISCONTINUITY": 3.8398634799999978,
+      "NISQA_COLORATION": 3.298275432999999,
+      "NISQA_LOUDNESS": 3.098887899,
+      "CAcc": 0.7019882641143964,
+      "WER": 0.49675425038639875,
+      "CER": 0.2980117358856036
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5486416915874653,
+      "train_window500/fm_conditioned": 0.47873097785437085,
+      "exposure/audio_hours": 85363.71629925926
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00100000/metrics_summary.json",
+    "source_sha256": "36444d2afdc17f7cdf1254384f3a38adb725f185da68599b2f92601ab504e60c"
+  },
+  {
+    "update": 110000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_110000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.2664809572462072,
+      "DNSMOS_BAK": 3.9025062199313565,
+      "DNSMOS_OVRL": 2.953588811068625,
+      "DNSMOS_P808": 3.546324851512909,
+      "NISQA_MOS": 3.092351877,
+      "NISQA_NOISINESS": 3.7712951195000017,
+      "NISQA_DISCONTINUITY": 3.8357625249999994,
+      "NISQA_COLORATION": 3.296947602500003,
+      "NISQA_LOUDNESS": 3.1051750950000008,
+      "CAcc": 0.6980573121403748,
+      "WER": 0.49582689335394126,
+      "CER": 0.30194268785962514
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5495289378891506,
+      "train_window500/fm_conditioned": 0.4768475346714077,
+      "exposure/audio_hours": 93901.70481777778
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00110000/metrics_summary.json",
+    "source_sha256": "4d5813059d8fabb9e9c2e60de9ab147acb9a29d1c4176a3da2e5ec96d72a8c43"
+  },
+  {
+    "update": 120000,
+    "checkpoint": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/model_120000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.2702905896295436,
+      "DNSMOS_BAK": 3.906885645992231,
+      "DNSMOS_OVRL": 2.9593140862799214,
+      "DNSMOS_P808": 3.5452481365203856,
+      "NISQA_MOS": 3.08921079035,
+      "NISQA_NOISINESS": 3.770860298700002,
+      "NISQA_DISCONTINUITY": 3.8250252940000014,
+      "NISQA_COLORATION": 3.2878376640000004,
+      "NISQA_LOUDNESS": 3.089520211000001,
+      "CAcc": 0.6999943029681536,
+      "WER": 0.4816074188562597,
+      "CER": 0.30000569703184643
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "cfm",
+    "protocol": {
+      "weights": "ema",
+      "variant": "standard",
+      "cfg_strength": 0.5,
+      "cfg_null_mode": "token_and_noisy",
+      "sway_sampling_coef": -1.0,
+      "match_rms": true,
+      "tokenizer": "longcat",
+      "semantic_source": "noisy",
+      "normalization": "peak_per_utterance",
+      "longcat_scale": 32767.0
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.551598667260931,
+      "train_window500/fm_conditioned": 0.47732482397840426,
+      "exposure/audio_hours": 102434.66295111111
+    },
+    "source": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/validation_urgent200/update_00120000/metrics_summary.json",
+    "source_sha256": "08cbb6246b2a22ef20be569038f78dfce571f4755a51cbdb1b6fe96944365639"
+  }
+]

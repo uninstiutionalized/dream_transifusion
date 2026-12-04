@@ -1,0 +1,228 @@
+[
+  {
+    "update": 10000,
+    "checkpoint": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage1/model_10000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 2.790463999206658,
+      "DNSMOS_BAK": 3.436282833612089,
+      "DNSMOS_OVRL": 2.3899439711278205,
+      "DNSMOS_P808": 3.168809921741486,
+      "NISQA_MOS": 2.3411552602500003,
+      "NISQA_NOISINESS": 3.172845485999998,
+      "NISQA_DISCONTINUITY": 3.421734729000001,
+      "NISQA_COLORATION": 2.9126736699999975,
+      "NISQA_LOUDNESS": 2.610475965500001,
+      "CAcc": 0.5771093260411326,
+      "WER": 0.558887171561051,
+      "CER": 0.4228906739588674
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "continuous",
+    "protocol": {
+      "weights": "model",
+      "semantic_source": "ctc_latent_cfm",
+      "sampler": "uniform_euler",
+      "cfg_strength": 0.5,
+      "match_rms": false
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5692316077218336,
+      "train_window500/fm_conditioned": 0.4817066634006493,
+      "exposure/audio_hours": 16953.20858259413
+    },
+    "source": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage1/validation_urgent200/update_00010000/metrics_summary.json",
+    "source_sha256": "750a5e0348f1dd0a17a6858129f3c5f84e5e975ea27ffae91b140145d13385ba"
+  },
+  {
+    "update": 20000,
+    "checkpoint": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage1/model_20000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.0091202875862333,
+      "DNSMOS_BAK": 3.7419824091954403,
+      "DNSMOS_OVRL": 2.6663500007499676,
+      "DNSMOS_P808": 3.294354078769684,
+      "NISQA_MOS": 2.562417282250001,
+      "NISQA_NOISINESS": 3.3869376994999993,
+      "NISQA_DISCONTINUITY": 3.5458036209999992,
+      "NISQA_COLORATION": 3.015363775999999,
+      "NISQA_LOUDNESS": 2.6096317955,
+      "CAcc": 0.6085569418333048,
+      "WER": 0.5527047913446677,
+      "CER": 0.39144305816669517
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "continuous",
+    "protocol": {
+      "weights": "model",
+      "semantic_source": "ctc_latent_cfm",
+      "semantic_steps": null,
+      "cfm_steps": 8,
+      "sampler": "uniform_euler",
+      "cfg_strength": 0.5,
+      "match_rms": false
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5131919677967751,
+      "train_window500/fm_conditioned": 0.4247670025833484,
+      "exposure/audio_hours": 33910.21983662923
+    },
+    "source": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage1/validation_urgent200/update_00020000/metrics_summary.json",
+    "source_sha256": "6f441e4b3762819d7eedd72b1af827cf0e5ccac9bf4e5385e7c1dfe0b65e59f3"
+  },
+  {
+    "update": 30000,
+    "checkpoint": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/model_30000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.1276273348889436,
+      "DNSMOS_BAK": 3.5674520049711367,
+      "DNSMOS_OVRL": 2.683481406703306,
+      "DNSMOS_P808": 3.2726536560058594,
+      "NISQA_MOS": 2.4285371485,
+      "NISQA_NOISINESS": 3.286175553000001,
+      "NISQA_DISCONTINUITY": 3.386709331000002,
+      "NISQA_COLORATION": 2.9739557724999997,
+      "NISQA_LOUDNESS": 2.491684945499999,
+      "CAcc": 0.5931179855295391,
+      "WER": 0.5836166924265842,
+      "CER": 0.4068820144704609
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "continuous",
+    "protocol": {
+      "weights": "model",
+      "semantic_source": "ctc_latent_cfm",
+      "semantic_steps": null,
+      "cfm_steps": 8,
+      "sampler": "uniform_euler",
+      "cfg_strength": 0.5,
+      "match_rms": false
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5754826452169178,
+      "train_window500/fm_conditioned": 0.5037509344905887,
+      "exposure/audio_hours": 50863.901365445454
+    },
+    "source": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/validation_urgent200/update_00030000/metrics_summary.json",
+    "source_sha256": "72d7b8d1f4d6693a9a23bceb748cdf3dbc4104004f5652faad3480fe3a090e37"
+  },
+  {
+    "update": 40000,
+    "checkpoint": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/model_40000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.1421848522342457,
+      "DNSMOS_BAK": 3.8499423684368788,
+      "DNSMOS_OVRL": 2.817314898428017,
+      "DNSMOS_P808": 3.34461012840271,
+      "NISQA_MOS": 2.71753679175,
+      "NISQA_NOISINESS": 3.4854841105,
+      "NISQA_DISCONTINUITY": 3.561323339499999,
+      "NISQA_COLORATION": 3.092451017499997,
+      "NISQA_LOUDNESS": 2.729971205,
+      "CAcc": 0.6043411382669629,
+      "WER": 0.6163833075734158,
+      "CER": 0.3956588617330371
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "continuous",
+    "protocol": {
+      "weights": "model",
+      "semantic_source": "ctc_latent_cfm",
+      "semantic_steps": null,
+      "cfm_steps": 8,
+      "sampler": "uniform_euler",
+      "cfg_strength": 0.5,
+      "match_rms": false
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.570850456329776,
+      "train_window500/fm_conditioned": 0.49898059085778607,
+      "exposure/audio_hours": 67820.97024286482
+    },
+    "source": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/validation_urgent200/update_00040000/metrics_summary.json",
+    "source_sha256": "146f072e984dbaf5e4a1db5955369bf9038e4e65ab6d75c1e37564a7ba762ed6"
+  },
+  {
+    "update": 50000,
+    "checkpoint": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/model_50000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.1358297945173232,
+      "DNSMOS_BAK": 3.639286958100355,
+      "DNSMOS_OVRL": 2.728275742164458,
+      "DNSMOS_P808": 3.320766248703003,
+      "NISQA_MOS": 2.491135486,
+      "NISQA_NOISINESS": 3.3276972944999987,
+      "NISQA_DISCONTINUITY": 3.473014592,
+      "NISQA_COLORATION": 2.988398326000001,
+      "NISQA_LOUDNESS": 2.6720641950000004,
+      "CAcc": 0.6521392354583262,
+      "WER": 0.502936630602782,
+      "CER": 0.3478607645416738
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "continuous",
+    "protocol": {
+      "weights": "model",
+      "semantic_source": "ctc_latent_cfm",
+      "semantic_steps": null,
+      "cfm_steps": 8,
+      "sampler": "uniform_euler",
+      "cfg_strength": 0.5,
+      "match_rms": false
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.565307696213086,
+      "train_window500/fm_conditioned": 0.4933678957138887,
+      "exposure/audio_hours": 84774.66256364186
+    },
+    "source": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/validation_urgent200/update_00050000/metrics_summary.json",
+    "source_sha256": "e96f59ae210da6f24778e3194e25fd2394d1cab657f450b5f2701384c6521fd0"
+  },
+  {
+    "update": 60000,
+    "checkpoint": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/model_60000.pt",
+    "count": 200,
+    "scores": {
+      "DNSMOS_SIG": 3.160765888961125,
+      "DNSMOS_BAK": 3.831721544996159,
+      "DNSMOS_OVRL": 2.8306183617555094,
+      "DNSMOS_P808": 3.3888321459293365,
+      "NISQA_MOS": 2.6806430345,
+      "NISQA_NOISINESS": 3.3955036569999977,
+      "NISQA_DISCONTINUITY": 3.6428494220000003,
+      "NISQA_COLORATION": 3.1435863,
+      "NISQA_LOUDNESS": 2.701183673500001,
+      "CAcc": 0.6401754685808694,
+      "WER": 0.5712519319938176,
+      "CER": 0.3598245314191306
+    },
+    "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+    "family": "continuous",
+    "protocol": {
+      "weights": "model",
+      "semantic_source": "ctc_latent_cfm",
+      "semantic_steps": null,
+      "cfm_steps": 8,
+      "sampler": "uniform_euler",
+      "cfg_strength": 0.5,
+      "match_rms": false
+    },
+    "diagnostic": false,
+    "training_window_scalars": {
+      "train_window500/fm_loss": 0.5635307483317543,
+      "train_window500/fm_conditioned": 0.4909977999915348,
+      "exposure/audio_hours": 101729.50084409502
+    },
+    "source": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/validation_urgent200/update_00060000/metrics_summary.json",
+    "source_sha256": "c1b311d215b8c8ecdd3ab1aa5fba48edb9c2c7da5cb06facc2089aec3db98ceb"
+  }
+]

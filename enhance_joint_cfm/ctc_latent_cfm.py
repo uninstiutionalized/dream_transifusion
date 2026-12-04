@@ -68,6 +68,7 @@ class CTCLatentCFM(nn.Module):
         *,
         ctc_path: str,
         ctc_hidden_size: int = 1024,
+        ctc_condition_source: str = 'noisy',
         cfm_dim: int = 1024,
         cfm_depth: int = 22,
         cfm_heads: int = 16,
@@ -79,6 +80,9 @@ class CTCLatentCFM(nn.Module):
         torch_dtype: torch.dtype = torch.bfloat16,
     ):
         super().__init__()
+        if ctc_condition_source not in ('noisy', 'clean'):
+            raise ValueError('CTC condition source must be noisy or clean')
+        self.ctc_condition_source = ctc_condition_source
         try:
             from transformers import Wav2Vec2ForCTC
         except ImportError as exc:  # pragma: no cover - image dependency guard
@@ -119,6 +123,7 @@ class CTCLatentCFM(nn.Module):
             'semantic': 'frozen_omniASR-CTC-300M-v2_last_hidden_state',
             'ctc_path': str(ctc_path),
             'ctc_rate_hz': 50.0,
+            'ctc_condition_source': self.ctc_condition_source,
             'cfm': f'sense_dit_{cfm_dim}x{cfm_depth}',
             'latent_projector': f'{self.ctc_hidden_size}->{latent_projector_hidden_size}->{cfm_text_dim}',
         }
@@ -149,7 +154,11 @@ class CTCLatentCFM(nn.Module):
     @torch.no_grad()
     def encode_ctc_latent(self, batch):
         """Extract valid, normalized CTC hidden states on the accelerator."""
-        source = batch['source_audio'].to(self.device, dtype=torch.float32)
+        source_key = 'clean_audio' if self.ctc_condition_source == 'clean' else 'source_audio'
+        if source_key not in batch:
+            raise ValueError(f'CTC {self.ctc_condition_source} condition requires {source_key}; '
+                             'provide aligned clean/noisy audio explicitly')
+        source = batch[source_key].to(self.device, dtype=torch.float32)
         wave_lengths = torch.as_tensor(batch['wave_lengths'], device=self.device, dtype=torch.long)
         if source.ndim != 2:
             raise ValueError(f'CTC source audio must be [B,T], got {tuple(source.shape)}')
@@ -284,6 +293,7 @@ def build_ctc_latent_cfm(cfg, device='cpu'):
     model = CTCLatentCFM(
         ctc_path=cfg['ctc_path'],
         ctc_hidden_size=opts.get('ctc_hidden_size', 1024),
+        ctc_condition_source=opts.get('ctc_condition_source', 'noisy'),
         cfm_dim=opts['cfm_dim'],
         cfm_depth=opts['cfm_depth'],
         cfm_heads=opts['cfm_heads'],

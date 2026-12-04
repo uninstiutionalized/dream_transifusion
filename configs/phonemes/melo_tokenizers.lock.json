@@ -1,0 +1,54 @@
+{
+  "bert-base-multilingual-uncased": {
+    "files": {
+      "config.json": "fba5d4b0a351a43f6ccb7a6587301fd9f6876ca36aae62af762af67c8f18db1c",
+      "tokenizer.json": "41a9e8ccfd02a7bf5bb8426ed22eec3a5bd81d85d7c10ef4a5cbdbfa21faa21b",
+      "tokenizer_config.json": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
+      "vocab.txt": "87b44292b452f6c05afa49b2e488e7eedf79ea4f4c39db6f2f4b37764228ef3f"
+    },
+    "revision": "7cbf9a625e29989f6b9c6c2fa68234c304f7e38f"
+  },
+  "bert-base-uncased": {
+    "files": {
+      "config.json": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20",
+      "tokenizer.json": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
+      "tokenizer_config.json": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
+      "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    },
+    "revision": "86b5e0934494bd15c9632b12f734a8a67f723594"
+  },
+  "dbmdz/bert-base-french-europeana-cased": {
+    "files": {
+      "config.json": "0da603d6d30507b56d7ff92010bf68b95b9c6330be707c578c18bffc9baaced0",
+      "tokenizer_config.json": "25f2b98fcd4c39add7f30fa8e129c9d7d1fc2d27a37d615ae6452a47dca10378",
+      "vocab.txt": "2012518b30b8c3534aaa98b1c39f988158b925633b0039d7f273ca96017b77ad"
+    },
+    "revision": "b895c3cf291f7bf4c15639078a6bee0b3e272c5b"
+  },
+  "dccuchile/bert-base-spanish-wwm-uncased": {
+    "files": {
+      "config.json": "ee7d29a157d70dd6736e8dfadff7e32544566c701e95565a8849c1e65218e86f",
+      "special_tokens_map.json": "bd6ed009009f8264d0ef87d5b50798cb57c5219a0bbb7c8973372855241aa05f",
+      "tokenizer.json": "ff36242d47f9721d0279969b0337693ffa891ee264bc1fc67af70caee9a1f619",
+      "tokenizer_config.json": "bb31376a755297ba6ac0d2a802d89e9aa92bf4fa2c41dfe745244e643d62d84a",
+      "vocab.txt": "a7e3f713aafb7d9dbd789a0f0bc30a457e622d963294e40b391b4d83ca4508b5"
+    },
+    "revision": "d1c9c4565c9d6731e57ed7f027b802697bad861e"
+  },
+  "kykim/bert-kor-base": {
+    "files": {
+      "config.json": "c37ae92c39e3600e7c9645148e406286d44c9863cb8a237196ac6ad35bc47749",
+      "tokenizer_config.json": "cac5808f517ce8a9706e7e18f29a45bc819a316c4f3222294a2a7db49490cf1b",
+      "vocab.txt": "25a329a892130c73f7dffd6aafa0382d713f93633ef320e49ea54a449096a089"
+    },
+    "revision": "1779cc0982ada0216dd6de0dd4e86fb78201926d"
+  },
+  "tohoku-nlp/bert-base-japanese-v3": {
+    "files": {
+      "config.json": "2a86800f7f45c980d14cbb0f22a71e4f42642fad8c4b2b658fb98b65dfa9e527",
+      "tokenizer_config.json": "d40f1e84b9a179a96b5e143ac54151158bb8c703b5134da4ea98a3faf4643ce8",
+      "vocab.txt": "5e9a696b0191b833cfdf8eefada01f41f23ccbd7e7746946864260b1cdd0a784"
+    },
+    "revision": "65243d6e5629b969c77309f217bd7b1a79d43c7e"
+  }
+}

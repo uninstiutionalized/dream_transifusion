@@ -1,0 +1,70 @@
+# G2P is a new oracle-transcript condition, separate from S3/LongCat/CTC.
+# Build a verified Emilia-only cache with scripts/pack_g2p_training_cache.py first.
+seed: 666
+world_size: 8
+sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src
+semantic_tokenizer:
+  type: g2p
+  semantic_source: clean_transcript
+  vocabulary: configs/phonemes/melo_symbols.json
+  frontend_config: configs/phonemes/g2p.yaml
+  validation_cache: runs/g2p_urgent200/phonemes.json
+data:
+  recipe: runs/g2p_emilia_10s/recipe.yaml
+  duration_index: runs/g2p_emilia_10s/duration_index.json
+  training_audio_root: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/dataset/sense_emilia_selected_20261005/audio
+model:
+  dim: 1024
+  depth: 22
+  heads: 16
+  ff_mult: 2
+  text_dim: 512
+  text_mask_padding: true
+  text_alignment: prefix_pad
+  conv_layers: 4
+  checkpoint_activations: true
+cfm:
+  frac_lengths_mask: [1.0, 1.0]
+  frac_lengths_mask_noisy: [0.0, 0.0]
+  audio_drop_prob: 0.0
+  cond_drop_prob: 0.2
+batch:
+  frames_per_rank: 76800
+  max_samples: 128
+  max_seconds: 10.0
+  window_samples: 65536
+stages:
+- name: balanced
+  target_updates: 20000
+  learning_rate: 7.5e-5
+  warmup_updates: 5000
+  degradation: configs/degradation/v2_stage1_balanced.yaml
+- name: hard
+  target_updates: 60000
+  learning_rate: 1.5e-5
+  warmup_updates: 0
+  degradation: configs/degradation/v2_stage2_hard.yaml
+runtime:
+  threads: 4
+  num_workers: 4
+  mixed_precision: bf16
+  dsp_device: cpu
+  save_every: 10000
+  trace_updates: 2
+  memory_every: 100
+  log_every: 100
+  tensorboard_every: 100
+  smoke_stage_updates: 0
+wandb:
+  enabled: false
+  project: Dream-GSR-CFM
+  mode: offline
+  entity: null
+  name: g2p_22x1024_10s_20k40k
+inference:
+  # Whole transcripts have no timestamps. Never attach a whole transcript to each 10s chunk.
+  mode: whole_utterance_oracle_transcript
+  max_seconds: 40.0
+  steps: 8
+  cfg_strength: 0.5
+  cfg_null_mode: token_and_noisy

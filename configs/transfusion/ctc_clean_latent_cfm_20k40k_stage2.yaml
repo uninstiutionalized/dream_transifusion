@@ -1,0 +1,12 @@
+extends: ctc_latent_cfm_20k40k_stage2.yaml
+output_dir: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/dream-gsr/runs/ctc_clean_latent_cfm_20k40k_8npu_20261202_tb100/stage2
+sense_src: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src
+vocoder_path: /aistor/sjtu/hpc_stor01/home/chenguanyu/CGY_WORK/code/gse_baseline/SenSE/src/sense/checkpoints/bigvgan_v2_24khz_100band_256x
+model:
+  ctc_condition_source: clean
+runtime:
+  tensorboard_every: 100
+wandb:
+  enabled: false
+  mode: offline
+  project: dream-gsr

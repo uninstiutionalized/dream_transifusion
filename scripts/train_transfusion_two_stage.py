@@ -75,6 +75,8 @@ def command(config_path, cfg, processes, resume, smoke, step_plan, init_checkpoi
                '--num_processes', str(processes), '--num_cpu_threads_per_process',
                str(cfg['runtime']['cpu_threads']), '-m', 'enhance_joint_cfm.train']
     cmd += ['--config', str(config_path), '--output-dir', cfg['output_dir']]
+    cmd += ['--report-to', 'wandb' if cfg['wandb']['enabled'] else 'none',
+            '--wandb-mode', cfg['wandb']['mode']]
     if resume:
         cmd += ['--resume', resume]
     elif init_checkpoint:
@@ -90,6 +92,8 @@ def command(config_path, cfg, processes, resume, smoke, step_plan, init_checkpoi
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--num-processes', type=int, default=4)
+    parser.add_argument('--report-to', choices=('wandb', 'none'), help='Override configured W&B reporting')
+    parser.add_argument('--wandb-mode', choices=('offline', 'online'))
     parser.add_argument('--no-noisy-mel', action='store_true')
     parser.add_argument('--stage1-config', type=Path)
     parser.add_argument('--stage2-config', type=Path)
@@ -121,6 +125,10 @@ def main():
     paths = [path.resolve() for path in paths]
     configs = [load_config(path) for path in paths]
     for cfg in configs:
+        if args.report_to is not None:
+            cfg['wandb']['enabled'] = args.report_to == 'wandb'
+        if args.wandb_mode:
+            cfg['wandb']['mode'] = args.wandb_mode
         apply_transfusion_plan(cfg, step_plan, update_targets=not args.smoke)
     if args.output_root:
         for i, cfg in enumerate(configs, 1):

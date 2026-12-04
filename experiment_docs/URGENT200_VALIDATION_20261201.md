@@ -2,6 +2,8 @@
 
 2026-12-01后续变更：LongCat rate-matched已按用户要求退役，6个请求已取消；当前保留5组、36个checkpoint。下文42个是最初提交范围。代码入口已改为`enhance_joint_cfm`。见[变更记录](JOINT_CFM_RENAME_LONGCAT_RETIRE_20261201.md)。
 
+2026-12-02完成核验：保留的36/36个checkpoint全部完成，0个排队、0个运行、0个失败；最后一个任务于12月2日01:19:40（UTC+8）完成。逐个重新读取并校验200条音频计数、DNSMOS/NISQA逐条记录、ASR转写及汇总，共7200条输出，汇总与已发布指标一致。S3、LongCat clean、Native、CTC各覆盖10k～60k的6个点，noisy LongCat覆盖10k～120k的12个点；TensorBoard 6007 API确认五组CAcc曲线的全部步数点已可读取。当前完整指标见各`validation_urgent200/update_XXXXXXXX/metrics_summary.json`及`runs/urgent200_validation/status_latest.json`。
+
 用户已授权所有现有训练pipe接入，并补测近期S3、LongCat、Native、CTC的历史checkpoint。实现及操作说明：[URGENT200_VALIDATION.md](../docs/URGENT200_VALIDATION.md)。
 
 ## 固定设置

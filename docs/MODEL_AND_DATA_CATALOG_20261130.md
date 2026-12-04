@@ -1,5 +1,10 @@
 # 模型、代码与数据配置目录（2026-11-30）
 
+2026-12-03新增：G2P＋CFM，整句转录经Melo前端得到音素/声调/语言ID，输入原22层CFM；
+另一侧保持noisy Mel。独立配置为[g2p_22x1024_10s_20k40k_8npu.yaml](../configs/sense_cfm_ascend/g2p_22x1024_10s_20k40k_8npu.yaml)，
+8卡×76800、20k＋40k；数据严格完整≤10s，正式缓存尚待全量构建，尚未启动训练。
+早期自定义音素前端配置删除，S3/LongCat/Native/CTC等配置保留。详见[G2P说明](MELO_PHONEME_FRONTEND.md)。
+
 2026-12-01更新：Native/CTC共享代码已迁至`enhance_joint_cfm/`，旧目录仅保留兼容链接；LongCat rate-matched实验已按用户要求退役，专属配置、权重、推理输出和TensorBoard曲线已删除。当前目录说明见[CODE_LAYOUT.md](CODE_LAYOUT.md)。下方2026-11-30库存索引属于历史快照。
 
 本次整理只建立索引并清理闲置临时输出，不修改模型实现、训练配置、正式实验目录或正在运行的任务。

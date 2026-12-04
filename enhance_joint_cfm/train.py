@@ -14,6 +14,7 @@ import torch
 
 from .config import load_config, validate, validate_training_resume
 from .runtime import setup_runtime
+from .scalar_logging import ScalarWindow
 from enhance_cfm.step_plans import (StepPlanRequired, apply_transfusion_plan,
                                     frame_exposure, select_step_plan)
 
@@ -21,6 +22,8 @@ from enhance_cfm.step_plans import (StepPlanRequired, apply_transfusion_plan,
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', required=True)
+    p.add_argument('--report-to', choices=('wandb', 'none'), help='Override configured W&B reporting')
+    p.add_argument('--wandb-mode', choices=('offline', 'online'))
     p.add_argument('--step-plan', help='Required curriculum: 20k_40k or 30k_60k')
     p.add_argument('--output-dir')
     p.add_argument('--max-updates', type=int)
@@ -64,6 +67,9 @@ def validation(model, batches, accelerator, cfg):
             values.append(torch.stack((semantic, metrics['fm_loss'])))
         value = accelerator.reduce(torch.stack(values).mean(0), reduction='mean')
         name = ('gt', 'predicted', 'drop')[mode]
+        if cfg['model'].get('semantic_architecture') == 'ctc_latent_cfm':
+            result[f'valid/{name}_fm'] = float(value[1])
+            continue
         result[f'valid/{name}_semantic'], result[f'valid/{name}_fm'] = value.tolist()
         # Keep the historical validation key for dashboards/checks written for
         # Qwen NTP runs; Dream runs additionally get the explicit DLM name.
@@ -112,6 +118,13 @@ def main():
     if args.benchmark and (args.resume or not args.stop_after_updates or not 1 <= args.stop_after_updates <= 100):
         raise ValueError('--benchmark requires a fresh run with --stop-after-updates in 1..100')
     cfg = load_config(args.config)
+    if args.report_to is not None:
+        cfg['wandb']['enabled'] = args.report_to == 'wandb'
+    if args.wandb_mode:
+        cfg['wandb']['mode'] = args.wandb_mode
+    # Required on every rank before model/data allocation; never silently
+    # disable the user's primary training record in a minimal image.
+    from torch.utils.tensorboard import SummaryWriter
     # A production run must declare its exposure budget.  Smoke runs still
     # record the choice while preserving their intentionally tiny targets.
     try:
@@ -178,6 +191,7 @@ def main():
         frames_per_rank=bspec['frames_per_rank'], accumulation=accumulation,
         global_frame_cap=acc.num_processes*bspec['frames_per_rank'],
         exposure=exposure,
+        ctc_condition_source=cfg['model'].get('ctc_condition_source', 'noisy'),
         max_seconds=bspec['max_seconds'], internal_batch_splitting=False,
         max_updates=cfg['optim']['max_updates'])), flush=True)
     if args.init_checkpoint:
@@ -263,24 +277,14 @@ def main():
         for raw_valid in fixture_batches(cfg, durations=(2,), count=cfg['runtime']['valid_batches']):
             valid.append(frontend(raw_valid))
     writer = tracker = None
+    scalar_window = ScalarWindow(cfg['runtime']['tensorboard_every'], start + 1)
     if acc.is_main_process:
-        # TensorBoard is optional; W&B offline and train_rank*.jsonl are the
-        # authoritative logs for Ascend runs.  Keep training usable in the
-        # minimal image when tensorboard is not installed.
-        try:
-            from torch.utils.tensorboard import SummaryWriter
-        except ModuleNotFoundError as exc:
-            if exc.name != 'tensorboard':
-                raise
-            SummaryWriter = None
-        writer = SummaryWriter(str(out / 'tensorboard')) if SummaryWriter else None
-        if writer is None:
-            print('TF_TENSORBOARD_DISABLED reason=package_missing', flush=True)
+        writer = SummaryWriter(str(out / 'tensorboard'), flush_secs=30)
         if cfg['wandb']['enabled']:
             import wandb
-            tracker = wandb.init(project=cfg['wandb']['project'], mode='offline', dir=str(out),
+            tracker = wandb.init(project=cfg['wandb']['project'], mode=cfg['wandb']['mode'], dir=str(out),
                 name=f'{out.parent.name}-{out.name}', config=cfg)
-            (out/'wandb_run.json').write_text(json.dumps(dict(id=tracker.id, mode='offline',
+            (out/'wandb_run.json').write_text(json.dumps(dict(id=tracker.id, mode=cfg['wandb']['mode'],
                 project=cfg['wandb']['project'], directory=tracker.dir), indent=2)+'\n')
     iterator = iter(loader)
     if resume_rng is not None:
@@ -352,6 +356,9 @@ def main():
         optimizer.zero_grad(set_to_none=True)
         update += 1
         record = metric_means(acc.reduce(sums, reduction='sum'))
+        if architecture == 'ctc_latent_cfm':
+            for key in ('ntp_loss', 'semantic_loss', 'dlm_loss', 'token_accuracy'):
+                record.pop(key, None)
         for key in ('valid_frames', 'audio_seconds', 'samples'):
             state[key] += record[key]
         cursors = {tuple(row['cursor']) for row in raw}
@@ -377,8 +384,10 @@ def main():
             print('TF_STEP ' + json.dumps(record), flush=True)
         scalars = {'train/' + key: value for key, value in record.items() if isinstance(value, (float, int))}
         if writer:
-            for key, value in scalars.items():
-                writer.add_scalar(key, value, update)
+            window = scalar_window.add(scalars, update, final=update == target)
+            if window is not None:
+                for key, value in window.items():
+                    writer.add_scalar(key, value, update)
         if tracker:
             tracker.log(scalars, step=update)
         if valid and update % cfg['runtime']['valid_every'] == 0:

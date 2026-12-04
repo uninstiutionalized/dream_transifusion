@@ -1,0 +1,43 @@
+version: melotts_phones_v1
+name: g2p
+purpose: transcript_phoneme_condition_for_original_cfm
+upstream_revision: 209145371cff8fc3bd60d7be902ea69cbdb7965a
+vocabulary: configs/phonemes/melo_symbols.json
+condition_source: existing_clean_transcript
+acoustic_condition: noisy_mel
+data:
+  parent_recipe: configs/data/emilia_ovrl340_noise_full.yaml
+  min_original_seconds: 0.5
+  max_original_seconds: 10.0
+  require_complete_utterance: true
+  random_crop: false
+  reject_decoded_over_10s: true
+  reject_empty_transcript: true
+languages:
+  zh: melotts_chinese_mix
+  en: melotts_english
+  ja: melotts_japanese
+  ko: melotts_korean
+  fr: melotts_french
+  es: melotts_spanish
+  de: espeak_ng_ipa_extension
+tokens:
+  representation: phone_ids_tone_ids_language_ids
+  original_melo_ids_preserved: true
+  unknown_policy: reject_and_record
+  batch_padding: explicit_lengths_not_phone_id_zero
+  add_blank: false
+  bert_features: false
+  code_switching: melotts_zh_mix_en
+  # Metadata language chooses the frontend; arbitrary code switching is not inferred.
+embedding:
+  class: enhance_cfm.g2p.G2PTextEmbedding
+  text_dim: 512
+  combine: sum_phone_tone_language_times_sqrt_dim
+  alignment: prefix_pad_without_timestamps
+  reject_text_truncation: true
+  acoustic_entry: DiT.text_embed
+  retain_text_position_and_convnext: true
+logging:
+  wandb_enabled: false
+  tensorboard_every: 100

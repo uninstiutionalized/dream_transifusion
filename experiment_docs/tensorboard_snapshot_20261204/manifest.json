@@ -1,0 +1,482 @@
+{
+  "snapshot_utc": "2026-12-04T03:37:16+00:00",
+  "source_commit": "d32a4dfc01034cad79872f3f54431e48927666e5",
+  "source_dirty": true,
+  "training_sampling": {
+    "every_updates": 100,
+    "aggregation": "none; original values at selected steps",
+    "retain": "first, last, stage boundaries, and multiples of every_updates"
+  },
+  "validation": "All completed URGENT200 checkpoints; no interpolation; CAcc is ASR character accuracy, not token accuracy.",
+  "dataset": "configs/evaluation/urgent200_manifest.json",
+  "dataset_sha256": "8a41fa99a6ac06c51abcc4ef62fa615d8b89b6c73d46ed137fd6632f83d4b29f",
+  "wall_time": "export time; compare the Step axis",
+  "runs": [
+    {
+      "name": "S3_clean_8NPU",
+      "directory": "cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111",
+      "semantic_loss": false,
+      "note": "Clean GT S3 condition; 8 NPU x 76800 frames; 20k+40k.",
+      "source": {
+        "sources": [
+          {
+            "path": "runs/cfm_emilia_s3_merged_noise_22x1024_10s_20k40k_8npu_20261111/metrics.jsonl",
+            "bytes_read": 34227742,
+            "sha256": "fe9c090aded2bfa0d57b45ebc7beee84d04ccde64285c5fad9efce51456d2561",
+            "partial_tail_ignored": false
+          }
+        ],
+        "duplicate_updates_replaced": 0
+      },
+      "training_rows": 60000,
+      "training_points": 602,
+      "last_training_update": 60000,
+      "validation_updates": [
+        10000,
+        20000,
+        30000,
+        40000,
+        50000,
+        60000
+      ],
+      "validation_status": "complete checkpoints listed",
+      "skipped_incomplete_summaries": [],
+      "verified_scalar_points": 5892,
+      "tags": [
+        "exposure/audio_hours",
+        "train/audio_hours",
+        "train/condition_gap",
+        "train/fm_conditioned",
+        "train/fm_dropped",
+        "train/fm_loss",
+        "train/grad_norm",
+        "train/lr_acoustic",
+        "train/stage",
+        "train/step_seconds",
+        "train/update",
+        "train_window500/fm_conditioned",
+        "train_window500/fm_loss",
+        "valid_urgent200/CAcc",
+        "valid_urgent200/CER",
+        "valid_urgent200/DNSMOS_BAK",
+        "valid_urgent200/DNSMOS_OVRL",
+        "valid_urgent200/DNSMOS_P808",
+        "valid_urgent200/DNSMOS_SIG",
+        "valid_urgent200/NISQA_COLORATION",
+        "valid_urgent200/NISQA_DISCONTINUITY",
+        "valid_urgent200/NISQA_LOUDNESS",
+        "valid_urgent200/NISQA_MOS",
+        "valid_urgent200/NISQA_NOISINESS",
+        "valid_urgent200/WER"
+      ]
+    },
+    {
+      "name": "LongCat_clean_8NPU",
+      "directory": "cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111",
+      "semantic_loss": false,
+      "note": "Clean GT LongCat condition; 8 NPU x 76800 frames; 20k+40k.",
+      "source": {
+        "sources": [
+          {
+            "path": "runs/cfm_emilia_longcat_official_22x1024_10s_20k40k_8npu_20261111/metrics.jsonl",
+            "bytes_read": 34225919,
+            "sha256": "407e0d6639ce8ddaae9e482b0d1c9a45434a8febaa2e6ec21edf4b8e0868896b",
+            "partial_tail_ignored": false
+          }
+        ],
+        "duplicate_updates_replaced": 0
+      },
+      "training_rows": 60000,
+      "training_points": 602,
+      "last_training_update": 60000,
+      "validation_updates": [
+        10000,
+        20000,
+        30000,
+        40000,
+        50000,
+        60000
+      ],
+      "validation_status": "complete checkpoints listed",
+      "skipped_incomplete_summaries": [],
+      "verified_scalar_points": 5892,
+      "tags": [
+        "exposure/audio_hours",
+        "train/audio_hours",
+        "train/condition_gap",
+        "train/fm_conditioned",
+        "train/fm_dropped",
+        "train/fm_loss",
+        "train/grad_norm",
+        "train/lr_acoustic",
+        "train/stage",
+        "train/step_seconds",
+        "train/update",
+        "train_window500/fm_conditioned",
+        "train_window500/fm_loss",
+        "valid_urgent200/CAcc",
+        "valid_urgent200/CER",
+        "valid_urgent200/DNSMOS_BAK",
+        "valid_urgent200/DNSMOS_OVRL",
+        "valid_urgent200/DNSMOS_P808",
+        "valid_urgent200/DNSMOS_SIG",
+        "valid_urgent200/NISQA_COLORATION",
+        "valid_urgent200/NISQA_DISCONTINUITY",
+        "valid_urgent200/NISQA_LOUDNESS",
+        "valid_urgent200/NISQA_MOS",
+        "valid_urgent200/NISQA_NOISINESS",
+        "valid_urgent200/WER"
+      ]
+    },
+    {
+      "name": "LongCat_noisy_4NPU",
+      "directory": "cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112",
+      "semantic_loss": false,
+      "note": "Noisy LongCat condition; 4 NPU x 76800 frames; 40k+80k. Steps are not rescaled.",
+      "source": {
+        "sources": [
+          {
+            "path": "runs/cfm_emilia_longcat_noisy_official_22x1024_10s_40k80k_4npu_20261112/metrics.jsonl",
+            "bytes_read": 67270582,
+            "sha256": "ee8528dcb5d20cbed6402d7de185de4e305b485bb61a647d80d4492bc7b7d9d5",
+            "partial_tail_ignored": false
+          }
+        ],
+        "duplicate_updates_replaced": 0
+      },
+      "training_rows": 120000,
+      "training_points": 1202,
+      "last_training_update": 120000,
+      "validation_updates": [
+        10000,
+        20000,
+        30000,
+        40000,
+        50000,
+        60000,
+        70000,
+        80000,
+        90000,
+        100000,
+        110000,
+        120000
+      ],
+      "validation_status": "complete checkpoints listed",
+      "skipped_incomplete_summaries": [],
+      "verified_scalar_points": 11188,
+      "tags": [
+        "exposure/audio_hours",
+        "train/audio_hours",
+        "train/condition_gap",
+        "train/fm_conditioned",
+        "train/fm_dropped",
+        "train/fm_loss",
+        "train/grad_norm",
+        "train/lr_acoustic",
+        "train/stage",
+        "train/step_seconds",
+        "train/update",
+        "train_window500/fm_conditioned",
+        "train_window500/fm_loss",
+        "valid_urgent200/CAcc",
+        "valid_urgent200/CER",
+        "valid_urgent200/DNSMOS_BAK",
+        "valid_urgent200/DNSMOS_OVRL",
+        "valid_urgent200/DNSMOS_P808",
+        "valid_urgent200/DNSMOS_SIG",
+        "valid_urgent200/NISQA_COLORATION",
+        "valid_urgent200/NISQA_DISCONTINUITY",
+        "valid_urgent200/NISQA_LOUDNESS",
+        "valid_urgent200/NISQA_MOS",
+        "valid_urgent200/NISQA_NOISINESS",
+        "valid_urgent200/WER"
+      ]
+    },
+    {
+      "name": "Native_DLM_CFM",
+      "directory": "native_latent_cfm_joint_20k40k",
+      "semantic_loss": true,
+      "note": "Historical 8 NPU x 38400 frames run; 20k+40k. Half the canonical padded-frame budget.",
+      "source": {
+        "sources": [
+          {
+            "path": "runs/native_latent_cfm_joint_20k40k/stage1/train_rank0.jsonl",
+            "bytes_read": 19518101,
+            "sha256": "2cb3aea791e1b0338c71cd532e87d4a0484ae310500935251427bcfe7c5a0d14",
+            "partial_tail_ignored": false
+          },
+          {
+            "path": "runs/native_latent_cfm_joint_20k40k/stage2/train_rank0.jsonl",
+            "bytes_read": 39221804,
+            "sha256": "66af146b54d58ad334505eaa1346de230f6215f717962ce6920f2e68f7b1ed0f",
+            "partial_tail_ignored": false
+          }
+        ],
+        "duplicate_updates_replaced": 0
+      },
+      "training_rows": 60000,
+      "training_points": 602,
+      "last_training_update": 60000,
+      "validation_updates": [
+        10000,
+        20000,
+        30000,
+        40000,
+        50000,
+        60000
+      ],
+      "validation_status": "complete checkpoints listed",
+      "skipped_incomplete_summaries": [],
+      "verified_scalar_points": 7922,
+      "tags": [
+        "exposure/audio_hours",
+        "train/audio_hours",
+        "train/condition_gap",
+        "train/fm_conditioned",
+        "train/fm_dropped",
+        "train/fm_loss",
+        "train/grad_norm",
+        "train/lr_acoustic",
+        "train/lr_semantic",
+        "train/semantic_ce",
+        "train/stage",
+        "train/step_seconds",
+        "train/token_accuracy",
+        "train/update",
+        "train_window500/fm_conditioned",
+        "train_window500/fm_loss",
+        "train_window500/semantic_ce",
+        "valid_urgent200/CAcc",
+        "valid_urgent200/CER",
+        "valid_urgent200/DNSMOS_BAK",
+        "valid_urgent200/DNSMOS_OVRL",
+        "valid_urgent200/DNSMOS_P808",
+        "valid_urgent200/DNSMOS_SIG",
+        "valid_urgent200/NISQA_COLORATION",
+        "valid_urgent200/NISQA_DISCONTINUITY",
+        "valid_urgent200/NISQA_LOUDNESS",
+        "valid_urgent200/NISQA_MOS",
+        "valid_urgent200/NISQA_NOISINESS",
+        "valid_urgent200/WER"
+      ]
+    },
+    {
+      "name": "CTC_noisy_CFM_canonical",
+      "directory": "ctc_latent_cfm_20k40k_canonical_20261125",
+      "semantic_loss": false,
+      "note": "Frozen noisy-speech CTC condition; canonical 8 NPU x 76800 frames; 20k+40k.",
+      "source": {
+        "sources": [
+          {
+            "path": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage1/train_rank0.jsonl",
+            "bytes_read": 18536205,
+            "sha256": "10554c7d9ac2f5d435dc09c94ccbea80852fc4794fabf5b9dfae15efd7fa590e",
+            "partial_tail_ignored": false
+          },
+          {
+            "path": "runs/ctc_latent_cfm_20k40k_canonical_20261125/stage2/train_rank0.jsonl",
+            "bytes_read": 37266793,
+            "sha256": "f5f48edc2cd0e671cefad8b34771ea980b1051d3489d0d0fcaa41c6f31f715cf",
+            "partial_tail_ignored": false
+          }
+        ],
+        "duplicate_updates_replaced": 0
+      },
+      "training_rows": 60000,
+      "training_points": 602,
+      "last_training_update": 60000,
+      "validation_updates": [
+        10000,
+        20000,
+        30000,
+        40000,
+        50000,
+        60000
+      ],
+      "validation_status": "complete checkpoints listed",
+      "skipped_incomplete_summaries": [],
+      "verified_scalar_points": 6108,
+      "tags": [
+        "exposure/audio_hours",
+        "train/audio_hours",
+        "train/condition_gap",
+        "train/fm_conditioned",
+        "train/fm_dropped",
+        "train/fm_loss",
+        "train/grad_norm",
+        "train/lr_acoustic",
+        "train/stage",
+        "train/step_seconds",
+        "train/update",
+        "train_window500/fm_conditioned",
+        "train_window500/fm_loss",
+        "valid_urgent200/CAcc",
+        "valid_urgent200/CER",
+        "valid_urgent200/DNSMOS_BAK",
+        "valid_urgent200/DNSMOS_OVRL",
+        "valid_urgent200/DNSMOS_P808",
+        "valid_urgent200/DNSMOS_SIG",
+        "valid_urgent200/NISQA_COLORATION",
+        "valid_urgent200/NISQA_DISCONTINUITY",
+        "valid_urgent200/NISQA_LOUDNESS",
+        "valid_urgent200/NISQA_MOS",
+        "valid_urgent200/NISQA_NOISINESS",
+        "valid_urgent200/WER"
+      ]
+    },
+    {
+      "name": "CTC_clean_CFM",
+      "directory": "ctc_clean_latent_cfm_20k40k_8npu_20261202_tb100",
+      "semantic_loss": false,
+      "note": "Frozen clean-speech CTC condition + noisy Mel; 8 NPU x 76800 frames; live snapshot.",
+      "source": {
+        "sources": [
+          {
+            "path": "runs/ctc_clean_latent_cfm_20k40k_8npu_20261202_tb100/stage1/train_rank0.jsonl",
+            "bytes_read": 16940011,
+            "sha256": "322fdb26e44d89e2688a2251f807f80737067183ecccadfd13172af483833558",
+            "partial_tail_ignored": false
+          },
+          {
+            "path": "runs/ctc_clean_latent_cfm_20k40k_8npu_20261202_tb100/stage2/train_rank0.jsonl",
+            "bytes_read": 1011790,
+            "sha256": "0e2eede4733944685dd88d41e021ba32f211b406374f7db37b739599091a07a6",
+            "partial_tail_ignored": false
+          }
+        ],
+        "duplicate_updates_replaced": 0
+      },
+      "training_rows": 21192,
+      "training_points": 214,
+      "last_training_update": 21192,
+      "validation_updates": [
+        10000,
+        20000
+      ],
+      "validation_status": "complete checkpoints listed",
+      "skipped_incomplete_summaries": [],
+      "verified_scalar_points": 2170,
+      "tags": [
+        "exposure/audio_hours",
+        "train/audio_hours",
+        "train/condition_gap",
+        "train/fm_conditioned",
+        "train/fm_dropped",
+        "train/fm_loss",
+        "train/grad_norm",
+        "train/lr_acoustic",
+        "train/stage",
+        "train/step_seconds",
+        "train/update",
+        "train_window500/fm_conditioned",
+        "train_window500/fm_loss",
+        "valid_urgent200/CAcc",
+        "valid_urgent200/CER",
+        "valid_urgent200/DNSMOS_BAK",
+        "valid_urgent200/DNSMOS_OVRL",
+        "valid_urgent200/DNSMOS_P808",
+        "valid_urgent200/DNSMOS_SIG",
+        "valid_urgent200/NISQA_COLORATION",
+        "valid_urgent200/NISQA_DISCONTINUITY",
+        "valid_urgent200/NISQA_LOUDNESS",
+        "valid_urgent200/NISQA_MOS",
+        "valid_urgent200/NISQA_NOISINESS",
+        "valid_urgent200/WER"
+      ]
+    },
+    {
+      "name": "G2P_prefixpad_CFM",
+      "directory": "g2p_prefixpad_20k40k_8npu_20261203",
+      "semantic_loss": false,
+      "note": "Clean-transcript phonemes + noisy Mel; complete <=10s training utterances; 8 NPU x 76800 frames; live snapshot.",
+      "source": {
+        "sources": [
+          {
+            "path": "runs/g2p_prefixpad_20k40k_8npu_20261203/metrics.jsonl",
+            "bytes_read": 2941331,
+            "sha256": "502a001b4010d40b032841b01bfb97eee6d5c3b21433da42a8c762783626feaf",
+            "partial_tail_ignored": false
+          }
+        ],
+        "duplicate_updates_replaced": 0
+      },
+      "training_rows": 5202,
+      "training_points": 54,
+      "last_training_update": 5202,
+      "validation_updates": [],
+      "validation_status": "no completed checkpoint yet",
+      "skipped_incomplete_summaries": [],
+      "verified_scalar_points": 518,
+      "tags": [
+        "train/audio_hours",
+        "train/condition_gap",
+        "train/fm_conditioned",
+        "train/fm_dropped",
+        "train/fm_loss",
+        "train/grad_norm",
+        "train/lr_acoustic",
+        "train/stage",
+        "train/step_seconds",
+        "train/update"
+      ]
+    }
+  ],
+  "files": {
+    "tensorboard/CTC_clean_CFM/events.out.tfevents.1796355457.6fe9680821f1.321783.5": {
+      "bytes": 60892,
+      "sha256": "18b9a0e94b3f3f7bb4de00a74119f67135f5cc3a0030e9c0e3f80f8c20b9cfbe"
+    },
+    "tensorboard/CTC_clean_CFM/validation.json": {
+      "bytes": 2978,
+      "sha256": "0b24b61318f55167e77896d149eff2ca3703ea1b247fbeec83dbe18e98e5f0b5"
+    },
+    "tensorboard/CTC_noisy_CFM_canonical/events.out.tfevents.1796355456.6fe9680821f1.321783.4": {
+      "bytes": 171579,
+      "sha256": "464328e8c405a61cdd88069f93b40800339feb708c00022611aabb0922f83500"
+    },
+    "tensorboard/CTC_noisy_CFM_canonical/validation.json": {
+      "bytes": 8483,
+      "sha256": "cf7a6083d43199518ea437073686a8a7f78ee9a1b9cd49b6747441a1a06e8cd9"
+    },
+    "tensorboard/G2P_prefixpad_CFM/events.out.tfevents.1796355458.6fe9680821f1.321783.6": {
+      "bytes": 14569,
+      "sha256": "511562a5b1aeb4666259a7694dcf2c314f75bec8c05974aa6d36e36393b46775"
+    },
+    "tensorboard/G2P_prefixpad_CFM/validation.json": {
+      "bytes": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "tensorboard/LongCat_clean_8NPU/events.out.tfevents.1796355442.6fe9680821f1.321783.1": {
+      "bytes": 165855,
+      "sha256": "1e2eb3c7d532c5e525d6e8e092d4af40ee7af8ebfe0b983177ea36d31047d4df"
+    },
+    "tensorboard/LongCat_clean_8NPU/validation.json": {
+      "bytes": 9350,
+      "sha256": "d5e0317b72ae05e1750b4ca686012fa8ceb8482e5c090179ad013b606232189e"
+    },
+    "tensorboard/LongCat_noisy_4NPU/events.out.tfevents.1796355447.6fe9680821f1.321783.2": {
+      "bytes": 315956,
+      "sha256": "b8eb62a2f95c13d9b41523db1b4586fd06643c9ac6d2a3d9bd71befa98b9cb7c"
+    },
+    "tensorboard/LongCat_noisy_4NPU/validation.json": {
+      "bytes": 18879,
+      "sha256": "c75807dc57641c32d211edb96d72a4b94e89b04a4247be1ff098e0204bb82501"
+    },
+    "tensorboard/Native_DLM_CFM/events.out.tfevents.1796355452.6fe9680821f1.321783.3": {
+      "bytes": 220610,
+      "sha256": "203d707fa2fc7d59c74147773e9b9da712c50b0808a2d5087b278fb716f2c729"
+    },
+    "tensorboard/Native_DLM_CFM/validation.json": {
+      "bytes": 8741,
+      "sha256": "b9e344dd241156e0437970431cbfbff04c86ab0b9bd2e7f570056637d27e7c59"
+    },
+    "tensorboard/S3_clean_8NPU/events.out.tfevents.1796355439.6fe9680821f1.321783.0": {
+      "bytes": 165855,
+      "sha256": "612eedb87024bb048a2dacd36917fa97c973317fde0c3143c36afb48e79fe428"
+    },
+    "tensorboard/S3_clean_8NPU/validation.json": {
+      "bytes": 9368,
+      "sha256": "495cff6f9d90a8ad36d8e0fde9e84f2c81362f0fae8ec76ada0021c5a2594363"
+    }
+  }
+}

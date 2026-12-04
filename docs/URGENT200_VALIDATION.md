@@ -72,6 +72,10 @@ python scripts/urgent200_status.py
 - `metrics_summary.json`只有在音频、DNSMOS、NISQA、ASR都包含期望的200个唯一ID且数值有限时才发布。每条原始CSV、transcripts、命令和阶段日志全部保留。纯链路诊断使用独立目录及diagnostic标签，不能出现在正式200条曲线上。
 - TensorBoard应设置正数刷新间隔（如30秒），仍用[原有SSH/VS Code转发方式](TENSORBOARD.md)。
 
+## 早期收敛观察
+
+对2026-12-02完成的5组模型历史补测，20k固定URGENT200生成验证已经能较好反映最终收敛性能的明显差距：明显领先或落后的模型在20k通常已呈现相同方向，后续完整URGENT排序没有改变。因此新实验默认把20k作为第一次真实生成筛选点，观察CAcc和DNSMOS OVRL；若不同方案在20k差距较小，则继续保留并观察30k/40k，不能用20k单点决定近邻模型的最终名次。该结论是当前模型和统一验证协议下的经验规则，不替代最终1023条评测。
+
 实验启动与补测状态见[本次记录](../experiment_docs/URGENT200_VALIDATION_20261201.md)。
 
 2026-12-01按用户要求取消LongCat rate-matched的6个请求，当前补测范围为5组、36个checkpoint。取消索引保留`cancelled=true`，以便已启动消费者仍能处理其缓存的队列文件名；旧消费者读取的终止标记使用`failed`并带`cancelled=true`，新worker直接跳过取消请求，状态脚本将它们单列为`cancelled`，不计入活动或失败任务。对应实验权重、音频和TensorBoard曲线已删除。

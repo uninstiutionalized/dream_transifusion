@@ -42,15 +42,22 @@ def stitch(chunks, starts, length):
 
 
 @torch.no_grad()
-def enhance(wav, model, frontend, vocoder, cfg, device, seed=0):
+def enhance(wav, model, frontend, vocoder, cfg, device, seed=0, clean_wav=None):
     from .runtime import sync
     opts = cfg['inference']
+    clean_ctc = (model.semantic_architecture == 'ctc_latent_cfm'
+                 and getattr(model, 'ctc_condition_source', 'noisy') == 'clean')
+    if clean_ctc and (clean_wav is None or clean_wav.shape != wav.shape):
+        raise ValueError('Clean CTC inference requires sample-aligned clean/noisy audio')
     chunk, overlap = int(opts['chunk_seconds'] * 24000), int(opts['overlap_seconds'] * 24000)
     starts = chunk_starts(wav.numel(), chunk, overlap)
     outputs, records = [], []
     for number, start in enumerate(starts):
         source = wav[start:start+chunk]
-        prepared = frontend({'degraded': source[None], 'valid_lengths': torch.tensor([source.numel()])})
+        raw = {'degraded': source[None], 'valid_lengths': torch.tensor([source.numel()])}
+        if clean_ctc:
+            raw['clean'] = clean_wav[start:start+chunk][None]
+        prepared = frontend(raw)
         sync(device)
         began = time.perf_counter()
         with torch.autocast(device_type=device.type, dtype=torch.bfloat16,
@@ -116,6 +123,7 @@ def enhance(wav, model, frontend, vocoder, cfg, device, seed=0):
         records.append({'start': start, 'samples': source.numel(), 'semantic_tokens': int(lengths[0]),
                         'generation_capped': bool(capped[0]), semantic_label: semantic_s,
                         'semantic_fm_conditioning': getattr(model, 'semantic_fm_conditioning', 'gt_clean'),
+                        'ctc_condition_source': getattr(model, 'ctc_condition_source', None),
             'semantic_steps': opts.get('semantic_steps', 2) if model.semantic_architecture in ('dream7b', 'native', 'native_latent_cfm') else None,
                         'flow_steps': opts['steps'], 'flow_s': flow_s,
                         'vocoder_s': time.perf_counter() - began})
@@ -126,6 +134,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--checkpoint', required=True)
     p.add_argument('--input')
+    p.add_argument('--clean-input', help='Paired clean file/directory, required by clean-condition CTC checkpoints')
     p.add_argument('--output-dir')
     p.add_argument('--device', default='auto')
     p.add_argument('--steps', type=int)
@@ -148,6 +157,10 @@ def main():
     saved = torch.load(resolve_checkpoint(args.checkpoint), map_location='cpu', weights_only=False)
     cfg = saved['config']
     del saved
+    clean_ctc = (cfg['model'].get('semantic_architecture') == 'ctc_latent_cfm'
+                 and cfg['model'].get('ctc_condition_source', 'noisy') == 'clean')
+    if clean_ctc != bool(args.clean_input):
+        p.error('--clean-input must be provided exactly for clean-condition CTC checkpoints')
     for key, value in (('steps', args.steps), ('semantic_steps', args.semantic_steps),
                        ('cfg_strength', args.cfg_strength),
                        ('temperature', args.temperature), ('chunk_seconds', args.chunk_seconds),
@@ -205,34 +218,34 @@ def main():
     hooks = [module.register_forward_pre_hook(audit_input(name)) for name, module in (*probe, ('vocoder', vocoder))]
     source, out = Path(args.input), Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    # Inference is an experiment too: keep an offline W&B run beside the
-    # manifest so custom Transfusion jobs remain auditable even without WAN.
-    try:
+    # Honor the checkpoint's reporting policy, including oracle validation.
+    tracker = None
+    if cfg.get('wandb', {}).get('enabled', True):
         import wandb
-    except ModuleNotFoundError as exc:
-        raise RuntimeError('Transfusion inference requires wandb for experiment logging') from exc
-    wandb_mode = os.environ.get('WANDB_MODE', cfg.get('wandb', {}).get('mode', 'offline'))
-    tracker = wandb.init(
-        project=os.environ.get('WANDB_PROJECT', cfg.get('wandb', {}).get('project', 'Dream-GSR-Transfusion')),
-        name=os.environ.get('WANDB_RUN_NAME', f'{out.parent.name}-{out.name}'),
-        mode=wandb_mode,
-        dir=str(out),
-        config={
-            'checkpoint': str(Path(args.checkpoint).resolve()),
-            'semantic_architecture': cfg['model'].get('semantic_architecture', 'qwen'),
-            'semantic_fm_conditioning': cfg['model'].get('semantic_fm_conditioning', 'gt_clean'),
-            'semantic_steps': cfg['inference'].get('semantic_steps', 2),
-            'steps': cfg['inference']['steps'],
-            'cfg_strength': cfg['inference']['cfg_strength'],
-            'chunk_seconds': cfg['inference']['chunk_seconds'],
-            'overlap_seconds': cfg['inference']['overlap_seconds'],
-            'device': str(device),
-        },
-    )
-    (out / 'wandb_run.json').write_text(json.dumps({
-        'id': tracker.id, 'mode': wandb_mode, 'project': tracker.project,
-        'directory': tracker.dir,
-    }, indent=2) + '\n')
+        wandb_mode = os.environ.get('WANDB_MODE', cfg.get('wandb', {}).get('mode', 'offline'))
+        tracker = wandb.init(
+            project=os.environ.get('WANDB_PROJECT', cfg.get('wandb', {}).get('project', 'Dream-GSR-Transfusion')),
+            name=os.environ.get('WANDB_RUN_NAME', f'{out.parent.name}-{out.name}'),
+            mode=wandb_mode,
+            dir=str(out),
+            config={
+                'checkpoint': str(Path(args.checkpoint).resolve()),
+                'semantic_architecture': cfg['model'].get('semantic_architecture', 'qwen'),
+                'ctc_condition_source': cfg['model'].get('ctc_condition_source', 'noisy'),
+                'clean_input': args.clean_input,
+                'semantic_fm_conditioning': cfg['model'].get('semantic_fm_conditioning', 'gt_clean'),
+                'semantic_steps': cfg['inference'].get('semantic_steps', 2),
+                'steps': cfg['inference']['steps'],
+                'cfg_strength': cfg['inference']['cfg_strength'],
+                'chunk_seconds': cfg['inference']['chunk_seconds'],
+                'overlap_seconds': cfg['inference']['overlap_seconds'],
+                'device': str(device),
+            },
+        )
+        (out / 'wandb_run.json').write_text(json.dumps({
+            'id': tracker.id, 'mode': wandb_mode, 'project': tracker.project,
+            'directory': tracker.dir,
+        }, indent=2) + '\n')
     files = [source] if source.is_file() else sorted(x for x in source.rglob('*') if x.suffix.lower() in ('.wav', '.flac', '.ogg'))
     if not files:
         raise ValueError(f'No input audio: {source}')
@@ -244,14 +257,26 @@ def main():
             raise ValueError(f'Empty audio: {file}')
         if sr != 24000:
             wav = AF.resample(wav, sr, 24000)
-        restored, chunks = enhance(wav, model, frontend, vocoder, cfg, device, args.seed + index)
         relative = Path(file.name) if source.is_file() else file.relative_to(source)
+        clean_wav, clean_file = None, None
+        if clean_ctc:
+            clean_root = Path(args.clean_input)
+            clean_file = clean_root if clean_root.is_file() and source.is_file() else clean_root / relative
+            clean_audio, clean_sr = sf.read(clean_file, dtype='float32', always_2d=True)
+            clean_wav = torch.from_numpy(clean_audio.T.copy()).mean(0)
+            if clean_sr != 24000:
+                clean_wav = AF.resample(clean_wav, clean_sr, 24000)
+            if clean_wav.shape != wav.shape:
+                raise ValueError(f'Clean/noisy length mismatch: {clean_file} vs {file}')
+        restored, chunks = enhance(wav, model, frontend, vocoder, cfg, device,
+                                   args.seed + index, clean_wav=clean_wav)
         target = out / relative.with_suffix('.wav')
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.resolve() == file.resolve() or target.exists():
             raise FileExistsError(f'Refusing to overwrite audio: {target}')
         sf.write(target, restored.numpy(), 24000, subtype='PCM_24')
-        record = {'input': str(file), 'output': str(target), 'seed': args.seed + index,
+        record = {'input': str(file), 'clean_input': str(clean_file) if clean_file else None,
+                  'output': str(target), 'seed': args.seed + index,
                   'samples': restored.numel(), 'sample_rate': 24000, 'chunks': chunks}
         manifest.append(record)
         print('TF_INFER ' + json.dumps(record), flush=True)
@@ -262,8 +287,9 @@ def main():
         'device_audit': audit, 'actual_inputs': actual_inputs,
         'vocoder_device': str(next(vocoder.parameters()).device)}
     (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
-    tracker.log({'inference/processed': len(manifest), 'inference/failed': 0})
-    tracker.finish()
+    if tracker:
+        tracker.log({'inference/processed': len(manifest), 'inference/failed': 0})
+        tracker.finish()
     for hook in hooks:
         hook.remove()
 

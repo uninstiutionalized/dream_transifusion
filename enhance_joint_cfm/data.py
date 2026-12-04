@@ -90,6 +90,10 @@ class Frontend:
             wav = wav.mean(1)
             if clean is not None:
                 clean = clean.mean(1)
+        clean_ctc = (self.cfg['model'].get('semantic_architecture') == 'ctc_latent_cfm'
+                     and self.cfg['model'].get('ctc_condition_source', 'noisy') == 'clean')
+        if clean_ctc and (clean is None or clean.shape != wav.shape):
+            raise ValueError('Clean CTC condition requires aligned clean and noisy waveforms')
         lengths = batch['valid_lengths'].cpu().long().tolist()
         whisper_mels, s3_mels, clean_mels, noisy_mels = [], [], [], []
         if self.spectral is not None:
@@ -127,6 +131,8 @@ class Frontend:
             'wave_lengths': lengths,
         }
         if clean is not None:
+            if clean_ctc:
+                result['clean_audio'] = self.transfer(clean)
             result['clean_mel'] = self.transfer(pad_sequence(clean_mels, batch_first=True))
             if self.s3 is not None:
                 mel_batch, mel_lengths = s3tokenizer.padding(s3_mels)

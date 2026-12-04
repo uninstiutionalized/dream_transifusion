@@ -1,0 +1,14 @@
+# Isolated CPU text frontend; install with --target, not into training images.
+numpy==1.26.4
+pypinyin==0.55.0
+pypinyin-dict==0.9.0
+g2p-en==2.1.0
+nltk==3.9.2
+pyopenjtalk-plus==0.4.1.post10
+g2pk2==0.0.3
+python-mecab-ko==1.3.7
+python-mecab-ko-dic==2.1.1.post2
+cn2an==0.5.23
+num2words==0.5.14
+lingua-language-detector==2.1.1
+pytest==8.4.1

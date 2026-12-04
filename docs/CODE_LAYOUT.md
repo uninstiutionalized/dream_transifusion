@@ -1,6 +1,6 @@
 # 当前模型结构、实验与代码入口
 
-更新日期：2026-12-01。项目输入退化语音，生成增强Mel，再用BigVGAN还原24 kHz波形。当前声学主线有三类结构、五组近期实验；Dream/Native离散语义模型是可单独训练、再与CFM级联的前端。
+更新日期：2026-12-03。项目输入退化语音，生成增强Mel，再用BigVGAN还原24 kHz波形。已训练的声学主线有三类结构、五组近期实验；Dream/Native离散语义模型是可单独训练、再与CFM级联的前端。新增G2P音素条件已接通原CFM训练入口，全量训练缓存尚未生成，尚未正式训练，见[G2P训练说明](G2P_CFM_TRAINING.md)。
 
 2026-12-01起，Native Audio DLM＋CFM联合模型和冻结OmniASR-CTC＋CFM的共享入口使用`enhance_joint_cfm`。它们不逐层交换隐状态，因此不称为Transfusion。
 
@@ -59,7 +59,10 @@ Native joint仍继承`native_latent_cfm_cfm_only_*`，后者继承Qwen公共配�
 | 目录/入口 | 用途 |
 |---|---|
 | `train.py`、`enhance_dream/` | Dream LoRA、独立Native Audio DLM、语义条件编码、tokenizer和CFM解码接口 |
-| `enhance_cfm/` | 独立S3、LongCat clean/noisy CFM训练 |
+| `enhance_cfm/` | 独立S3、LongCat clean/noisy、G2P音素条件CFM训练 |
+| `enhance_cfm/g2p.py`、`g2p_data.py`、`g2p_corpus.py` | G2P＋CFM训练分支：Melo音素/声调/语言ID→512维，保留原DiT；完整≤10s转录配noisy Mel，支持分桶、CFG、EMA及URGENT200，见[训练配置](../configs/sense_cfm_ascend/g2p_22x1024_10s_20k40k_8npu.yaml) |
+| `enhance_cfm/melo_phonemes.py`、`phoneme_condition.py` | G2P离线前端及基础embedding；当前唯一前端策略为[configs/phonemes/g2p.yaml](../configs/phonemes/g2p.yaml)，见[使用说明](MELO_PHONEME_FRONTEND.md) |
+| `enhance_cfm/phonemes.py` | 保留早期工具与历史实现；早期前端配置已删除，当前训练不路由到该实现，历史复现使用Git快照d32a4df |
 | `enhance_joint_cfm/continuous_latent_cfm.py` | Native最后一层预测位置latent，768→768→512，CE＋CFM联合训练 |
 | `enhance_joint_cfm/ctc_latent_cfm.py` | 冻结CTC最后一层latent，1024→768→512，训练投影和CFM |
 | `enhance_joint_cfm/train.py`、`inference.py` | 连续条件CFM共用训练、推理入口 |
@@ -72,13 +75,14 @@ Native joint仍继承`native_latent_cfm_cfm_only_*`，后者继承Qwen公共配�
 
 新命令使用`python -m enhance_joint_cfm.train`和`python -m enhance_joint_cfm.inference`。`enhance_transfusion`只是一条指向新目录的相对符号链接，没有第二套实现；它保证历史命令、已有进程及保存的代码引用继续可用。
 
-本次只调整Python包名和引用，不修改模型计算、checkpoint键、配置继承或采样参数。现有Native/CTC配置仍在`configs/transfusion/`，避免把目录整理和配置迁移混在一起；新配置入口见[模型配置目录](MODEL_AND_DATA_CATALOG_20261130.md)。
+2026-12-01的连续条件包重命名只调整Python包名和引用，没有修改模型计算、checkpoint键、配置继承或采样参数。现有Native/CTC配置仍在`configs/transfusion/`，避免把目录整理和配置迁移混在一起；新配置入口见[模型配置目录](MODEL_AND_DATA_CATALOG_20261130.md)。
 
 LongCat rate-matched实验已退役，当前近期主线为S3 clean、LongCat clean、LongCat noisy、Native joint、CTC canonical五组。通用`rate_matched`对齐算子仍可读取历史配置，但没有活动的LongCat rate-matched实验或补测。
 
 | 任务 | 入口 |
 |---|---|
 | 独立S3/LongCat CFM训练 | `python -m enhance_cfm.train --config <yaml> --step-plan 20k_40k --output <新目录>`，在单机多卡launcher内执行 |
+| G2P＋CFM训练 | 同一训练入口；先构建Emilia整句音素缓存，配置为`configs/sense_cfm_ascend/g2p_22x1024_10s_20k40k_8npu.yaml`，见[准备与启动](G2P_CFM_TRAINING.md) |
 | Native/CTC训练 | `python -m enhance_joint_cfm.train --config <阶段yaml> --step-plan 20k_40k`；二阶段控制器仍为`scripts/train_transfusion_two_stage.py`，显式传入阶段配置 |
 | Dream/独立Native离散DLM训练 | `train.py`；Native S3示例`configs/train_varlen_s3_sense_16k_whisper_lw_native162m_stage{1,2}.yaml` |
 | Dream＋CFM离散级联推理 | `enhance_dream/inference.py`；LongCat封装`scripts/infer_dream_longcat_cfm.py` |

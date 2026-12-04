@@ -167,6 +167,9 @@ def load_checkpoint(path, model, optimizer=None, rank=0, *, expected_config=None
     if optimizer is not None and world_size is not None and len(payload.get('rng', [])) != world_size:
         raise ValueError('Exact RNG resume requires the original world size')
     saved_model = payload['config']['model']
+    if (saved_model.get('semantic_architecture') == 'ctc_latent_cfm'
+            and saved_model.get('ctc_condition_source', 'noisy') != model.ctc_condition_source):
+        raise ValueError('Checkpoint CTC clean/noisy condition source mismatch')
     if saved_model.get('semantic_architecture', 'qwen') != getattr(model, 'semantic_architecture', 'qwen'):
         raise ValueError('Checkpoint semantic architecture mismatch; use the matching Dream/Qwen config')
     # Continuous/frozen semantic encoders (for example OmniASR CTC) do not
